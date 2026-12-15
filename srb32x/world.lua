@@ -213,11 +213,14 @@ end)
 
 -- The 32X title runs at 20 Hz. Its small hand/tail ticker skips every
 -- third frame. Use cosmetic randomness so blinks never affect gameplay.
-local titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
+local titleTick,sonic,tails,knuckles,fist = -1,110,25,76,5
 hud.add(function(v)
-    local last = titleTick*20/TICRATE
-    titleTick = $+1
-    local t = titleTick*20/TICRATE
+    -- The title map restarts after each attract demo. Use its clock so
+    -- rendering fewer frames cannot stretch the opening palette flash.
+    local t = leveltime*20/TICRATE
+    local last = titleTick
+    if t < last then sonic,tails,knuckles,fist = 110,25,76,5 end
+    titleTick = t
     if t != last and t & 1 then
         sonic,tails,knuckles,fist = sonic-1,tails-1,knuckles-1,fist-1
         if sonic <= -3 then sonic = v.RandomKey(128) end
@@ -234,4 +237,6 @@ hud.add(function(v)
     if tails < 0 then draw("TBLINK"..(3+tails),54,40) end
     if knuckles < 0 then draw("KBLINK"..(3+knuckles),158,37) end
     draw("X32C"..((t-3)&63),0,0)
+    -- Five white palette shifts, each held for three 20 Hz title ticks.
+    if t < 15 then v.fadeScreen(0,10-2*(t/3)) end
 end,"title")
