@@ -18,6 +18,7 @@ SLOTS = {**{name: f"X{i}" for i, name in enumerate(COURSE, 1)},
          **{name: f"Y{i}" for i, name in enumerate(SPECIAL)}, "MAP30": "XT"}
 MAINCFG = """MainCfg
 GameData = srb32x.dat
+ExtraLifeTics = 116
 TitleMap = XT
 TitlePicsMode = User
 TitlePicsName = X32TITLE

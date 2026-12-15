@@ -7,7 +7,7 @@ import zipfile
 
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import overlay, patch, player_frame
-from srb32x.audio import standard_vgm
+from srb32x.audio import percussion, split_music
 from srb32x.geometry import convert_map, expand_reject, signed12
 from srb32x.source import decompress, directory, load, Lump
 
@@ -56,12 +56,21 @@ class CodecTests(unittest.TestCase):
         data[:4] = b"Vgm "
         struct.pack_into("<I", data, 52, 76)
         struct.pack_into("<I", data, 28, 128-28)
-        data += bytes([0x95, 1, 1, 64, 128, 0x77, 0x66])
+        data += bytes([0x52, 0x2b, 0, 0x95, 1, 1, 64, 128, 0x77, 0x66])
         struct.pack_into("<I", data, 4, len(data)-4)
-        result = standard_vgm(data, {1: [256, -256]})
-        self.assertEqual(result[128:137], b"\x67\x66\0\x02\0\0\0\x81\x7f")
-        self.assertEqual(result[28+struct.unpack_from("<I", result, 28)[0]], 0xe0)
-        self.assertTrue(result.endswith(b"\x84\x84\x66"))
+        music, ticks, loop, events = split_music(data)
+        self.assertEqual((ticks, loop, events), (8, 0, [(0, 1, 64, 128)]))
+        # DAC off means FM channel 6 stays available.
+        self.assertEqual(music[128:], bytes([0x52, 0x2b, 0, 0x77, 0x66]))
+        self.assertEqual(struct.unpack_from("<I", music, 28)[0]+28, 128)
+        pcm = percussion(events, {1: [256, -256]}, ticks, loop)
+        self.assertEqual(struct.unpack("<4h", pcm), (128, 128, -128, -128))
+
+    def test_looping_stereo_percussion(self):
+        events = [(8, 1, 64, 0), (0, 1, 64, 255)]
+        pcm = percussion(events, {1: [256, 512]}, 12, 4)
+        # Left drum tail falls on the loop start, not the intro.
+        self.assertEqual(struct.unpack("<6h", pcm), (1, 128, 258, 256, 128, 0))
 
     def test_reject_matrix(self):
         # Upper triangle for three sectors, only sectors zero and two occluded.
@@ -113,6 +122,15 @@ class DemoTests(unittest.TestCase):
         files, warnings = build(load(Path(os.environ["SRB32X_INPUT"])))
         self.assertEqual(len([n for n in files if n.startswith("Music/")]), 16)
         self.assertIn("Skins/32X/STNDA1.png", files)
+        for key, source_name in (("SPRING", "S3KB1"), ("ITEMUP", "S3K33"), ("POP", "S3K3D")):
+            effect = files[f"Sounds/DS{key}.wav"]
+            self.assertEqual(effect, files[f"Sounds/DS{source_name}.wav"])
+            self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
+        for key, sample in (("32GFZ1", 160230), ("32GFZ2", 273420), ("32BOSS", 1100295)):
+            track = files[f"Music/O_{key}.ogg"]
+            self.assertTrue(track.startswith(b"OggS"))
+            self.assertIn(f"LOOPPOINT={sample}".encode(), track)
+        self.assertNotIn(b"LOOPPOINT=", files["Music/O__CLEAR.ogg"])
         source = Path(__file__).resolve().parents[1] / "srb32x"
         self.assertEqual(files["Lua/32X.lua"], (source / "player.lua").read_bytes())
         self.assertEqual(files["Lua/enemies.lua"], (source / "enemies.lua").read_bytes())

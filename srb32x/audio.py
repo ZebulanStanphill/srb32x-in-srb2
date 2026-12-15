@@ -1,8 +1,13 @@
-"""Turn external 32X drum cues into ordinary VGM DAC commands."""
+"""Render chip music and external 32X percussion as seekable stereo Ogg tracks."""
 from array import array
 from struct import pack, pack_into, unpack_from
+import ctypes
+import ctypes.util
+import os
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 from .source import decompress, group
 
@@ -17,102 +22,158 @@ def music_id(name):
     return SONGS.get(key, "32" + key)
 
 
-def drum(wav):
+def decode_adpcm(wav):
     # The cartridge mixes both IMA and MS ADPCM instruments.
     proc = subprocess.run(["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0",
                            "-ac", "1", "-ar", "11025", "-f", "s16le", "pipe:1"],
                           input=wav, capture_output=True)
     if proc.returncode or not proc.stdout:
-        raise ValueError("FFmpeg could not decode instrument: " + proc.stderr.decode())
+        raise ValueError("FFmpeg could not decode ADPCM: " + proc.stderr.decode())
     samples = array("h", proc.stdout)
     if sys.byteorder == "big":
         samples.byteswap()
     return samples
 
 
-def standard_vgm(data, drums):
+def split_music(data):
+    """Keep all six YM2612 channels. Separate the 32X PWM events by sample."""
     if data[:4] != b"Vgm " or unpack_from("<I", data, 4)[0] + 4 != len(data):
         raise ValueError("invalid VGM header")
     pos = 52 + unpack_from("<I", data, 52)[0]
     old_loop = 28 + unpack_from("<I", data, 28)[0]
-    header = bytearray(data[:pos])
-    commands = bytearray()
-    # Four 44.1 kHz VGM clock ticks per PCM sample. Keep fractional waits
-    # across frame boundaries so the drums stay synchronized with the FM.
-    ticks = 0
-    samples = array("i")
-    loop = None
+    music = bytearray(data[:pos])
+    events = []
+    ticks, loop = 0, None
     while pos < len(data):
         if pos == old_loop:
-            loop = len(commands)
-            commands += b"\xe0" + pack("<I", (ticks+3)//4)
+            loop = ticks
+            pack_into("<I", music, 28, len(music)-28)
         op = data[pos]
         if op == 0x66:
-            commands.append(op)
+            music.append(op)
             break
         if op == 0x95:
-            _, index, volume, _ = data[pos+1:pos+5]
-            start = ticks//4
-            instrument = drums[index]
-            end = start + len(instrument)
-            if end > len(samples):
-                samples.extend(array("i", [0]) * (end-len(samples)))
-            for j, val in enumerate(instrument, start):
-                samples[j] += val * volume
+            _, index, volume, pan = data[pos+1:pos+5]
+            events.append((ticks, index, volume, pan))
             pos += 5
-        elif op in (0x61, 0x62, 0x63) or 0x70 <= op <= 0x7f:
-            if op == 0x61:
-                wait, = unpack_from("<H", data, pos+1)
-                pos += 2
-            else:
-                wait = {0x62: 735, 0x63: 882}.get(op, op-0x6f)
-            # Start each group at the next sample boundary.
-            if ticks % 4:
-                skip = min(wait, 4 - ticks%4)
-                commands.append(0x70 + skip - 1)
-                ticks += skip
-                wait -= skip
-            commands += b"\x84" * (wait//4)
-            if wait % 4:
-                commands.append(0x80 + wait%4)
-            ticks += wait
-            pos += 1
-        elif op in (0x4f, 0x50, 0x52, 0x53):
-            cmd = data[pos:pos+(2 if op < 0x52 else 3)]
-            commands += b"\x52\x2b\x80" if cmd[:2] == b"\x52\x2b" else cmd
-            pos += len(cmd)
+            continue
+        if op in (0x4f, 0x50, 0x52, 0x53):
+            size = 2 if op < 0x52 else 3
+        elif op == 0x61:
+            ticks += unpack_from("<H", data, pos+1)[0]
+            size = 3
+        elif op in (0x62, 0x63) or 0x70 <= op <= 0x7f:
+            ticks += {0x62: 735, 0x63: 882}.get(op, op-0x6f)
+            size = 1
         else:
             raise ValueError(f"unknown VGM command 0x{op:02x}")
-    if pos >= len(data) or (old_loop != 28 and loop is None):
+        music += data[pos:pos+size]
+        pos += size
+    if pos >= len(data) or (old_loop != 28 and loop is None) or loop == ticks:
         raise ValueError("missing VGM terminator or invalid loop")
+    pack_into("<I", music, 4, len(music)-4)
+    pack_into("<II", music, 20, 0, ticks)  # omit GD3, use the actual wait count
+    return bytes(music), ticks, loop, events
+
+
+def load_gme():
+    """Use an installed Game Music Emu or a local build of its VGM module."""
+    name = os.getenv("SRB32X_GME") or ctypes.util.find_library("gme")
+    if not name:
+        local = Path(__file__).resolve().parents[1]/"build"
+        name = next((str(local/f) for f in ("libgme.dylib", "libgme.so", "gme.dll")
+                     if (local/f).is_file()), None)
+    if not name:
+        raise ValueError("install libgme or set SRB32X_GME to its shared library")
+    gme = ctypes.CDLL(name)
+    for fn in (gme.gme_open_data, gme.gme_start_track, gme.gme_play):
+        fn.restype = ctypes.c_char_p
+    gme.gme_open_data.argtypes = (ctypes.c_char_p, ctypes.c_long, ctypes.POINTER(ctypes.c_void_p), ctypes.c_int)
+    return gme
+
+
+def synth(gme, music, ticks):
+    emu = ctypes.c_void_p()
+
+    def check(err):
+        if err:
+            raise ValueError("libgme: " + err.decode())
+
+    check(gme.gme_open_data(music, len(music), ctypes.byref(emu), 44100))
+    try:
+        gme.gme_ignore_silence(emu, 1)
+        check(gme.gme_start_track(emu, 0))
+        pcm = (ctypes.c_short * (ticks*2))()
+        check(gme.gme_play(emu, len(pcm), pcm))
+        return bytes(pcm)
+    finally:
+        gme.gme_delete(emu)
+
+
+def percussion(events, drums, ticks, loop):
+    # Accumulate at the native PWM sample rate. Wrap the tail of the last
+    # instrument into the loop so a cymbal isn't cut off at the seam.
     count = (ticks+3)//4
-    pcm = bytearray(b"\x80") * count
-    for i in range(min(count, len(samples))):
-        pcm[i] = max(0, min(255, 128 + (samples[i] >> 14)))
-    block = b"\x67\x66\0" + pack("<I", count) + pcm + b"\x52\x2b\x80"
-    if loop is not None:
-        pack_into("<I", header, 28, len(header)+len(block)+loop-28)
-    gd3 = data.find(b"Gd3 ", pos+1)
-    end = len(header) + len(block) + len(commands)
-    pack_into("<I", header, 20, 0 if gd3 < 0 else end-20)
-    result = header + block + commands
-    if gd3 >= 0:
-        result += data[gd3:]
-    pack_into("<I", result, 4, len(result)-4)
-    return result
+    out = array("i", [0]) * (2*count)
+    for tick, index, volume, pan in events:
+        left, right = volume*min(128,256-pan), volume*min(128,pan)
+        for j, sample in enumerate(drums[index], tick//4):
+            if j >= count:
+                if loop is None:
+                    break
+                j = loop//4 + (j-count) % (count-loop//4)
+            out[2*j] += (sample*left) >> 14
+            out[2*j+1] += (sample*right) >> 14
+    pcm = array("h", (max(-32768, min(32767, v)) for v in out))
+    if sys.byteorder == "big":
+        pcm.byteswap()
+    return pcm.tobytes()
+
+
+def render(gme, data, drums):
+    music, ticks, loop, events = split_music(data)
+    chip = synth(gme, music, ticks)
+    with tempfile.TemporaryDirectory() as directory:
+        pwm = Path(directory)/"pwm.pcm"
+        pwm.write_bytes(percussion(events, drums, ticks, loop))
+        cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
+               "-f", "s16le", "-ar", "11025", "-ac", "2", "-i", str(pwm), "-filter_complex",
+               "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=false:latency=true",
+               "-c:a", "libvorbis", "-q:a", "5", "-fflags", "+bitexact"]
+        if loop is not None:
+            cmd += ["-metadata", f"LOOPPOINT={loop}", "-metadata", f"LOOPSTART={loop}"]
+        proc = subprocess.run(cmd+["-f", "ogg", "pipe:1"], input=chip, capture_output=True)
+    if proc.returncode:
+        raise ValueError("FFmpeg music render: " + proc.stderr.decode())
+    return proc.stdout
 
 
 def audio(lumps, files):
+    gme = load_gme()
     drums = {}
     for i, lump in enumerate(group(lumps, "DS"), 1):
         data = lump.read()
         if lump.name.startswith("DR"):
             if data.startswith(b"RIFF"):
-                drums[i] = drum(data)
+                drums[i] = decode_adpcm(data)
         else:
             name = lump.name.replace("S3K_", "DSS3K")
-            files[f"Sounds/{name}.wav"] = data
+            # Some builds of SDL_mixer cannot load the cartridge's ADPCM.
+            samples = decode_adpcm(data)
+            if sys.byteorder == "big":
+                samples.byteswap()
+            pcm = samples.tobytes()
+            header = pack("<4sI8sIHHIIHH4sI", b"RIFF", 36+len(pcm), b"WAVEfmt ", 16,
+                          1, 1, 11025, 22050, 2, 16, b"data", len(pcm))
+            files[f"Sounds/{name}.wav"] = header + pcm
+    for alias, source in {"SPRING":"B1", "SPRONG":"B1", "ITEMUP":"33", "POP":"3D",
+                          "STRPST":"63", "JUMP":"62", "SPIN":"3C", "SPNDSH":"AB",
+                          "ZOOM":"B6", "SKID":"36", "GASP":"38", "DMPAIN":"6E",
+                          "DROWN":"3B", "SHLDLS":"35"}.items():
+        files[f"Sounds/DS{alias}.wav"] = files[f"Sounds/DSS3K{source}.wav"]
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):
-            data = decompress(lump.read())
-            files[f"Music/O_{music_id(lump.name)}.vgm"] = standard_vgm(data, drums)
+            song = render(gme, decompress(lump.read()), drums)
+            files[f"Music/O_{music_id(lump.name)}.ogg"] = song
+            if lump.name == "VGM_1UP":
+                files["Sounds/DSONEUP.ogg"] = song

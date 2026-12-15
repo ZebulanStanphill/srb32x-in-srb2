@@ -6,3 +6,5 @@ __pycache__/
 *.pk3
 *.zip
 .DS_Store
+
+/build/
