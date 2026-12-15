@@ -10,6 +10,8 @@ See the [feature list](FEATURES.md) for the ported gameplay, maps, art and sound
 
 Load `build/SCL_SRB32X.pk3` through **Addons** in SRB2 2.2.15. Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available.
 
+Hold **Custom 1** to use 32X Sonic’s gas pedal. Turn the camera to steer in Automatic mode, or mix in directional input for tighter turns. While rolling, the pedal lets you coast without adding speed. You can bind **Custom 1** to any key or button in SRB2’s controls.
+
 Choose **Automatic** in SRB2’s play style settings to use the cartridge chase camera with **32X Sonic**. Movement follows the camera heading. The camera eases behind Sonic when he stops, looks toward bosses and pulls back on swinging chains. **Manual** keeps SRB2’s normal camera. Other characters keep their own movement and camera controls in both modes. The pack never changes saved camera preferences.
 
 Bounce off the top of a Spring Shell in Techno Hill and Sonic rises upright, then curls automatically as he starts falling. Press Jump to home in again. Destroying a homing target keeps him curled for the next attack. Horizontal springs roll him immediately. Ordinary vertical springs leave him upright.
@@ -86,6 +88,12 @@ Run the camera check with 32X Sonic in Automatic and Manual modes, then with reg
 
 ```sh
 srb2 -file build/SCL_SRB32X.pk3 tests/camera.lua +cheats on +skin sonic32x +map MAPX1 +wait 112 +map MAPX2 +wait 112 +map MAPX5 +wait 112 +quit
+```
+
+Load the pedal test **before** the pack so it can supply input before the movement code runs. It checks acceleration, steering, reversing, rolling, landing and spring control locks. Repeat with `+skin sonic` to check that Custom 1 leaves ordinary Sonic stationary.
+
+```sh
+srb2 -file tests/pedal.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic32x +map MAPX1 +wait 90 +quit
 ```
 
 The other gameplay checks use these commands.

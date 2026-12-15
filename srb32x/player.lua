@@ -246,6 +246,22 @@ local function active(p, mo)
         and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
 end
 
+local function inputLocked(mo)
+    return mo.x32lockuntil and leveltime < mo.x32lockuntil
+end
+
+-- Give the host normal forward input for facing, animation, autobrake and
+-- landing. The synced command heading already carries the camera direction.
+addHook("PreThinkFrame",function()
+    for p in players.iterate do
+        local cmd,mo = p.cmd,p.mo
+        if not (cmd.buttons & BT_CUSTOM1) or cmd.forwardmove or cmd.sidemove then continue end
+        if not mo or not mo.valid or mo.skin != "sonic32x" or not active(p,mo)
+        or p.homing or mo.x32lock or mo.standingslope or p.pflags & PF_SPINNING then continue end
+        if not inputLocked(mo) then cmd.forwardmove = 50 end
+    end
+end)
+
 local rollSpeed = 5*FRACUNIT*HZ/TICRATE
 
 local function roll(p,mo)
@@ -368,9 +384,17 @@ local function steer(p, mo, x, y)
     local ground = P_IsObjectOnGround(mo)
     local cmd = p.cmd
     local top = (rolling and 80 or 30)*FRACUNIT
-    if (cmd.forwardmove or cmd.sidemove) and not (mo.x32lockuntil and leveltime < mo.x32lockuntil) then
+    local locked = inputLocked(mo)
+    local gas = not locked and (cmd.buttons & BT_CUSTOM1)
+    if (cmd.forwardmove or cmd.sidemove) and not locked then
+        local forward,side = cmd.forwardmove,cmd.sidemove
+        if gas and not rolling and side then
+            -- P_MovePlayer adds a quarter of one D-pad axis before finding
+            -- the heading. Keep the ratio for scaled diagonals and sticks.
+            forward,side = 4*forward+max(abs(forward),abs(side)),4*side
+        end
         local angle = (cmd.angleturn << 16)
-            + R_PointToAngle2(0, 0, cmd.forwardmove*FRACUNIT, -cmd.sidemove*FRACUNIT)
+            + R_PointToAngle2(0, 0, forward*FRACUNIT, -side*FRACUNIT)
         local acc = (rolling and 1 or 3)*FRACUNIT/8
         if p.powers[pw_sneakers] then acc = $*2 end
         if mo.eflags & MFE_UNDERWATER then acc = $/4 end
@@ -378,7 +402,7 @@ local function steer(p, mo, x, y)
             top = min(top, speed)
         else
             if not (p.pflags & PF_JUMPED) then
-                if FixedMul(x, cos(angle)) + FixedMul(y, sin(angle)) < 0 then
+                if not gas and FixedMul(x, cos(angle)) + FixedMul(y, sin(angle)) < 0 then
                     acc = $*2
                 end
                 if ground and speed then
@@ -392,7 +416,8 @@ local function steer(p, mo, x, y)
         end
         x, y = thrust(x, y, angle, acc)
         speed = P_AproxDistance(x, y)
-    elseif ground and speed <= top then
+    -- Gas alone preserves a roll without accelerating or steering it.
+    elseif ground and not gas and speed <= top then
         local drag = rolling and FRACUNIT/4 or FRACUNIT
         if speed <= FRACUNIT/16 then return 0, 0 end
         if speed < drag then return x*7/8, y*7/8 end

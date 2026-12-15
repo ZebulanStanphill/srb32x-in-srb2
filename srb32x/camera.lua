@@ -116,7 +116,8 @@ local function after(p,cam,v)
     end
     if gamemap >= spstage_start and gamemap < spstage_start+7 then poolCamera(mo,cam) end
     local stopped = scale*30/(16*TICRATE)
-    if turn or p.cmd.forwardmove or p.cmd.sidemove or abs(p.rmomx) > stopped
+    if turn or p.cmd.forwardmove or p.cmd.sidemove or p.cmd.buttons & BT_CUSTOM1
+    or abs(p.rmomx) > stopped
     or abs(p.rmomy) > stopped or abs(mo.momz) > stopped then v.still = 0
     else v.still = $+1 end
     local idle = not p.exiting and v.still > TICRATE/2

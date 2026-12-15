@@ -43,6 +43,7 @@ All 14 maps from the demo are included. Seven are campaign acts, six are special
 ### 32X Sonic
 
 - **Appearance.** The selectable skin uses the cartridge’s player frames, including waiting, running, rolling, charging, springing, falling, riding, taking damage and drowning. The life icon comes from the cartridge face graphic.
+- **Gas pedal.** Hold **Custom 1** as 32X Sonic to drive forward. In Automatic mode, turn the camera to steer. Directional input reduces the [pedal’s forward influence](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1319-L1408) to one quarter and holding the pedal disables the extra braking when reversing. The pedal preserves momentum when landing and lets a roll coast without adding thrust. Other characters and saved bindings are unaffected.
 - **Ground movement.** Acceleration, turning, braking, coasting, rolling drag and spindash charging follow the 32X movement rules. Rolling starts at five units per cartridge tick. Sonic keeps his roll and momentum when landing after rolling off a ledge.
 - **Jumping.** A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. Water changes the jump arc, and the boost on leaving the water carries through the rest of the jump. This matters at the underwater token ledge in Greenflower Act 2.
 - **Homing.** A missed lock leaves the air move available. Destroying a target gives Sonic a curled rebound and another chance to home in.
@@ -118,7 +119,6 @@ The seven campaign maps contain 344 enemy and boss placements. The pack uses sep
 ## Intentional omissions
 
 - **Greenflower Act 2 spikes.** MAP02 contains 165 placements of object type 523. The [32X loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L517-L555) skips types missing from the [cartridge object table](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c). [SRB2 recognizes 523 as a spike](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/info.c#L8061-L8063), so the converter omits these placements from MAPX2. They are map objects, independent of the [inactive linedef specials](#inactive-linedef-specials).
-- **Separate gas-pedal input.** The skin uses SRB2’s existing movement, Jump and Spin controls.
 - **Hardware rendering tricks.** The pack does not reproduce independent vertical parallax for each sky plane, live scanline palette changes or the cartridge’s dynamic floor visibility system. It uses the composed skies and SRB2 water volumes described above.
 - **Gameplay systems left to SRB2.** SRB2 handles world collision, moving platforms, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
 - **A bundled copy of the SRB2 credits.** The native credits destination follows the installed version of the game.
