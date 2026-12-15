@@ -15,7 +15,7 @@ from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch
 from srb32x.source import decompress, directory, load, Lump, maps
-from tools.sky_colors import shaders
+from srb32x.sky_colors import shaders
 
 
 def read_pwad(data):
@@ -26,13 +26,13 @@ def read_pwad(data):
 
 
 class CodecTests(unittest.TestCase):
-    def test_optional_sky_shader(self):
+    def test_sky_shader(self):
         # Two pairs of held scanlines, then a second segment and a blue tail.
         table = (bytes([0, 0, 1, 0, 0, 0, 0, 2, 0])
                  + struct.pack(">BBBhhhBB", 72, 0, 159, 243, 0, -538, 1, 1)
                  + struct.pack(">BBBhhhBBH", 88, 0, 120, 0, 1, 0, 2, 0, 31 << 10))
-        files = shaders([Lump(k, len(table), False, memoryview(table))
-                         for k in ("SKY21C1", "SKY22C1")])
+        files = shaders({k: Lump(k, len(table), False, memoryview(table))
+                         for k in ("SKY21C1", "SKY22C1")})
         for stage, key in (("VERTEX", "X32V"), ("FRAGMENT", "X32F")):
             self.assertIn(f"GLSL {stage}\nSky = {key}\n".encode(), files["SHADERS"])
             self.assertTrue(files["Shaders/sh_"+key].startswith(b"#version 120"))
@@ -258,6 +258,8 @@ class DemoTests(unittest.TestCase):
             self.assertTrue(0 < width <= 312)
             self.assertEqual(height, 8)
         lookup = {l.name: l for l in lumps}
+        for key, data in shaders(lookup).items():
+            self.assertEqual(files[key], data)
         chains = chain_paths(stages["MAP10"])
         self.assertEqual(len(chains), 64)
         self.assertEqual(sum(path[0]-path[1] for path in chains.values()), 143)

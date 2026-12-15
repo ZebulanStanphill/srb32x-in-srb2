@@ -7,6 +7,7 @@ from struct import iter_unpack, pack
 
 from .art import sky, sky_layers
 from .geometry import records
+from .sky_colors import shaders
 
 
 def sky_id(name, fields):
@@ -72,6 +73,7 @@ def _layers(files, name, layers, nearest, low, high):
 
 
 def build_skies(lookup, palette, files, stages, info, slots):
+    files.update(shaders(lookup))
     # Stages sharing the same art and offsets also share the composites.
     groups = {}
     for name in slots:

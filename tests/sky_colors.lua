@@ -1,4 +1,4 @@
--- Use the same chase view with and without the optional sky shader.
+-- Use the same chase view while toggling the renderer settings.
 local F = FRACUNIT
 addHook("PostThinkFrame",function()
     if gamestate != GS_LEVEL or leveltime < 4 then return end
@@ -12,7 +12,7 @@ addHook("PostThinkFrame",function()
         return
     end
     camera.angle,camera.aiming = ANGLE_90,0
-    if leveltime == 110 or leveltime == 189 then
+    if leveltime == 110 or leveltime == 189 or leveltime == 235 or leveltime == 280 then
         print("32X "..map.." sky "..levelskynum.." palette "..CV_FindVar("gr_paletterendering").value
               .." shaders "..CV_FindVar("gr_shaders").value.." dome "..CV_FindVar("gr_skydome").value
               .." renderer "..CV_FindVar("renderer").string)

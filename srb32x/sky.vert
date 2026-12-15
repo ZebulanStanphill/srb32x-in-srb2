@@ -12,6 +12,13 @@ vec3 sampleSky(float x, float y) {
 bool matches(vec3 a, vec3 b) {
     return all(equal(floor((a+0.01)/8.0),floor(b/8.0)));
 }
+// Probe close to a known color boundary at both magnification and
+// minification. Blended samples cannot reliably distinguish art from sky.
+bool sharpEdge(vec2 point, vec3 color) {
+    vec2 uv = (point+0.5)/1024.0;
+    return matches(texture2DLod(tex,uv,0.0).rgb*255.0,color)
+        && matches(texture2DLod(tex,uv,1.0).rgb*255.0,color);
+}
 void main() {
     gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
     gl_FrontColor = gl_Color;
@@ -24,16 +31,19 @@ void main() {
         // The first bright cloud after the gap tracks SKY21's copper ramp.
         for (int i=0; i<38; i++) {
             vec3 c = sampleSky(208.0,407.0+float(i));
-            if (matches(c,vec3(255.0,255.0,207.0))) {
-                plan = vec2(1.0,float(i)-2.0);
+            vec3 cloud = vec3(255.0,255.0,207.0);
+            if (matches(c,cloud)) {
+                if (sharpEdge(vec2(208.0,407.0+float(i)-0.375),cloud))
+                    plan = vec2(1.0,float(i)-2.0);
                 break;
             }
         }
     } else if (matches(start,vec3(0.0,0.0,102.0))) {
         // SKY22's blue dither pattern shifts by one row below Z zero.
-        if (matches(sampleSky(0.0,176.0),vec3(0.0,0.0,128.0)))
+        vec3 blue = vec3(0.0,0.0,128.0);
+        if (sharpEdge(vec2(0.375,176.0),blue))
             plan = vec2(2.0,0.0);
-        else if (matches(sampleSky(0.0,175.0),vec3(0.0,0.0,128.0)))
+        else if (sharpEdge(vec2(0.375,175.0),blue))
             plan = vec2(2.0,-1.0);
     }
 #endif

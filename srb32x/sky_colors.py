@@ -1,11 +1,8 @@
-"""Build the optional OpenGL Techno Hill sky shader for the standard v0.2a pack."""
-import argparse
+"""Generate the OpenGL sky shader from Techno Hill's two gradient tables."""
 from pathlib import Path
 from struct import unpack_from
 
-from srb32x.__main__ import write_pk3
-from srb32x.art import gradient
-from srb32x.source import load
+from .art import gradient
 
 
 def ramp(number, data):
@@ -26,8 +23,7 @@ def ramp(number, data):
     return "\n".join(lines)
 
 
-def shaders(lumps):
-    lookup = {l.name: l for l in lumps}
+def shaders(lookup):
     ramps = "\n".join(ramp(n, lookup[f"SKY{n}C1"].read()) for n in (21, 22))
     here = Path(__file__).parent
     fragment = (here/"sky.frag").read_bytes().replace(b"// GENERATED_RAMPS", ramps.encode())
@@ -36,12 +32,3 @@ def shaders(lumps):
         "Shaders/sh_X32V": (here/"sky.vert").read_bytes(),
         "Shaders/sh_X32F": fragment,
     }
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="v0.2a ZIP, 32X ROM or big-endian WAD")
-    args = parser.parse_args()
-    output = Path("build/SRB32X-THZ-Color-Test.pk3")
-    write_pk3(shaders(load(args.source)), output)
-    print(f"Built {output}")
