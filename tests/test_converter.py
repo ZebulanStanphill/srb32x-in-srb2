@@ -1,5 +1,6 @@
 from collections import Counter
 import os
+import re
 from pathlib import Path
 import struct
 import tempfile
@@ -12,6 +13,7 @@ from srb32x.art import gradient, overlay, patch, player_frame, png, sky, sky_mix
 from srb32x.audio import decode_adpcm, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
+from srb32x.skies import _patch
 from srb32x.source import decompress, directory, load, Lump, maps
 
 
@@ -162,6 +164,15 @@ class CodecTests(unittest.TestCase):
             expected = set() if known else {f"{slot}: disabled unknown line special {code}"}
             self.assertEqual(warnings, expected)
 
+    def test_shared_sky_patch(self):
+        data = _patch([bytes([c, 255, c]) for c in (7, 8, 255, 0)])
+        w, h, x, y, left, center, right = struct.unpack_from("<4H3I", data)
+        self.assertEqual((w, h, x, y), (3, 4, 0, 0))
+        self.assertEqual(left, right)
+        self.assertEqual(data[center], 255)
+        # Two opaque posts. Index zero is white in SRB2, not a hole.
+        self.assertEqual(data[left:center], bytes([0, 2, 0, 7, 8, 0, 3, 1, 0, 0, 0, 255]))
+
     def test_sky_alignment(self):
         # At angle zero the center samples column 128. Put a single
         # pixel there one line above the console's waterline.
@@ -235,6 +246,29 @@ class DemoTests(unittest.TestCase):
                 a, b, n = sky_mix(rgb, available)
                 mixes.add(tuple((x*(16-n)+y*n)//16 for x, y in zip(a, b)))
             self.assertGreaterEqual(len(mixes), count*0.95)
+        # At +128 units the gradient, far clouds, lower hills and towers
+        # move by 1, 1, 2 and 4 pixels respectively in Techno Hill Act 1.
+        plans = {m: tuple(map(int, data.split(","))) for m, data in
+                 re.findall(r"(MAP..)=[{]([0-9,-]+)[}]", files["Lua/skies.lua"].decode())}
+        self.assertEqual(set(plans), {"MAPX4", "MAPX5", "MAPX7", "MAPY1", "MAPY3", "MAPY4", "MAPY5"})
+        self.assertEqual(plans["MAPX4"][1:], plans["MAPY1"][1:])
+        self.assertEqual(plans["MAPX7"][1:], plans["MAPY3"][1:])
+        defs = {int(number): {key: int(y) for key, y in re.findall(r"Patch (\w+), 0, (-?\d+)", body)}
+                for number, body in re.findall(r"Texture SKY(\d+), 1024, 1024 [{](.*)[}]", files["TEXTURES"].decode())}
+        for base, first, step, low, high in plans.values():
+            self.assertIn(base, defs)
+            for n in range(first, first+high-low+1):
+                self.assertEqual(defs[n].keys(), defs[base].keys())
+                for key in defs[n]:
+                    self.assertIn("Patches/"+key, files)
+        for slot, shifts in (("MAPX4", [1, 1, 2, 4]), ("MAPX5", [0, 0, 1]),
+                             ("MAPX7", [0, 1, 1]), ("MAPY4", [1, 1, 2, 4]), ("MAPY5", [1, 2, 4])):
+            _, first, step, low, _ = plans[slot]
+            zero = first-low
+            for key, y in defs[zero].items():
+                self.assertEqual(defs[zero+128//step][key]-y, shifts[int(key[-2])], key)
+        for fixed in (3201, 3230, 3260, 3262):
+            self.assertIn(f"Textures/SKY{fixed}.png", files)
         self.assertNotIn("PLAYPAL", files)
         gameplay, title = files["Lua/world.lua"].split(b"-- The 32X title")
         self.assertNotIn(b"fadeScreen", gameplay)

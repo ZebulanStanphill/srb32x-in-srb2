@@ -2,7 +2,6 @@
 import argparse
 from pathlib import Path
 import re
-from statistics import median
 import struct
 import sys
 import zipfile
@@ -11,7 +10,8 @@ from . import art
 from .audio import audio, music_id
 from .credits import cards
 from .demo import replays
-from .geometry import chain_paths, convert_map, records
+from .geometry import chain_paths, convert_map
+from .skies import build_skies, sky_id
 from .source import load, maps, metadata
 
 HERE = Path(__file__).parent
@@ -61,13 +61,6 @@ NextLevel = Credits
 """
 
 
-def sky_id(name, fields):
-    # The title and special stages reuse layers at different elevations.
-    if name == "MAP30" or name in SPECIAL:
-        return 3200 + int(fields["mapnumber"])
-    return 3200 + int(fields["sky"][3:])
-
-
 def header(name, fields):
     slot = SLOTS[name]
     special = name in SPECIAL
@@ -113,15 +106,6 @@ def build(lumps):
     triggers = []
     secrets = []
     for name, slot in SLOTS.items():
-        fields = info[name]
-        sky = fields["sky"].upper()
-        path = f"Textures/SKY{sky_id(name, fields)}.png"
-        if path not in files:
-            # Freeze the independent parallax layers at a representative
-            # outdoor camera height, using the 32X chase view's eye offset.
-            floors = [s[0] for s in records(stages[name], "SECTORS", "<hh5Bx") if s[3] == 255]
-            eye_z = int(median(floors)) + 81 if floors else 0
-            files[path] = art.sky(lookup, sky, palette, fields, eye_z)
         breaks, contacts = [], []
         files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings, breaks, contacts)
         if contacts:
@@ -147,6 +131,7 @@ def build(lumps):
     files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS] + [CREDITS]).encode()
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
+    build_skies(lookup, palette, files, stages, info, SLOTS)
     audio(lumps, files)
     # S_SKIN must precede its animation lumps and follow the global sprites.
     graphics = {}

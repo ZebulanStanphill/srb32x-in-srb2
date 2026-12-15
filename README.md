@@ -62,7 +62,9 @@ The CSV files in `srb32x/routes` contain the source tic, player x/y/z and yaw, v
 
 The reader locates the embedded WAD, follows its directory offsets and expands LZEXE streams. Map conversion recombines split records, decodes signed texture offsets, expands the triangular visibility table, restores subsector ranges and computes BSP bounding boxes and seg angles. SRB2 rebuilds the collision grid at load time.
 
-The converter decodes the Castle Eggman chain vectors at build time. It accounts for both 256- and 320-pixel sky scroll widths and aligns layers using the median outdoor floor height plus the camera offset. Indexed PNGs store only the palette entries each image uses. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands.
+The converter decodes the Castle Eggman chain vectors at build time. Indexed PNGs store only the palette entries each image uses. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands.
+
+The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
 
 See [enemies and bosses](FEATURES.md#enemies-and-bosses) for the behavior of each enemy type and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
 
@@ -94,6 +96,13 @@ Load the pedal test **before** the pack so it can supply input before the moveme
 
 ```sh
 srb2 -file tests/pedal.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic32x +map MAPX1 +wait 90 +quit
+```
+
+Load the sky test before the pack with ordinary Sonic in chase view. It moves the camera across positive and negative height boundaries and checks that only the local sky changes. The archive test checks the independent layer offsets and shared art.
+
+```sh
+srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPX1 +wait 21 +map MAPX4 +wait 21 +map MAPX5 +wait 21 +map MAPX6 +wait 21 +map MAPX7 +wait 21 +quit
+srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPY0 +wait 21 +map MAPY1 +wait 21 +map MAPY2 +wait 21 +map MAPY3 +wait 21 +map MAPY4 +wait 21 +map MAPY5 +wait 21 +quit
 ```
 
 The other gameplay checks use these commands.
