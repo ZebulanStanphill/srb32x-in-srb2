@@ -49,6 +49,7 @@ local function sample(before, after, left, remainder)
 end
 
 local function advanceVertical(mo, j, gravity)
+    j.water = mo.eflags & MFE_UNDERWATER
     local before = j.v
     local left = min(HZ, j.left)
     if j.left < HZ then
@@ -76,6 +77,28 @@ local function canSpring(spring, mo)
         and not (mo.eflags & (MFE_SPRUNG|MFE_VERTICALFLIP))
         and not (spring.eflags & MFE_VERTICALFLIP)
         and mo.scale == FRACUNIT and spring.scale == FRACUNIT
+end
+
+-- Reuse collision placement and sound, but sample both launch axes
+-- at the cartridge rate. The PC launch has a different speed and arc.
+local function launch(spring,mo)
+    if not canSpring(spring,mo) or not (spring.flags & MF_SPRING)
+    or mo.z > spring.z+spring.height or mo.z+mo.height < spring.z then return end
+    local diag = spring.type == MT_YELLOWDIAG or spring.type == MT_REDDIAG
+    local lock = diag or mo.player.homing
+    if not P_DoSpring(spring,mo) then return end
+    local yellow = spring.type == MT_YELLOWSPRING or spring.type == MT_YELLOWDIAG
+    local speed = (yellow and 20 or 32)*FRACUNIT
+    local j = {v=speed,left=TICRATE,remainder=0,cut=true}
+    mo.x32jump,mo.x32shell,mo.x32ground,mo.x32move = j,nil,false,nil
+    if diag then P_InstaThrust(mo,spring.angle,speed*HZ/TICRATE) end
+    if lock then mo.x32lockuntil = leveltime+TICRATE end
+    advanceVertical(mo,j,P_GetMobjGravity(mo))
+    j.launch = mo.momz
+    return true
+end
+for _,kind in ipairs({MT_YELLOWSPRING,MT_REDSPRING,MT_YELLOWDIAG,MT_REDDIAG}) do
+    addHook("MobjCollide",launch,kind)
 end
 
 -- Sideways springs roll the player immediately, even in midair.
@@ -219,6 +242,12 @@ local function vertical(p, mo)
         -- step once, preserving the unconsumed part of the previous step.
         j.cut = true
         j.pending = true
+    elseif j.water and not (mo.eflags & MFE_UNDERWATER) and j.v > 0 and mo.momz > 0 then
+        -- The engine boosts a sampled velocity as the player's midpoint
+        -- clears the surface. Apply the boost to the 30 Hz velocity once
+        -- instead, retaining our gravity clock for the rest of the arc.
+        j.v = FixedMul(j.v,111855)
+        j.left = TICRATE
     elseif mo.momz != j.expected then
         -- The engine hit a ceiling or applied another external impulse.
         mo.x32jump = nil
@@ -240,7 +269,7 @@ local function steer(p, mo, x, y)
     local ground = P_IsObjectOnGround(mo)
     local cmd = p.cmd
     local top = (rolling and 80 or 30)*FRACUNIT
-    if cmd.forwardmove or cmd.sidemove then
+    if (cmd.forwardmove or cmd.sidemove) and not (mo.x32lockuntil and leveltime < mo.x32lockuntil) then
         local angle = (cmd.angleturn << 16)
             + R_PointToAngle2(0, 0, cmd.forwardmove*FRACUNIT, -cmd.sidemove*FRACUNIT)
         local acc = (rolling and 1 or 3)*FRACUNIT/8
@@ -307,7 +336,7 @@ local function active(p, mo)
         and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
         and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
         and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
-        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell)
+        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell or mo.x32jump and mo.x32jump.launch)
         and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD)
         and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
 end
