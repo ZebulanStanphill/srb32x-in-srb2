@@ -1,4 +1,5 @@
 local HZ = 30
+local shortLock = (HZ/4)*TICRATE/HZ
 
 -- P_LookForEnemies doesn't include the grab ends of swinging chains.
 local function chainTarget(mo, target)
@@ -140,7 +141,7 @@ local function launch(spring,mo)
     local j = {v=speed,left=TICRATE,remainder=0,cut=true}
     mo.x32jump,mo.x32shell,mo.x32ground,mo.x32move = j,nil,false,nil
     if diag then P_InstaThrust(mo,spring.angle,speed*HZ/TICRATE) end
-    if lock then mo.x32lockuntil = leveltime+TICRATE end
+    mo.x32lockuntil = lock and leveltime+TICRATE or nil
     advanceVertical(mo,j,P_GetMobjGravity(mo))
     j.launch = mo.momz
     return true
@@ -158,6 +159,12 @@ local function horizontalSpring(spring, mo)
     mo.state = S_PLAY_ROLL
     mo.height = P_GetPlayerSpinHeight(mo.player)
     mo.z, mo.momz = spring.z, 0
+    mo.x32move,mo.x32ground,mo.x32shell = nil,false,nil
+    mo.x32lockuntil = leveltime+shortLock
+    -- A sideways launch over a pit starts with one zero-velocity step.
+    -- The engine applies double gravity to that step.
+    mo.x32jump = {v=0,left=TICRATE-HZ,remainder=0,cut=true,
+        launch=0,expected=2*P_GetMobjGravity(mo)}
     local speed = spring.type == MT_YELLOWHORIZ and 40 or 60
     P_InstaThrust(mo, spring.angle, speed*FRACUNIT*HZ/TICRATE)
     return true
@@ -171,7 +178,9 @@ addHook("MobjCollide", function(shell, mo)
     local gap = mo.z - (shell.z + shell.height)
     if not ((gap > 0 and gap + mo.momz <= 0)
         or (gap > -12*FRACUNIT and gap < 0)) then return end
+    local homing = mo.player.homing
     if not P_DoSpring(shell, mo) then return end
+    mo.x32lockuntil = homing and leveltime+shortLock or nil
 
     local j = {v=22*FRACUNIT, left=TICRATE, remainder=0, cut=true}
     mo.x32jump, mo.x32shell, mo.x32ground = j, true, false
@@ -232,7 +241,7 @@ local function active(p, mo)
         and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
         and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
         and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
-        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell or mo.x32jump and mo.x32jump.launch)
+        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell or mo.x32jump and mo.x32jump.launch != nil)
         and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD)
         and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
 end
@@ -323,7 +332,7 @@ local function vertical(p, mo)
         mo.x32jump = j
     elseif not j then
         return
-    elseif j.launch and mo.momz == j.launch then
+    elseif j.launch != nil and mo.momz == j.launch then
         j.launch = nil -- spring fired after movement, first step still pending
         return
     elseif not j.cut and not (p.pflags & PF_STARTJUMP)

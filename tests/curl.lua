@@ -23,7 +23,10 @@ local function curled(p, mo)
         and mo.sprite2 == SPR2_ROLL and mo.height == 31*F
 end
 
-addHook("PlayerCmd", function(p, cmd)
+addHook("PreThinkFrame", function()
+    if not consoleplayer then return end
+    local cmd = consoleplayer.cmd
+    if leveltime >= 142 then cmd.angleturn,cmd.sidemove = 0,-50 end
     if leveltime == 59 or leveltime == 67 then cmd.buttons = $|BT_JUMP end
 end)
 
@@ -69,6 +72,9 @@ addHook("ThinkFrame", function()
     elseif t == 142 then
         check((p.pflags & PF_SPINNING) and mo.sprite2 == SPR2_ROLL
             and mo.z > mo.floorz, "horizontal spring rolls immediately")
+    elseif t == 147 then
+        check(mo.y == y and mo.momx > 34*F and mo.z/F == 112,
+            "horizontal spring holds its line and falls at cartridge rate")
         print("32X curl failures = "..failures)
     end
 end)

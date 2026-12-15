@@ -9,8 +9,11 @@ local function check(ok,what)
     end
 end
 
-addHook("PlayerCmd",function(p,cmd)
-    if gamemap != spstage_start+1 then return end
+addHook("PreThinkFrame",function()
+    if not consoleplayer or gamemap != spstage_start+1 then return end
+    local cmd = consoleplayer.cmd
+    -- Keep pushing sideways through the three-spring relay.
+    if leveltime >= 87 then cmd.angleturn,cmd.forwardmove = 0,50 end
     if leveltime >= 20 and leveltime < 61 then
         cmd.buttons,cmd.angleturn,cmd.forwardmove = BT_JUMP,16384,50
     end
