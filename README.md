@@ -8,7 +8,7 @@ See the [feature list](FEATURES.md) for the ported gameplay, maps, art and sound
 
 ## Play
 
-Load one pack through **Addons** in SRB2 2.2.15. Use `build/SCL_SRB32X-Vorbis.pk3` on Windows or for a mixed-platform group. The default `build/SCL_SRB32X.pk3` uses Opus music and works on the tested macOS and Linux builds.
+Load `build/SCL_SRB32X.pk3` through **Addons** in SRB2 2.2.15. The default pack uses Vorbis music for compatibility across Windows, macOS and Linux.
 
 Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available.
 
@@ -39,7 +39,7 @@ To jump directly to a map while testing, enable cheats in a disposable session a
 
 ## Rebuild
 
-Use Python 3.10+, FFmpeg with `libvorbis` and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. The default build also needs FFmpeg’s `libopus` encoder. No pip packages are required. Run from the repository root.
+Use Python 3.10+, FFmpeg with `libvorbis` and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
 
 The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Only rebuilding the music needs these dependencies. Playing the add-on only requires SRB2.
 
@@ -48,10 +48,10 @@ python3 -m srb32x --inspect SRB32X_v0.2a.zip
 python3 -m srb32x SRB32X_v0.2a.zip
 ```
 
-To build the Windows-compatible pack, run
+For a smaller pack, you can opt into Opus music if your copy of SRB2 supports it. This also requires FFmpeg’s `libopus` encoder. Use the default Vorbis pack for Windows or mixed-platform groups.
 
 ```sh
-python3 -m srb32x SRB32X_v0.2a.zip --music-codec vorbis -o build/SCL_SRB32X-Vorbis.pk3
+python3 -m srb32x SRB32X_v0.2a.zip --music-codec opus -o build/SCL_SRB32X-Opus.pk3
 ```
 
 The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/pack.pk3` to choose the output. An existing output file will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout. ROMs and generated add-ons stay out of Git.
@@ -72,9 +72,9 @@ The reader locates the embedded WAD, follows its directory offsets and expands L
 
 The converter decodes the Castle Eggman chain vectors at build time. Indexed PNGs store only the palette entries each image uses.
 
-Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. The converter mixes them into stereo Ogg Opus tracks at a target of 112 kb/s. It converts VGM wait counts into milliseconds for SRB2’s `LOOPMS` tag and 48 kHz sample offsets for `LOOPSTART`.
+Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. The converter mixes them into stereo Ogg Vorbis tracks at 44.1 kHz. It stores the source loop points in samples in both `LOOPPOINT` and `LOOPSTART`. Optional Opus tracks target 112 kb/s and use milliseconds for SRB2’s `LOOPMS` tag and 48 kHz sample offsets for `LOOPSTART`.
 
-SRB2’s **Jingle** setting plays the 1-up music track. **Sound** uses a separate Vorbis effect. Playback tests with SRB2 2.2.15 on macOS and Ubuntu 24.04 (SDL_mixer 2.8.0) confirmed Opus works for both. The [Windows release](https://github.com/STJr/SRB2/releases/tag/SRB2_release_2.2.15) under Wine 11 rejected Opus music and played a silent Opus effect. The Vorbis build uses 44.1 kHz audio with sample-based loop points and passed both tests. Native Windows playback remains unverified.
+SRB2’s **Jingle** setting plays the 1-up music track. **Sound** uses a Vorbis effect with either music codec. In SRB2 2.2.15 playback tests, macOS and Ubuntu 24.04 (SDL_mixer 2.8.0) played Opus music and effects. The [Windows release](https://github.com/STJr/SRB2/releases/tag/SRB2_release_2.2.15) under Wine 11 rejected Opus music and played a silent Opus effect. Vorbis passed both Windows release tests under Wine. Native Windows playback remains unverified.
 
 The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
 

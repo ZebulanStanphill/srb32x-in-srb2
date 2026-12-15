@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -10,7 +11,7 @@ import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, sky, sky_mix
-from srb32x.audio import decode_adpcm, percussion, split_music
+from srb32x.audio import audio, decode_adpcm, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch
@@ -231,6 +232,28 @@ class CodecTests(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
 class DemoTests(unittest.TestCase):
+    def test_opus_music(self):
+        if b"libopus" not in subprocess.check_output(["ffmpeg", "-hide_banner", "-encoders"]):
+            self.skipTest("optional libopus encoder unavailable")
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        tracks = {"VGM_GFZ1", "VGM_GFZ2", "VGM_BOSS", "VGM_1UP", "VGM_ACLR"}
+        files = {}
+        audio([lump for lump in lumps if not lump.name.startswith("VGM_") or lump.name in tracks],
+              files, "opus")
+        for key, ms, sample in (("32GFZ1", 3633, 174400), ("32GFZ2", 6200, 297600),
+                                ("32BOSS", 24950, 1197600), ("_1UP", 17, 800)):
+            track = files[f"Music/O_{key}.ogg"]
+            self.assertEqual(track[28:38], b"OpusHead\x01\x02")  # version 1, stereo
+            self.assertNotIn(b"LOOPPOINT=", track)
+            self.assertIn(f"LOOPMS={ms}".encode(), track)
+            self.assertIn(f"LOOPSTART={sample}".encode(), track)
+        self.assertNotIn(b"LOOPMS=", files["Music/O__CLEAR.ogg"])
+        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
+        oneup = files["Sounds/DSONEUP.ogg"]
+        self.assertEqual(oneup[28:35], b"\x01vorbis")
+        self.assertIn(b"LOOPPOINT=735", oneup)
+        self.assertIn(b"LOOPSTART=735", oneup)
+
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         files, warnings = build(lumps)
@@ -306,13 +329,17 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(len(songs), 16)
         for song in songs:
             self.assertTrue(song.startswith(b"OggS"))
-            self.assertEqual(song[28:38], b"OpusHead\x01\x02")  # version 1, stereo
-            self.assertNotIn(b"LOOPPOINT=", song)
-        oneup = files["Sounds/DSONEUP.ogg"]
-        self.assertEqual(oneup[28:35], b"\x01vorbis")
-        self.assertIn(b"LOOPPOINT=735", oneup)
-        self.assertIn(b"LOOPSTART=735", oneup)
-        self.assertIn(b"LOOPSTART=800", files["Music/O__1UP.ogg"])
+            self.assertEqual(song[28:35], b"\x01vorbis")
+            self.assertEqual(struct.unpack_from("<BI", song, 39), (2, 44100))
+            self.assertNotIn(b"LOOPMS=", song)
+        self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O__1UP.ogg"])
+        for key, sample in (("32GFZ1", 160230), ("32GFZ2", 273420),
+                            ("32BOSS", 1100295), ("_1UP", 735)):
+            track = files[f"Music/O_{key}.ogg"]
+            self.assertIn(f"LOOPPOINT={sample}".encode(), track)
+            self.assertIn(f"LOOPSTART={sample}".encode(), track)
+        self.assertNotIn(b"LOOPPOINT=", files["Music/O__CLEAR.ogg"])
+        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
         self.assertIn("Skins/32X/STNDA1.png", files)
         self.assertFalse(any("special 254" in w for w in warnings))
         self.assertEqual(files["Lua/world.lua"].split(b"--", 1)[0].count(b"]={"), 23)
@@ -331,13 +358,6 @@ class DemoTests(unittest.TestCase):
             if key != "ITEMUP":
                 self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
-        for key, ms, sample in (("32GFZ1", 3633, 174400), ("32GFZ2", 6200, 297600),
-                                ("32BOSS", 24950, 1197600)):
-            track = files[f"Music/O_{key}.ogg"]
-            self.assertIn(f"LOOPMS={ms}".encode(), track)
-            self.assertIn(f"LOOPSTART={sample}".encode(), track)
-        self.assertNotIn(b"LOOPMS=", files["Music/O__CLEAR.ogg"])
-        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
         for i in range(64):
             self.assertIn(f"Graphics/X32C{i}.png", files)
         for key in ("NBRACKET", "LTZZWARN", "LTZZTEXT", "LTZIGZAG", "LTZIGRED",

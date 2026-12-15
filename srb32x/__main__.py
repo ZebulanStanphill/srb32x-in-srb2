@@ -15,6 +15,7 @@ from .skies import build_skies, sky_id
 from .source import load, maps, metadata
 
 HERE = Path(__file__).parent
+DEFAULT_MUSIC_CODEC = "vorbis"
 COURSE = ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06", "MAP10"]
 SPECIAL = [f"MAP{i}" for i in range(60, 66)]
 SLOTS = {**{name: f"X{i}" for i, name in enumerate(COURSE, 1)},
@@ -92,7 +93,7 @@ def header(name, fields):
     return f"Level {slot}\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
 
 
-def build(lumps, music_codec="opus"):
+def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     stages = maps(lumps)
     info = metadata(lumps)
     if set(stages) != SLOTS.keys() or info.keys() != SLOTS.keys():
@@ -154,8 +155,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="v0.2a ZIP, 32X ROM or big-endian WAD")
     parser.add_argument("-o", "--output", type=Path, default=Path("build/SCL_SRB32X.pk3"))
-    parser.add_argument("--music-codec", choices=("opus", "vorbis"), default="opus",
-                        help="music encoding (default: opus, use vorbis for SRB2 2.2.15 on Windows)")
+    parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
+                        help="music encoding (default: %(default)s for cross-platform playback)")
     parser.add_argument("--inspect", action="store_true", help="list maps without writing files")
     args = parser.parse_args()
     try:
