@@ -33,7 +33,9 @@ The CSV files in `srb32x/routes` contain the source tic, player x/y/z and yaw, v
 
 The reader locates the embedded WAD, follows its directory offsets and expands LZEXE streams. Map conversion recombines split records, decodes signed texture offsets, expands the triangular visibility table, restores subsector ranges and computes BSP bounding boxes and seg angles. SRB2 rebuilds the collision grid at load time.
 
-The converter decodes the Castle Eggman chain vectors at build time. Indexed PNGs store only the palette entries each image uses.
+The converter decodes the Castle Eggman chain vectors at build time.
+
+For each indexed PNG, the converter trims the palette, reserves the transparent index when needed and tries every bit depth that fits (1, 2, 4 or 8 bits per pixel). It compares each PNG stored directly in the PK3 and compressed with ZIP Deflate, then keeps the smallest entry. For fixed skies with up to 256 colors, the converter also compares the indexed versions with the original RGB image. Skies with more colors stay RGB.
 
 See [enemies and bosses](FEATURES.md#enemies-and-bosses) for examples of 32X enemy behavior and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
 

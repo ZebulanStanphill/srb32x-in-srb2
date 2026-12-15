@@ -11,15 +11,51 @@ def chunk(kind, data):
     return pack(">I", len(data)) + kind + data + pack(">I", zlib.crc32(kind + data))
 
 
+def png_size(data):
+    """Size in the PK3, using the smaller of stored and raw ZIP deflate."""
+    compressor = zlib.compressobj(wbits=-15)
+    return min(len(data), len(compressor.compress(data)) + len(compressor.flush()))
+
+
+def _encode_png(width, height, depth, kind, extra, raw):
+    header = pack(">IIBBBBB", width, height, depth, kind, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + extra
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def _pack_row(row, depth):
+    if depth == 8:
+        return row
+    # PNG starts a fresh byte on each scanline, high bits first.
+    per_byte = 8 // depth
+    packed = bytearray((len(row)+per_byte-1)//per_byte)
+    for x, index in enumerate(row):
+        packed[x//per_byte] |= index << (8-depth-(x%per_byte)*depth)
+    return packed
+
+
+def _indexed_png(rows, colors, origin=None, transparent=False):
+    extra = chunk(b"grAb", pack(">ii", *origin)) if origin is not None else b""
+    extra += chunk(b"PLTE", colors)
+    if transparent:
+        extra += chunk(b"tRNS", b"\0")
+
+    def encode(depth):
+        raw = b"".join(b"\0" + _pack_row(row, depth) for row in rows)
+        return _encode_png(len(rows[0]), len(rows), depth, 3, extra, raw)
+
+    # Packing neighbors into the same byte can break repeated sequences.
+    candidates = (encode(d) for d in (1, 2, 4, 8) if len(colors)//3 <= 1 << d)
+    return min(candidates, key=png_size)
+
+
 def png(rows, palette, origin=None, transparent=False, zoom=1, wide=1):
-    width, height = len(rows[0]), len(rows)
+    width = len(rows[0])
     if len(palette) != 768 or any(len(row) != width for row in rows):
         raise ValueError("bad PNG dimensions or palette")
-    result = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(
-        ">IIBBBBB", width*zoom*wide, height*zoom, 8, 3, 0, 0, 0))
     if origin is not None:
         x, y = origin
-        result += chunk(b"grAb", pack(">ii", x*zoom*wide, y*zoom))
+        origin = (x*zoom*wide, y*zoom)
     # Each PNG is independently compressed in the PK3. Store just the
     # entries this image uses. Reserve index zero for the transparency key
     # even on fully opaque frames in a masked animation.
@@ -30,17 +66,15 @@ def png(rows, palette, origin=None, transparent=False, zoom=1, wide=1):
     table = bytearray(256)
     for dest, src in enumerate(indices):
         table[src] = dest
-    result += chunk(b"PLTE", b"".join(palette[3*i:3*i+3] for i in indices))
-    if transparent:
-        result += chunk(b"tRNS", b"\0")
-    raw = bytearray()
+    colors = b"".join(palette[3*i:3*i+3] for i in indices)
+    scaled = []
     for row in rows:
         row = row.translate(table)
         expanded = bytearray(width*zoom*wide)
         for i in range(zoom*wide):
             expanded[i::zoom*wide] = row
-        raw += (b"\0" + expanded) * zoom
-    return result + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+        scaled.extend([expanded]*zoom)
+    return _indexed_png(scaled, colors, origin, transparent)
 
 
 def patch(header, pixels):
@@ -261,7 +295,8 @@ def sky(lumps, name, palette, info, eye_z=0):
     """Flatten a fixed sky, extending edge colors to leave room for pitch."""
     layers = [(top + (eye_z >> (16-rate)), rows)
               for rate, top, rows in sky_layers(lumps, name, palette, info)]
-    raw = bytearray()
+    image = []
+    colors = set()
     for y in range(1024):
         top, rows = layers[0]
         row = rows[max(0, min(len(rows)-1, y-top))].copy()
@@ -270,10 +305,17 @@ def sky(lumps, name, palette, info, eye_z=0):
                 for x, pixel in enumerate(rows[min(len(rows)-1, y-top)]):
                     if pixel:
                         row[x] = pixel
-        raw.append(0)
-        raw.extend(b"".join(row))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">IIBBBBB", 1024, 1024, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+        image.append(row)
+        colors.update(row)
+    raw = b"".join(b"\0" + b"".join(row) for row in image)
+    rgb = _encode_png(1024, 1024, 8, 2, b"", raw)
+    if len(colors) > 256:
+        return rgb
+    colors = sorted(colors)
+    indices = {color: i for i, color in enumerate(colors)}
+    indexed = _indexed_png([bytes(map(indices.__getitem__, row)) for row in image],
+                           b"".join(colors))
+    return min(rgb, indexed, key=png_size)
 
 
 # Index within PLAY maps to an animation and frame in the SRB2 skin namespace.

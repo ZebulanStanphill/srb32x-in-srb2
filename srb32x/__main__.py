@@ -148,7 +148,10 @@ def write_pk3(files, output):
     with zipfile.ZipFile(output, "w") as z:
         # SRB2 scans only the first contiguous range for each PK3 folder.
         for path, data in sorted(files.items(), key=lambda entry: entry[0].rsplit("/", 1)[0]):
-            z.writestr(zipfile.ZipInfo(path), data, compress_type=zipfile.ZIP_DEFLATED)
+            method = zipfile.ZIP_DEFLATED
+            if path.endswith(".png") and art.png_size(data) == len(data):
+                method = zipfile.ZIP_STORED
+            z.writestr(zipfile.ZipInfo(path), data, compress_type=method)
 
 
 def main():

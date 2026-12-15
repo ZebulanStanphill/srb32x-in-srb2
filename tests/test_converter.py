@@ -6,11 +6,12 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, sky, sky_mix
+from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky, sky_mix
 from srb32x.audio import audio, decode_adpcm, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
@@ -24,6 +25,30 @@ def read_pwad(data):
     assert kind == b"PWAD" and pos + count*16 == len(data)
     return {key.rstrip(b"\0").decode(): data[offset:offset+size]
             for offset, size, key in struct.iter_unpack("<II8s", data[pos:])}
+
+
+def png_chunks(data):
+    chunks = {}
+    pos = 8
+    while pos < len(data):
+        size, tag = struct.unpack_from(">I4s", data, pos)
+        chunks[tag] = data[pos+8:pos+8+size]
+        pos += 12+size
+    return chunks
+
+
+def png_row(chunks, y):
+    """Read an unfiltered scanline as palette indices or RGB bytes."""
+    width, height, depth, kind = struct.unpack_from(">IIBB", chunks[b"IHDR"])
+    pixels = zlib.decompress(chunks[b"IDAT"])
+    stride = len(pixels)//height
+    assert pixels[y*stride] == 0
+    row = pixels[y*stride+1:(y+1)*stride]
+    if kind == 2:
+        return row
+    assert kind == 3 and len(row) == (width*depth+7)//8
+    return bytes((v >> shift) & ((1 << depth)-1)
+                 for v in row for shift in range(8-depth, -1, -depth))[:width]
 
 
 class CodecTests(unittest.TestCase):
@@ -92,20 +117,38 @@ class CodecTests(unittest.TestCase):
         palette = bytes(range(256))*3
         for masked, row in [(True, b"\xfe\x00\x05"), (True, b"\xfe\x05"), (False, b"\xfe\x05")]:
             data = png([row], palette, transparent=masked, zoom=2)
-            chunks = {}
-            pos = 8
-            while pos < len(data):
-                size, tag = struct.unpack_from(">I4s", data, pos)
-                chunks[tag] = data[pos+8:pos+8+size]
-                pos += 12+size
+            chunks = png_chunks(data)
             colors = chunks[b"PLTE"]
             self.assertEqual(len(colors), 9 if masked else 6)
             self.assertEqual(chunks.get(b"tRNS"), b"\0" if masked else None)
-            scanline = zlib.decompress(chunks[b"IDAT"])[1:1+2*len(row)]
+            scanline = png_row(chunks, 0)
+            self.assertEqual(scanline, png_row(chunks, 1))
             self.assertEqual([colors[i*3:i*3+3] for i in scanline],
                              [palette[i*3:i*3+3] for i in row for _ in range(2)])
             if masked:
                 self.assertEqual([i == 0 for i in scanline], [i == 0 for i in row for _ in range(2)])
+
+    def test_png_depth_selection(self):
+        palette = bytes(range(256))*3
+        for count, depths in [(2, [1, 2, 4, 8]), (3, [2, 4, 8]), (16, [4, 8]), (17, [8])]:
+            row = bytes(x % count for x in range(37))
+            rows = [row, row[::-1]]
+            with mock.patch("srb32x.art.png_size", wraps=png_size) as score:
+                result = png(rows, palette, origin=(-2, 3))
+            candidates = [call.args[0] for call in score.call_args_list]
+            self.assertEqual([data[24] for data in candidates], depths)
+            for data in candidates:
+                chunks = png_chunks(data)
+                self.assertEqual(struct.unpack(">ii", chunks[b"grAb"]), (-2, 3))
+                self.assertEqual([png_row(chunks, y) for y in range(2)], rows)
+            with tempfile.TemporaryDirectory() as folder:
+                output = Path(folder)/"out.pk3"
+                write_pk3({"image.png": result}, output)
+                with zipfile.ZipFile(output) as z:
+                    size = z.getinfo("image.png").compress_size
+                    self.assertEqual(z.read("image.png"), result)
+            # Raw ZIP deflate omits the two-byte zlib header and four-byte checksum.
+            self.assertEqual(size, min(min(len(d), len(zlib.compress(d))-6) for d in candidates))
 
     def test_patch_and_mirror(self):
         header = struct.pack(">HHhhHBBHB", 1, 3, -1, 2, 10, 1, 2, 0, 255)
@@ -212,11 +255,18 @@ class CodecTests(unittest.TestCase):
             png = sky(lumps, "SKY", palette, dict(mapnumber=level, skyoffsety=offset,
                                                   skytopcolor=2, skybottomcolor=3))
             width, height = struct.unpack_from(">II", png, 16)
-            pixels = zlib.decompress(png[41:-16])
-            stride = 1+width*3
-            line = (height//2+waterline)*stride+1
-            self.assertEqual(pixels[line-stride:line-stride+6], bytes([1]*3+[2]*3))
-            self.assertEqual(pixels[line:line+3], bytes([3]*3))
+            self.assertEqual(width, 1024)
+            chunks = png_chunks(png)
+
+            def rgb(y):
+                row = png_row(chunks, y)
+                if b"PLTE" in chunks:
+                    return b"".join(chunks[b"PLTE"][i*3:i*3+3] for i in row)
+                return row
+
+            line = height//2+waterline
+            self.assertEqual(rgb(line-1)[:6], bytes([1]*3+[2]*3))
+            self.assertEqual(rgb(line)[:3], bytes([3]*3))
             self.assertGreaterEqual(height//2, 256)
 
     def test_pk3_order(self):
