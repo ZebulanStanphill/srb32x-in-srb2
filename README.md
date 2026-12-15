@@ -37,7 +37,7 @@ To jump directly to a map while testing, enable cheats in a disposable session a
 
 ## Rebuild
 
-Use Python 3.10+, FFmpeg with the libvorbis encoder, and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
+Use Python 3.10+, FFmpeg with the `libopus` and `libvorbis` encoders, and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
 
 The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Only rebuilding the music needs these dependencies. Playing the add-on only requires SRB2.
 
@@ -62,7 +62,9 @@ The CSV files in `srb32x/routes` contain the source tic, player x/y/z and yaw, v
 
 The reader locates the embedded WAD, follows its directory offsets and expands LZEXE streams. Map conversion recombines split records, decodes signed texture offsets, expands the triangular visibility table, restores subsector ranges and computes BSP bounding boxes and seg angles. SRB2 rebuilds the collision grid at load time.
 
-The converter decodes the Castle Eggman chain vectors at build time. Indexed PNGs store only the palette entries each image uses. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands.
+The converter decodes the Castle Eggman chain vectors at build time. Indexed PNGs store only the palette entries each image uses.
+
+Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. The converter mixes them into stereo Ogg Opus tracks at a target of 112 kb/s. It converts VGM wait counts into milliseconds for SRB2’s `LOOPMS` tag and 48 kHz sample offsets for `LOOPSTART`. The separate 1-up sound effect uses Vorbis because [SRB2 supports Opus for music only](https://www.wiki.srb2.org/wiki/Sound_and_music_tutorial#Accepted_sound_formats).
 
 The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
 

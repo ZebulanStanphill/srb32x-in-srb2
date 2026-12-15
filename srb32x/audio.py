@@ -1,4 +1,4 @@
-"""Render chip music and external 32X percussion as seekable stereo Ogg tracks."""
+"""Render chip music and external 32X percussion as seekable stereo Ogg Opus."""
 from array import array
 from struct import pack, pack_into, unpack_from
 import ctypes
@@ -130,7 +130,7 @@ def percussion(events, drums, ticks, loop):
     return pcm.tobytes()
 
 
-def render(gme, data, drums):
+def render(gme, data, drums, *, sound_effect=False):
     music, ticks, loop, events = split_music(data)
     chip = synth(gme, music, ticks)
     with tempfile.TemporaryDirectory() as directory:
@@ -139,9 +139,17 @@ def render(gme, data, drums):
         cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                "-f", "s16le", "-ar", "11025", "-ac", "2", "-i", str(pwm), "-filter_complex",
                "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=false:latency=true",
-               "-c:a", "libvorbis", "-q:a", "5", "-fflags", "+bitexact"]
-        if loop is not None:
-            cmd += ["-metadata", f"LOOPPOINT={loop}", "-metadata", f"LOOPSTART={loop}"]
+               "-fflags", "+bitexact"]
+        if sound_effect:
+            # SRB2 can play the 1-up as a sound effect, which needs a non-Opus decoder.
+            cmd += ["-c:a", "libvorbis", "-q:a", "5"]
+        else:
+            cmd += ["-c:a", "libopus", "-ar", "48000", "-b:a", "112k"]
+            if loop is not None:
+                # SRB2 assumes 44.1 kHz for LOOPPOINT. Give it milliseconds
+                # and give other players the loop start in 48 kHz Opus samples.
+                cmd += ["-metadata", f"LOOPMS={round(loop*1000/44100)}",
+                        "-metadata", f"LOOPSTART={round(loop*48000/44100)}"]
         proc = subprocess.run(cmd+["-f", "ogg", "pipe:1"], input=chip, capture_output=True)
     if proc.returncode:
         raise ValueError("FFmpeg music render: " + proc.stderr.decode())
@@ -177,7 +185,7 @@ def audio(lumps, files):
         files[f"Sounds/DS{alias}.wav"] = files[f"Sounds/DSS3K{source}.wav"]
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):
-            song = render(gme, decompress(lump.read()), drums)
-            files[f"Music/O_{music_id(lump.name)}.ogg"] = song
+            data = decompress(lump.read())
+            files[f"Music/O_{music_id(lump.name)}.ogg"] = render(gme, data, drums)
             if lump.name == "VGM_1UP":
-                files["Sounds/DSONEUP.ogg"] = song
+                files["Sounds/DSONEUP.ogg"] = render(gme, data, drums, sound_effect=True)

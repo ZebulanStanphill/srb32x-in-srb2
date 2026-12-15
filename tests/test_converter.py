@@ -302,7 +302,13 @@ class DemoTests(unittest.TestCase):
         gameplay, title = files["Lua/world.lua"].split(b"-- The 32X title")
         self.assertNotIn(b"fadeScreen", gameplay)
         self.assertIn(b"v.fadeScreen(0,10-2*(t/3))", title)
-        self.assertEqual(len([n for n in files if n.startswith("Music/")]), 16)
+        songs = [data for name, data in files.items() if name.startswith("Music/")]
+        self.assertEqual(len(songs), 16)
+        for song in songs:
+            self.assertTrue(song.startswith(b"OggS"))
+            self.assertEqual(song[28:38], b"OpusHead\x01\x02")  # version 1, stereo
+            self.assertNotIn(b"LOOPPOINT=", song)
+        self.assertEqual(files["Sounds/DSONEUP.ogg"][28:35], b"\x01vorbis")
         self.assertIn("Skins/32X/STNDA1.png", files)
         self.assertFalse(any("special 254" in w for w in warnings))
         self.assertEqual(files["Lua/world.lua"].split(b"--", 1)[0].count(b"]={"), 23)
@@ -321,11 +327,13 @@ class DemoTests(unittest.TestCase):
             if key != "ITEMUP":
                 self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
-        for key, sample in (("32GFZ1", 160230), ("32GFZ2", 273420), ("32BOSS", 1100295)):
+        for key, ms, sample in (("32GFZ1", 3633, 174400), ("32GFZ2", 6200, 297600),
+                                ("32BOSS", 24950, 1197600)):
             track = files[f"Music/O_{key}.ogg"]
-            self.assertTrue(track.startswith(b"OggS"))
-            self.assertIn(f"LOOPPOINT={sample}".encode(), track)
-        self.assertNotIn(b"LOOPPOINT=", files["Music/O__CLEAR.ogg"])
+            self.assertIn(f"LOOPMS={ms}".encode(), track)
+            self.assertIn(f"LOOPSTART={sample}".encode(), track)
+        self.assertNotIn(b"LOOPMS=", files["Music/O__CLEAR.ogg"])
+        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
         for i in range(64):
             self.assertIn(f"Graphics/X32C{i}.png", files)
         for key in ("NBRACKET", "LTZZWARN", "LTZZTEXT", "LTZIGZAG", "LTZIGRED",
