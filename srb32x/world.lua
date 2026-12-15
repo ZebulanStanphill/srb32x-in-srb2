@@ -186,32 +186,6 @@ animation(MT_SIGN,"XIGN",nil,nil,function(mo,t)
     return ({1,2,-1,3,1,2,-1})[(t-mo.x32spin)%7+1]
 end)
 
--- Opaque pools hide a submerged player if the chase camera stays dry.
--- The cartridge's eye is 41 + 20 + 20 units above a standing player.
-local function poolCamera(p,cam)
-    if not p or not cam.chase or p.awayviewtics or p.spectator then return end
-    local mo = p.mo
-    if not mo or not mo.valid or not mo.health or not (mo.eflags & MFE_UNDERWATER)
-        or mo.z+mo.height > mo.watertop or mo.eflags & MFE_VERTICALFLIP then return end
-    local eye = min(mo.z+81*mo.scale,mo.watertop-8*mo.scale)
-    local z = eye-cam.height/2
-    if cam.z <= z or z < cam.floorz or not cam.subsector then return end
-    for pool in cam.subsector.sector.ffloors() do
-        if pool.fofflags & FOF_EXISTS and pool.fofflags & FOF_SWIMMABLE
-            and pool.topheight == mo.watertop and pool.bottomheight < z then
-            cam.z = z
-            if cam.momz > 0 then cam.momz = 0 end
-            return
-        end
-    end
-end
-
-addHook("PostThinkFrame",function()
-    if not campaign() then return end
-    poolCamera(displayplayer,camera)
-    if splitscreen then poolCamera(secondarydisplayplayer,camera2) end
-end)
-
 -- The 32X title runs at 20 Hz. Its small hand/tail ticker skips every
 -- third frame. Use cosmetic randomness so blinks never affect gameplay.
 local idleStart = 0

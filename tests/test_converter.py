@@ -235,6 +235,7 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{key}.png"], 16)[0], width)
         source = Path(__file__).resolve().parents[1] / "srb32x"
         self.assertEqual(files["Lua/32X.lua"], (source / "player.lua").read_bytes())
+        self.assertEqual(files["Lua/camera.lua"], (source / "camera.lua").read_bytes())
         self.assertEqual(files["Lua/enemies.lua"], (source / "enemies.lua").read_bytes())
         # Each enemy frame must have either a single view or all eight
         # rotations, including the other half of mirrored patch names.
@@ -303,6 +304,14 @@ class DemoTests(unittest.TestCase):
             self.assertNotIn(0, tints)
             self.assertEqual(set(water), {i for i, (tag,) in enumerate(tags) if tag in tints})
             self.assertFalse(any(line[3] in (121, 123) for line in lines))
+            if slot == "X5":
+                focus = []
+                for _, _, _, action, tag, side, _ in lines:
+                    self.assertNotEqual(action, 422)
+                    _, duration, name = struct.unpack_from("<hh8s", m["SIDEDEFS"], side*30)
+                    if name == b"X32FOCUS":
+                        focus.append((action, tag, duration))
+                self.assertCountEqual(focus, [(443, 69, 256), (443, 81, 0), (443, 81, -1)])
             if slot == "X2":
                 self.assertEqual(len(water), 20)
                 self.assertIn(b"#40A0FFM", m["SIDEDEFS"])

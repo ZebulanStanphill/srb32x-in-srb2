@@ -132,6 +132,7 @@ def build(lumps):
         f"    [{i}]={{" + ",".join(map(str, path)) + "},\n" for i, path in paths.items()) + "}\n"
     files["Lua/chains.lua"] = data.encode() + (HERE/"chains.lua").read_bytes()
     files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
+    files["Lua/camera.lua"] = (HERE/"camera.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
     # Reuse the title backdrop's empty play area behind the full-screen cards.
     files["Maps/MAPXC.wad"] = convert_map("XC", stages["MAP30"], walls, flats, warnings, [])

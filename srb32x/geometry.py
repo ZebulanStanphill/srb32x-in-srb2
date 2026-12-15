@@ -7,7 +7,7 @@ LINE_TYPES = {
     0: 0, 9: 9, 48: 500, 53: 53, 54: 54, 55: 55, 60: 60, 61: 61, 62: 62,
     100: 100, 101: 101, 105: 105, 120: 120, 140: 140, 160: 160, 170: 170,
     178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
-    221: 422, 222: 407, 230: 300, 231: 301, 232: 302, 249: 504, 250: 510, 251: 530,
+    221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 504, 250: 510, 251: 530,
     254: 0,  # Slide collision handled by world.lua, not an SRB2 bustable FOF.
 }
 SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 6, 7: 7, 13: 13, 64: 64, 80: 80, 255: 0}
@@ -152,9 +152,9 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None):
             floor = min((s[0] for s in sectors if s[-1] == tag), default=sectors[control][0])
             if floor < sectors[control][0]:
                 sectors[control] = (floor, *sectors[control][1:])
-        if code == 215:
+        if code in (215, 221):
             # Provide a private sidedef so a shared texture is not overwritten.
-            actions[len(sides)] = (b"X32DROP", b"-", b"-")
+            actions[len(sides)] = (b"X32DROP" if code == 215 else b"X32FOCUS", b"-", b"-")
             sides.append(sides[front])
             front = len(sides) - 1
         linedefs += pack("<7H", a, b, bits, translate(LINE_TYPES, "line", code), tag, front, back)
