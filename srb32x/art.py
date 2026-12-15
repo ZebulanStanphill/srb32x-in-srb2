@@ -164,62 +164,52 @@ def sky_mix(target, palette):
     return a, b, count
 
 
-def sky(lumps, name, palette, info, eye_z=0):
-    """Composite the copper gradient, Genesis planes and 32X column art."""
+def sky_layers(lumps, name, palette, info):
+    """Yield (vertical rate, top row at eye Z zero, RGB rows) back to front."""
     def decode(suffix):
         raw = lumps[name+suffix].read()
         return decompress(raw[2:], int.from_bytes(raw[:2], "big"))
 
     colors = [palette[i:i+3] for i in range(0, 768, 3)]
-    # R_SetupFrame moves the title horizon up 27 lines in its 180-line
-    # viewport. SRB2 anchors the horizon at the middle of the texture.
+    # The title raises the horizon by 27 lines within the 180-line view.
     horizon = 90 - (27 if info["mapnumber"] == "30" else 0)
-    # Leave room for pitch. A 256-line panorama wraps its bottom back
-    # into the top of the screen even at a 22.5 degree upward aim.
-    height = 1024
-    origin = height//2 - horizon + int(info["skyoffsety"])
-    h40 = False
-    top, bottom = int(info["skytopcolor"]), int(info["skybottomcolor"])
-    # Only the end of each bitmap column switches to the lower fill.
-    backdrop = [colors[top]]*height
-    rows = [[None]*1024 for _ in range(height)]
-    if name+"MD" in lumps:
-        md = lumps[name+"MD"].read()
-        h40 = bool(md[2] & 0x81)
+    origin = 512 - horizon + int(info["skyoffsety"])
+    md = lumps[name+"MD"].read() if name+"MD" in lumps else None
+    # The cartridge starts at the left edge, SRB2 at the center. H40
+    # scrolls five 256-pixel repeats per turn instead of four.
+    h40 = md and md[2] & 0x81
+    columns = [((x + 128) * 5 // 4 if h40 else x + 128) % 1024 for x in range(1024)]
+    if md:
         copper = lumps[name+"C1"].read()
-        ramp = gradient(copper)
         base, = unpack_from(">H", copper, 4)
-        base -= eye_z >> (16-copper[6])
-        for y in range(height):
-            backdrop[y] = ramp[max(0, min(len(ramp)-1, y+base-origin))]
+        ramp = []
+        for y, color in enumerate(gradient(copper), origin-base):
+            if name in ("SKY21", "SKY22"):
+                a, b, n = sky_mix(color, tuple(colors[1:]))
+                ramp.append([b if t < n else a for t in BAYER[y % 4]] * 256)
+            else:
+                ramp.append([color]*1024)
+        yield copper[6], origin-base, ramp
+
         tiles = decode("TIL")
         md_colors = [bytes(((word >> shift) & 7)*255//7 for shift in (1, 5, 9))
                      for word, in iter_unpack(">H", lumps[name+"P1"].read())]
         for i, layer in enumerate(("B", "A")):
             plane = decode(layer)
             start, lower = unpack_from(">HH", md, 4+4*i)
-            start -= eye_z >> (16-md[16+2*i])
-            lower -= eye_z >> (16-md[17+2*i])
             split, = unpack_from(">H", md, 12+2*i)
             # VDP register 16 encodes the plane width. The wide GFZ
             # foreground is streamed as four consecutive 32x64 panels.
             width = 32 << (md[3] & 3)
             if len(plane) > 8192:
-                plane = b"".join(plane[p+r:p+r+64] for r in range(0, 4096, 64)
-                                 for p in range(0, len(plane), 4096))
+                plane = b"".join(plane[p:p+64] for r in range(0, 4096, 64)
+                                 for p in range(r, len(plane), 4096))
                 width = 128
-            plane_height = len(plane)//(2*width)*8
-            for y, row in enumerate(rows):
-                base = lower if y+start-origin >= split else start
-                sy = y+base-origin
-                if sy < 0:
-                    continue
-                if sy >= plane_height:
-                    # Extend the bottom edge instead of repeating clouds.
-                    rows[y] = rows[y-1].copy()
-                    continue
-                for tx in range(128):
-                    attr, = unpack_from(">H", plane, 2*((sy//8)*width + tx%width))
+            rows = []
+            for sy in range(len(plane)//(2*width)*8):
+                row = [None]*(width*8)
+                for tx in range(width):
+                    attr, = unpack_from(">H", plane, 2*((sy//8)*width + tx))
                     tile = (attr & 2047) - 84
                     line = 7 - sy%8 if attr & 4096 else sy%8
                     pos = 32*tile + 4*line
@@ -228,40 +218,47 @@ def sky(lumps, name, palette, info, eye_z=0):
                         pixel = (tiles[pos+k//2] >> (4 if k%2 == 0 else 0)) & 15
                         if pixel:
                             row[tx*8+j] = md_colors[((attr >> 9) & 16)+pixel]
+                rows.append([row[x % len(row)] for x in columns])
+            # In v0.2a only THZ1's back plane splits. Its faster lower
+            # section starts at the break (src-md/crt0.s, HINT setup).
+            if split < len(rows):
+                yield md[16+2*i], origin-start, rows[:split] + [[None]*1024]
+                yield md[17+2*i], origin-lower+split, rows[split:]
+            else:
+                yield md[16+2*i], origin-start, rows
+    else:
+        yield 0, 0, [[colors[int(info["skytopcolor"])]]*1024]
+
     if name in lumps:
-        # Bitmap top offsets are measured from the viewport, not its
-        # midpoint. Transparent scanlines above it reveal the MD layers.
         raw = lumps[name].read()
-        origin += int(info.get("skybitmapoffsety", 0))
-        origin += eye_z >> (16-int(info.get("skybitmapscrollrate", 0)))
-        for x in range(1024):
-            count, y, pos = unpack_from(">BBH", raw, 4*x)
-            start = origin + y
-            for i in range(max(0, start), min(height, start+count)):
-                pixel = raw[4096+pos+i-start]
+        bottom = colors[int(info["skybottomcolor"])]
+        spans = [unpack_from(">BBH", raw, 4*x) for x in columns]
+        rows = [[None]*1024 for _ in range(1+max(y+n for n,y,_ in spans))]
+        for x, (count, y, pos) in enumerate(spans):
+            for j, pixel in enumerate(raw[4096+pos:4096+pos+count], y):
                 if pixel:
-                    rows[i][x] = colors[pixel]
-            for i in range(max(0, start+count), height):
-                rows[i][x] = colors[bottom]
-    # The 32X scroll starts at the left edge, whereas SRB2 samples
-    # column -angle at screen center. H32 shows 256 pixels of 1024.
-    # H40 shows 320 of 1280, scrolling five 256-pixel repeats per turn.
-    columns = [((x + 128) * 5 // 4 if h40 else x + 128) % 1024 for x in range(1024)]
-    # SRB2 quantizes even RGB skies to its game palette. Techno Hill
-    # loses most of its sunset and night gradients. Dither just those
-    # exposed scanlines, keeping clouds, silhouettes and other skies intact.
-    # Index zero in PLAYPALS is the cartridge transparency key.
-    available = tuple(colors[1:]) if name in ("SKY21", "SKY22") else None
+                    rows[j][x] = colors[pixel]
+            for j in range(y+count, len(rows)):
+                rows[j][x] = bottom
+        yield int(info.get("skybitmapscrollrate", 0)), origin+int(info.get("skybitmapoffsety", 0)), rows
+
+
+def sky(lumps, name, palette, info, eye_z=0):
+    """Flatten a fixed sky, extending edge colors to leave room for pitch."""
+    layers = [(top + (eye_z >> (16-rate)), rows)
+              for rate, top, rows in sky_layers(lumps, name, palette, info)]
     raw = bytearray()
-    for y, row in enumerate(rows):
-        if available:
-            a, b, n = sky_mix(backdrop[y], available)
-            pattern = [b if threshold < n else a for threshold in BAYER[y % 4]]
-        else:
-            pattern = [backdrop[y]]*4
+    for y in range(1024):
+        top, rows = layers[0]
+        row = rows[max(0, min(len(rows)-1, y-top))].copy()
+        for top, rows in layers[1:]:
+            if y >= top:
+                for x, pixel in enumerate(rows[min(len(rows)-1, y-top)]):
+                    if pixel:
+                        row[x] = pixel
         raw.append(0)
-        raw.extend(b"".join(row[x] or pattern[i % 4] for i, x in enumerate(columns)))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">IIBBBBB", 1024, height, 8, 2, 0, 0, 0))
+        raw.extend(b"".join(row))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">IIBBBBB", 1024, 1024, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
