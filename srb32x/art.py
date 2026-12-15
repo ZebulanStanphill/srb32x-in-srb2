@@ -156,6 +156,29 @@ ANIMATIONS = {
 }
 FRAMES = {s: (anim, chr(65+i)) for anim, seq in ANIMATIONS.items() for i, s in enumerate(seq)}
 
+# Private sprite slots keep the PC state tables from mixing full-resolution
+# frames into shorter cartridge animations. See enemies.lua for the actors.
+ENEMY_SPRITES = {
+    "POSS", "SPOS", "FISH", "BUZZ", "RBUZ", "DETN", "TRET", "SSHL",
+    "ARCH", "CBFS", "SPSH", "ESHI", "EGGM", "EGGN",
+}
+BOSS_BASE = {"EGGM": "EGG1", "EGGN": "EGG2"}
+
+
+def overlay(base, front):
+    """Align two Doom patches at their world origins. Index zero is clear."""
+    x = max(base[1][0], front[1][0])
+    y = max(base[1][1], front[1][1])
+    width = x + max(len(rows[0])-ox for rows, (ox, oy) in (base, front))
+    height = y + max(len(rows)-oy for rows, (ox, oy) in (base, front))
+    result = [bytearray(width) for _ in range(height)]
+    for rows, (ox, oy) in (base, front):
+        for j, row in enumerate(rows, y-oy):
+            for i, pixel in enumerate(row, x-ox):
+                if pixel:
+                    result[j][i] = pixel
+    return result, (x, y)
+
 
 def player_frame(name):
     anim, first = FRAMES[name[4]]
@@ -182,6 +205,15 @@ def sprites(lumps, files, palette, patches):
             if name in textures:
                 continue
             rows, origin = patch(*pair)
+            if name[:4] in BOSS_BASE:
+                # The ROM draws a separate vehicle at exactly the pilot's
+                # position. Each mirrored pair shares the first view's base.
+                angle = name[5]
+                suffix = angle if angle in "15" else angle+"A"+str(10-int(angle))
+                base = patches[BOSS_BASE[name[:4]]+"A"+suffix]
+                rows, origin = overlay(patch(*base), (rows, origin))
+            if name[:4] in ENEMY_SPRITES:
+                name = "X"+name[1:]
             wide = 2 if name[:4] in {"THZP", "THZT", "FWR1", "FWR2", "FWR3", "FWR4",
                                        "FWR5", "FWR6", "FL01", "FL02", "FL03", "FL12",
                                        "ELEM", "MAGN", "FORC", "ARMA", "WIND", "JETF", "DUST"} else 1

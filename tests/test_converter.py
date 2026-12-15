@@ -6,7 +6,7 @@ import unittest
 import zipfile
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import patch, player_frame
+from srb32x.art import overlay, patch, player_frame
 from srb32x.audio import standard_vgm
 from srb32x.geometry import convert_map, expand_reject, signed12
 from srb32x.source import decompress, directory, load, Lump
@@ -44,6 +44,12 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(player_frame("PLAYa1"), "EDGEA1")
         with self.assertRaises(ValueError):
             patch(header, b"a")
+
+    def test_boss_overlay_uses_world_origins(self):
+        vehicle = ([b"\x01\x02", b"\x03\x04"], (1, 1))
+        pilot = ([b"\x05\x06", b"\0\x07"], (0, 2))
+        self.assertEqual(overlay(vehicle, pilot),
+                         ([b"\0\x05\x06", b"\x01\x02\x07", b"\x03\x04\0"], (1, 2)))
 
     def test_vgm_percussion_and_loop(self):
         data = bytearray(128)
@@ -107,7 +113,33 @@ class DemoTests(unittest.TestCase):
         files, warnings = build(load(Path(os.environ["SRB32X_INPUT"])))
         self.assertEqual(len([n for n in files if n.startswith("Music/")]), 16)
         self.assertIn("Skins/32X/STNDA1.png", files)
+        source = Path(__file__).resolve().parents[1] / "srb32x"
+        self.assertEqual(files["Lua/32X.lua"], (source / "player.lua").read_bytes())
+        self.assertEqual(files["Lua/enemies.lua"], (source / "enemies.lua").read_bytes())
+        # Each enemy frame must have either a single view or all eight
+        # rotations, including the other half of mirrored patch names.
+        for prefix, frames in {
+            "XOSS": 3, "XPOS": 3, "XISH": 2, "XUZZ": 2, "XBUZ": 2, "XETN": 1,
+            "XRET": 1, "XSHL": 2, "XRCH": 3, "XBFS": 3, "XPSH": 10, "XSHI": 1,
+            "XGGM": 22, "XGGN": 7,
+        }.items():
+            views = {chr(65+i): set() for i in range(frames)}
+            for path in files:
+                if path.startswith("Sprites/"+prefix):
+                    suffix = Path(path).stem[4:]
+                    for frame, angle in zip(suffix[::2], suffix[1::2]):
+                        views[frame].add(angle)
+            for frame, angles in views.items():
+                self.assertIn(angles, [{"0"}, set("12345678")], prefix+frame)
+        for name, width in [("XGGMA1", 124), ("XGGNA1", 140)]:
+            self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{name}.png"], 16)[0], width)
+        self.assertEqual(files["Skins/32X/S_SKIN"], (source / "S_SKIN").read_bytes())
         soc = files["SOC/32X.soc"].decode()
+        skin = files["Skins/32X/S_SKIN"].decode().splitlines()
+        self.assertIn("DisplayName = 32X Sonic", soc)
+        self.assertIn("realname = 32X_Sonic", skin)
+        self.assertIn("hudname = 32X_Sonic", skin)
+        self.assertIn("name = sonic32x", skin)
         self.assertIn("NextLevel = X7", soc.split("Level X6\n")[1].split("\n\n")[0])
         self.assertIn("LevelName = Castle Eggman", soc)
         self.assertEqual(soc.count("SpecialStageSpheres"), 6)

@@ -86,6 +86,7 @@ def build(lumps):
             files[path] = art.sky(lookup, sky, palette, fields)
         files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings)
     files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
+    files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
     files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS]).encode()
     art.interface(lookup, files, palette, SLOTS)
     audio(lumps, files)

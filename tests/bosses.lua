@@ -1,0 +1,33 @@
+-- Run MAPX3 then MAPX6, with +wait 365 on each.
+local beams, firing, goop, pogo
+addHook("MapLoad",function()
+    beams, firing, goop, pogo = 0,false,0,false
+end)
+addHook("MobjSpawn",function() goop = $+1 end,MT_GOOP)
+addHook("ThinkFrame",function()
+    if not consoleplayer or not consoleplayer.mo then return end
+    if leveltime == 4 then consoleplayer.powers[pw_invulnerability] = 500 end
+    for mo in mobjs.iterate() do
+        if mo.type == MT_EGGMOBILE then
+            if leveltime == 8 then
+                P_SetOrigin(consoleplayer.mo,mo.x-160*FRACUNIT,mo.y,mo.floorz)
+                mo.health = 3
+            end
+            local st = states[mo.state]
+            local laser = st.var1 == MT_LASER and (st.var2 & 65535) == 3
+            if laser and not firing then beams = $+1 end
+            firing = laser
+            if leveltime == 350 then
+                if beams != 3 then print("32X FAIL center beams") end
+                print("32X Eggmobile center beams "..beams)
+            end
+        elseif mo.type == MT_EGGMOBILE2 then
+            if leveltime == 115 then mo.health = 3 end
+            if mo.state == S_EGGMOBILE2_POGO4 and mo.momz > 0 then pogo = true end
+            if leveltime == 350 then
+                if not goop or not pogo then print("32X FAIL Egg Slimer") end
+                print("32X Egg Slimer goop "..goop.." pogo "..tostring(pogo))
+            end
+        end
+    end
+end)

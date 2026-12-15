@@ -1,0 +1,460 @@
+-- SRB32X v0.2a, info.c / p_enemy.c / p_base.c. Keep the engine's map
+-- thing IDs, player contacts, world collision, scoring and level exits.
+-- Only the converted campaign uses these thinkers and sprite slots.
+local F = FRACUNIT
+freeslot("sfx_s3kc5")
+local function campaign()
+    return gamemap >= spstage_start and gamemap < spstage_start+7
+end
+
+-- Skip one engine update per seven without accumulating timing drift.
+-- Cartridge velocities and countdowns below are in 30 Hz units.
+local function pause()
+    return leveltime*30/TICRATE == (leveltime-1)*30/TICRATE
+end
+
+local function distance(a, b)
+    return P_AproxDistance(b.x-a.x, b.y-a.y)
+end
+
+local function facing(a, b)
+    return R_PointToAngle2(a.x,a.y,b.x,b.y)
+end
+
+local function live(mo)
+    return mo and mo.valid and mo.health > 0
+end
+
+local function look(mo, limit, around)
+    for p in players.iterate do
+        local t = p.mo
+        if p.spectator or not live(t) then continue end
+        local d = distance(mo,t)
+        if limit and (d > limit or abs(t.z-mo.z) > limit) then continue end
+        if not around and d > 70*F and cos(facing(mo,t)-mo.angle) < 0 then continue end
+        if P_CheckSight(mo,t) then
+            mo.target = t
+            return true
+        end
+    end
+end
+
+-- SRB2's P_NewChaseDir takes a first step at the PC enemy's speed.
+-- Use the cartridge's speed on direction changes as well as straight runs.
+local function turn(mo, speed)
+    local target = mo.target
+    if distance(mo,target) > 4096*F then mo.target = nil return end
+    local old = mo.movedir
+    local back = old < 8 and (old+4)%8 or 8
+    local function try(dir)
+        if dir == 8 then return false end
+        mo.movedir = dir
+        if not P_Move(mo,speed) then return false end
+        mo.movecount = P_RandomByte() & 15
+        return true
+    end
+    local dx,dy = target.x-mo.x,target.y-mo.y
+    local x,y = 8,8
+    if dx > 10*F then x=0 elseif dx < -10*F then x=4 end
+    if dy > 10*F then y=2 elseif dy < -10*F then y=6 end
+    if x != 8 and y != 8 then
+        local diagonal = y + (dx > 0 and -1 or 1)*(dy > 0 and 1 or -1)
+        if diagonal != back and try(diagonal) then return end
+    end
+    if P_RandomByte() > 200 or abs(dy) > abs(dx) then x,y = y,x end
+    if (x != back and try(x)) or (y != back and try(y)) or try(old) then return end
+    local ascending = P_RandomByte() & 1
+    for i=0,7 do
+        local dir = i
+        if not ascending then dir = 7-i end
+        if dir != back and try(dir) then return end
+    end
+    if not try(back) then mo.movedir = 8 end
+end
+
+local function chase(mo, speed)
+    if mo.movedir < 8 then
+        local delta = mo.movedir*ANGLE_45 - mo.angle
+        mo.angle = $ + min(ANGLE_45,max(-ANGLE_45,delta))
+    end
+    mo.movecount = $-1
+    if mo.movecount < 0 or mo.movedir >= 8 or not P_Move(mo,speed) then
+        turn(mo,speed)
+    end
+end
+
+local function walk(mo, s)
+    if mo.type == MT_SPRINGSHELL and mo.state != mo.info.spawnstate then
+        -- P_DoSpring uses the longer PC shell animation. The cartridge
+        -- shell immediately resumes its two-frame walking cycle.
+        P_SetMobjStateNF(mo, mo.info.spawnstate)
+        mo.tics = -1
+    end
+    if s.wait then return end
+    if not live(mo.target) and not look(mo) then
+        s.frame, s.wait = 0, 15
+        return
+    end
+    chase(mo,s.speed)
+    s.frame, s.wait = s.step % s.frames, s.period
+    s.step = $+1
+end
+
+local function fish(mo, s)
+    if s.wait then return end
+    s.wait = 3
+    if mo.z <= max(mo.floorz, mo.watertop-64*F) then
+        local degrees = AngleFixed(mo.angle)/F
+        mo.momz = FixedMul(degrees and degrees*F/4 or 16*F, 56173)
+        s.frame = 1
+    elseif mo.momz < 0 then
+        s.frame = 0
+    end
+end
+
+local function aim(mo, target, speed)
+    local dx, dy, dz = target.x-mo.x, target.y-mo.y, target.z-mo.z
+    local d = max(F,P_AproxDistance(P_AproxDistance(dx,dy),dz))
+    mo.angle = facing(mo,target)
+    mo.momx = FixedMul(FixedDiv(dx,d),speed)
+    mo.momy = FixedMul(FixedDiv(dy,d),speed)
+    mo.momz = FixedMul(FixedDiv(dz,d),speed)
+end
+
+local function buzz(mo, s)
+    if s.wait then return end
+    s.frame = 1-$
+    if not live(mo.target) and not look(mo) then
+        mo.momx, mo.momy, mo.momz = 0,0,0
+        s.wait = 7
+        return
+    end
+    s.wait = 2
+    aim(mo,mo.target,s.speed*F)
+    if mo.z+mo.momz < mo.watertop then
+        mo.momz = max(0,mo.watertop-mo.z)
+    end
+end
+
+local function deton(mo, s)
+    if s.wait then return end
+    if not live(mo.target) then
+        if not look(mo) then s.wait = 30 return end
+        S_StartSound(mo, sfx_s3k86)
+    end
+    local d = distance(mo,mo.target)
+    local dz = mo.target.z-mo.z
+    local pitch = R_PointToAngle2(0,0,d,dz)
+    mo.angle = facing(mo,mo.target)
+    P_InstaThrust(mo,mo.angle,FixedMul(cos(pitch),15*F/2))
+    mo.momz = FixedMul(sin(pitch),15*F/2)
+    if d < 256*F and s.age % max(1,P_AproxDistance(d,dz)/(64*F)) == 0 then
+        S_StartSound(mo,sfx_deton)
+    end
+    if d < 16*F then
+        P_RadiusAttack(mo,mo,32*F)
+        S_StartSound(mo,sfx_s3kb4)
+        for i=1,8 do
+            P_SpawnMobjFromMobj(mo,P_RandomRange(-63,63)*F,P_RandomRange(-63,63)*F,
+                P_RandomRange(-63,63)*F,MT_SONIC3KBOSSEXPLODE)
+        end
+        P_RemoveMobj(mo)
+        return true
+    end
+end
+
+local function turret(mo, s)
+    if s.wait then return true end
+    if not s.burst then
+        s.burst, s.wait = 14, 90
+        for p in players.iterate do
+            if live(p.mo) and not p.spectator and distance(mo,p.mo) < 2048*F then
+                S_StartSound(mo,sfx_trpowr)
+                break
+            end
+        end
+    else
+        s.burst, s.wait = s.burst-1, 8
+        for p in players.iterate do
+            if not live(p.mo) or p.spectator or distance(mo,p.mo) >= 2048*F then continue end
+            local shot = P_SpawnMobjFromMobj(mo,0,0,32*F,MT_TURRETLASER)
+            shot.target = mo
+            aim(shot,p.mo,10*F)
+            shot.momz = $*2
+            S_StartSound(mo,sfx_trfire)
+            break
+        end
+    end
+    return true -- suppress SRB2's independent rapid-fire thinker
+end
+
+local function hood(mo, s)
+    if s.wait then return end
+    if s.jumping then
+        if not P_IsObjectOnGround(mo) then return end
+        s.jumping = false
+        mo.momx, mo.momy = 0,0
+    end
+    if not live(mo.target) and not look(mo) then
+        s.frame, s.wait, s.aiming = 0,30,false
+        return
+    end
+    local t = mo.target
+    local d = max(F,distance(mo,t))
+    if s.aiming then
+        s.aiming, s.wait = false,20
+        mo.angle = facing(mo,t)
+        local arrow = P_SpawnMobjFromMobj(mo,0,0,32*F,MT_ARROW)
+        arrow.target, arrow.angle = mo,mo.angle
+        arrow.momx = FixedMul(FixedDiv(t.x-mo.x,d),16*F)
+        arrow.momy = FixedMul(FixedDiv(t.y-mo.y,d),16*F)
+        arrow.momz = d/64 + FixedDiv(t.z-arrow.z,d/16)
+        return
+    end
+    s.frame = 0
+    if d < 256*F and abs(t.z-mo.z) < 128*F and not (mo.flags2 & MF2_AMBUSH) then
+        s.frame, s.jumping, s.wait, s.cooldown = 1,true,2,30
+        mo.angle, mo.momz = -facing(mo,t),6*F
+        P_InstaThrust(mo,mo.angle,6*F)
+        return
+    end
+    mo.angle = $ + (facing(mo,t)-mo.angle)/2
+    s.cooldown = max(0,$-1)
+    if not s.cooldown and d < 3072*F then
+        s.cooldown, s.aiming, s.frame, s.wait = 30,true,2,30
+        S_StartSound(mo,sfx_s3k4a)
+    end
+end
+
+-- The guard's shield is a separate engine object. Keep the native shield
+-- contact and reflection code, including recoil via extravalue1.
+local function guard(mo, s)
+    if not live(mo.tracer) and not s.angry then
+        s.angry, s.frame, s.wait = true,5,30
+        mo.flags = $|MF_SPECIAL|MF_SHOOTABLE
+        mo.threshold = 42
+    end
+    if s.wait then return end
+    if not live(mo.target) and not look(mo,nil,s.angry) then
+        s.wait = 3
+        return
+    end
+    local mul = (mo.flags2 & MF2_AMBUSH) and 2 or 1
+    if s.angry then
+        chase(mo,7*mul)
+        s.frame = 6+s.step%4
+    else
+        local speed = mo.extravalue1*mul*F
+        if speed and not P_TryMove(mo,mo.x+FixedMul(speed,cos(mo.angle)),
+            mo.y+FixedMul(speed,sin(mo.angle)),false) and speed > 0 then
+            local turn = mo.spawnpoint and mo.spawnpoint.args[0]
+            mo.angle = $ + (turn == 1 and -ANGLE_90 or turn == 2 and ANGLE_90 or ANGLE_180)
+        end
+        mo.extravalue1 = min(7,$+1)
+        s.frame, s.wait = 1+s.step%4,3
+    end
+    s.step = $+1
+end
+
+local function stabber(mo,s)
+    if s.hp != mo.health then
+        s.hp, s.phase, s.wait = mo.health,"hurt",30
+        s.frame, s.speed = 0,0
+    end
+    if s.wait then return end
+    if s.phase == "hurt" then
+        mo.flags2 = $ & ~MF2_FRET
+        s.phase = nil
+    end
+    if not live(mo.target) and not look(mo,1024*F,true) then
+        s.frame, s.phase = 0,nil
+        return
+    end
+    if s.phase == "rev" then
+        s.rev = $-1
+        if not s.rev then
+            s.phase, s.speed = "charge",3
+            mo.angle = facing(mo,mo.target)
+            S_StartSound(mo,sfx_s3kb6)
+        else
+            P_TryMove(mo,mo.x-2*cos(mo.angle),mo.y-2*sin(mo.angle),false)
+        end
+    elseif s.phase == "charge" or s.phase == "stop" then
+        s.frame = 2
+        if s.phase == "charge" then
+            s.speed = min(26,$+1)
+        elseif s.age%3 == 0 then
+            s.speed = $-2
+        end
+        if s.speed <= 0 or not P_TryMove(mo,mo.x+s.speed*cos(mo.angle),
+            mo.y+s.speed*sin(mo.angle),false) then
+            if s.phase == "charge" then
+                s.phase = "stop"
+            else
+                s.phase, s.frame, mo.reactiontime = nil,0,0
+            end
+        end
+    elseif not mo.movecount and P_CheckSight(mo,mo.target)
+    and P_RandomByte() >= min(200,distance(mo,mo.target)/F-64) then
+        s.phase, s.frame, s.rev = "rev",0,mo.reactiontime or 20
+        S_StartSound(mo,sfx_s3kc5)
+    else
+        chase(mo,3)
+        s.frame = 1-$
+    end
+    if (s.phase == "rev" or s.phase == "charge") and s.age%2 then
+        local height = s.phase == "charge" and 72 or 36
+        local jet = P_SpawnMobjFromMobj(mo,-36*cos(mo.angle),-36*sin(mo.angle),height*F,MT_THOK)
+        jet.sprite,jet.frame,jet.tics = SPR_JETF,FF_FULLBRIGHT,1
+    end
+end
+
+-- The cartridge tests the charging enemy's facing, without a separate
+-- full-size spear object. A side or rear attack can still hurt it.
+addHook("PlayerCanDamage",function(p,mo)
+    if mo and mo.valid and mo.type == MT_FACESTABBER and mo.x32
+    and mo.x32.phase == "charge" and cos(facing(mo,p.mo)-mo.angle) > cos(ANGLE_45) then
+        return false
+    end
+end)
+
+-- Private states keep the cartridge's three single-beam attacks local to
+-- this boss. SRB2 uses the upper 16 bits for the laser countdown flag.
+local function centerBeam(index, offset, after)
+    local ids = {}
+    for i=1,8 do
+        local name = "S_X32BEAM"..index.."_"..i
+        freeslot(name)
+        ids[i] = _G[name]
+    end
+    local function step(i,frame,tics,action,a,b)
+        states[ids[i]] = {sprite=SPR_EGGM, frame=frame, tics=tics,
+            action=action, var1=a or 0, var2=b or 0, nextstate=ids[i+1] or after}
+    end
+    step(1,0,0,A_PrepareRepeat,45)
+    for i=1,4 do step(i+1,offset+i,i == 1 and 15 or 3,A_FaceTarget) end
+    step(6,offset+7,1,A_Boss1Laser,MT_LASER,3)
+    step(7,offset+6,1,A_Boss1Laser,MT_LASER,3|(1<<16))
+    step(8,offset+6,0,A_Repeat,45,ids[6])
+    return ids[1]
+end
+local panic = centerBeam(1,0,centerBeam(2,8,centerBeam(3,0,S_EGGMOBILE_ROFL)))
+
+local function mobile(mo,s)
+    if mo.state == S_EGGMOBILE_RATK2 and mo.tics > 5 then mo.tics = 5 end
+    if mo.state != S_EGGMOBILE_STND then return end
+    mo.tics = -1
+    if not live(mo.target) or not mo.target.player then
+        if not look(mo,nil,true) then return end
+    end
+    if mo.z < mo.floorz+33*F then mo.z = mo.floorz+33*F end
+    s.cooldown = max(0,$-1)
+    if s.age <= 5 then mo.movecount = 60 end
+    if not mo.movecount and not s.cooldown and distance(mo,mo.target) <= 768*F then
+        if mo.health <= 3 then
+            mo.state = panic
+        else
+            mo.state = (P_RandomByte() & 1) and S_EGGMOBILE_LATK1 or S_EGGMOBILE_RATK1
+        end
+        s.cooldown, mo.movecount = 60,1
+    else
+        chase(mo,4)
+    end
+end
+
+-- Egg Slimer circles a fixed 256-unit axis at three degrees per tick.
+-- At three hits left the shared pogo/landing and death states take over.
+addHook("BossThinker",function(mo)
+    if not campaign() or not mo.x32 or mo.health <= 3
+    or mo.state != S_EGGMOBILE2_STND then return end
+    local s = mo.x32
+    if s.cx == nil then
+        for point in mapthings.iterate do
+            if point.type == 1700 then
+                s.cx, s.cy = point.x*F,point.y*F
+                s.orbit = FixedAngle((point.angle%360)*F)
+                break
+            end
+        end
+        if s.cx == nil then return end
+        s.direction, s.reverse = -1,8
+    end
+    s.reverse = $-1
+    if not s.reverse then
+        s.reverse, s.direction = max(60,P_RandomByte()),-s.direction
+    end
+    s.orbit = $+s.direction*FixedAngle(3*F)
+    local x,y = s.cx+256*cos(s.orbit),s.cy+256*sin(s.orbit)
+    mo.angle = R_PointToAngle2(mo.x,mo.y,x,y)
+    P_MoveOrigin(mo,x,y,mo.z)
+    if s.age % (mo.health*15/10) == 1 then
+        local goo = P_SpawnMobjFromMobj(mo,0,0,mo.height+56*F,MT_GOOP)
+        local speed = (P_RandomByte() & 1) and 6 or (P_RandomByte()>128 and 9 or 3)
+        P_InstaThrust(goo,P_RandomByte()<<24,speed*F)
+        goo.momz, goo.fuse = 4*F,255
+        S_StartSound(mo,sfx_gspray)
+    end
+    return true
+end, MT_EGGMOBILE2)
+
+-- Native boss actions change sprite/frame during the thinker. Bind their
+-- completed frames to the composited vehicle artwork before rendering.
+local bosses = {}
+addHook("ThinkFrame",function()
+    for _,mo in ipairs(bosses) do
+        if not mo.valid then continue end
+        local first = mo.type == MT_EGGMOBILE
+        mo.sprite = first and SPR_XGGM or SPR_XGGN
+        local frame = min(mo.frame & FF_FRAMEMASK, first and 21 or 6)
+        mo.frame = ($ & ~FF_FRAMEMASK) | frame
+    end
+    bosses = {}
+end)
+
+local function enemy(kind, sprite, think, delay, speed, frames, period)
+    freeslot("SPR_"..sprite)
+    local art = _G["SPR_"..sprite]
+    local boss = kind == MT_EGGMOBILE or kind == MT_EGGMOBILE2
+    addHook("MobjThinker",function(mo)
+        if not campaign() then return end
+        if boss then bosses[#bosses+1] = mo end
+        if pause() then return true end
+        if mo.health <= 0 then return end
+        if not mo.x32 then
+            mo.x32 = {age=0, frame=0, step=0, hp=mo.health, cooldown=delay,
+                wait=delay and P_RandomRange(1,delay) or 0,
+                frames=frames, speed=speed, period=period}
+            if kind == MT_DETON then mo.flags = $ & ~MF_SHOOTABLE end
+        end
+        local s = mo.x32
+        s.age = $+1
+        s.wait = max(0,$-1)
+        if not boss then mo.tics = -1 end
+        local skip
+        if think then skip = think(mo,s) end
+        if mo.valid and not boss then mo.sprite, mo.frame = art,s.frame end
+        return skip
+    end,kind)
+end
+
+enemy(MT_BLUECRAWLA, "XOSS", walk,15,2,3,4)
+enemy(MT_REDCRAWLA, "XPOS", walk,15,4,3,1)
+enemy(MT_GFZFISH, "XISH", fish,2)
+enemy(MT_GOLDBUZZ, "XUZZ", buzz,7,4)
+enemy(MT_REDBUZZ, "XBUZ", buzz,7,8)
+enemy(MT_SPRINGSHELL, "XSHL", walk,15,7,2,4)
+enemy(MT_DETON, "XETN", deton,30)
+enemy(MT_TURRET, "XRET", turret,0)
+enemy(MT_ROBOHOOD, "XRCH", hood,30)
+enemy(MT_FACESTABBER, "XBFS", stabber,1)
+enemy(MT_EGGGUARD, "XPSH", guard,3)
+enemy(MT_EGGSHIELD, "XSHI", function(mo) A_EggShield(mo) end,0)
+enemy(MT_EGGMOBILE, "XGGM", mobile,45)
+enemy(MT_EGGMOBILE2, "XGGN", nil,8)
+
+-- Related projectiles also move at the cartridge rate.
+for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_GOOP}) do
+    addHook("MobjThinker",function(mo)
+        if campaign() and pause() then return true end
+    end,kind)
+end
