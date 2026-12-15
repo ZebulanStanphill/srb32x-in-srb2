@@ -1,6 +1,9 @@
 name = sonic32x
-realname = Sonic_32X
-hudname = SONIC32X
+realname = 32X_Sonic
+hudname = 32X_Sonic
+radius = 16
+height = 48
+spinheight = 31
 startcolor = 96
 prefcolor = Blue
 ability = CA_HOMINGTHOK

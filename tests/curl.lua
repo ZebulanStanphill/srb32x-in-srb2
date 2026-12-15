@@ -1,0 +1,74 @@
+-- Run separately from movement.lua on MAPX1. Use real collisions to check
+-- launch, animation, hitbox and the ability to chain attacks after curling.
+local F = FRACUNIT
+local failures = 0
+local shell, box, nextBox, spring
+local x, y
+
+local function check(ok, label)
+    if not ok then
+        failures = $ + 1
+        print("32X FAIL "..label)
+    end
+end
+
+local function monitor(mo)
+    local target = P_SpawnMobj(mo.x+100*F, mo.y+100*F, mo.z-80*F, MT_RING_BOX)
+    target.flags = $|MF_NOGRAVITY
+    return target
+end
+
+local function curled(p, mo)
+    return (p.pflags & PF_JUMPED) and not (p.pflags & (PF_NOJUMPDAMAGE|PF_THOKKED))
+        and mo.sprite2 == SPR2_ROLL and mo.height == 31*F
+end
+
+addHook("PlayerCmd", function(p, cmd)
+    if leveltime == 59 or leveltime == 67 then cmd.buttons = $|BT_JUMP end
+end)
+
+addHook("ThinkFrame", function()
+    local p = consoleplayer
+    if not (p and p.mo and p.mo.valid) then return end
+    local mo, t = p.mo, leveltime
+    if t == 3 then
+        x, y = mo.x, mo.y
+        shell = P_SpawnMobj(x, y, 0, MT_SPRINGSHELL)
+        shell.flags = $|MF_NOTHINK
+        P_SetOrigin(mo, x, y, 52*F)
+        mo.momz = -5*F
+    elseif t == 20 then
+        check(mo.momz > 0 and mo.state == S_PLAY_SPRING
+            and not (p.pflags & PF_JUMPED), "upright shell ascent")
+    elseif t == 57 then
+        -- 22 + 21.5 + ... + 0.5 above the 40-unit shell.
+        check(mo.z == 535*F+1 and mo.momz < 0 and curled(p, mo), "shell apex curl")
+        box = monitor(mo)
+    elseif t == 59 then
+        check(p.homing and mo.tracer == box, "homing after automatic curl")
+    elseif t == 65 then
+        check((not box.valid or not box.health) and curled(p, mo) and mo.momz > 0, "curled rebound")
+        nextBox = monitor(mo)
+    elseif t == 67 then
+        check(p.homing and mo.tracer == nextBox, "second homing attack")
+    elseif t == 85 then
+        P_RemoveMobj(shell)
+        P_ResetPlayer(p)
+        P_SetOrigin(mo, x, y, 40*F)
+        mo.momx, mo.momy, mo.momz = 0, 0, -5*F
+        spring = P_SpawnMobj(x, y, 0, MT_YELLOWSPRING)
+    elseif t == 100 then
+        check(mo.state == S_PLAY_SPRING and mo.momz > 0, "ordinary spring launch")
+    elseif t == 140 then
+        check(mo.state == S_PLAY_FALL and mo.momz < 0
+            and not (p.pflags & PF_JUMPED), "no curl after ordinary vertical spring")
+        P_RemoveMobj(spring)
+        P_SetOrigin(mo, x, y, 128*F)
+        mo.momx, mo.momy, mo.momz = 0, 0, -F
+        P_SpawnMobj(x, y, 120*F, MT_YELLOWHORIZ)
+    elseif t == 142 then
+        check((p.pflags & PF_SPINNING) and mo.sprite2 == SPR2_ROLL
+            and mo.z > mo.floorz, "horizontal spring rolls immediately")
+        print("32X curl failures = "..failures)
+    end
+end)

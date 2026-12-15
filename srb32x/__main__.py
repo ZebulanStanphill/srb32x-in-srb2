@@ -31,7 +31,7 @@ SMPStage_Start = Y0
 Character
 SkinName = sonic32x
 PicName = X32CHAR
-DisplayName = Sonic 32X
+DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_BLUE
 TagOutlineColor = SKINCOLOR_YELLOW
 PlayerText = Jump again to home in on a nearby target. Hold Spin at a standstill to charge, then release to dash.

@@ -1,20 +1,370 @@
+local HZ = 30
+
+-- P_LookForEnemies doesn't include the grab ends of swinging chains.
+local function chainTarget(mo, target)
+    local function distance(t)
+        return P_AproxDistance(P_AproxDistance(t.x-mo.x,t.y-mo.y), t.z-mo.z)
+    end
+    local best, limit = nil,512*FRACUNIT
+    if target then limit = min(limit,distance(target)) end
+    for t in mobjs.iterate() do
+        if t.type != MT_SMALLGRABCHAIN and t.type != MT_BIGGRABCHAIN then continue end
+        if not t.tracer or t.z > mo.z+mo.height then continue end
+        local dist = distance(t)
+        if dist < limit and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
+            best, limit = t,dist
+        end
+    end
+    return best
+end
+
 -- Keep an unsuccessful second jump available until a target comes into reach.
 addHook("AbilitySpecial", function(p)
     if not (p.mo and p.mo.valid and p.mo.skin == "sonic32x") then return end
-    if not P_LookForEnemies(p, true, false) then
+    if p.pflags & PF_THOKKED then return end
+    local enemy = P_LookForEnemies(p, true, false)
+    local chain = chainTarget(p.mo,enemy)
+    if chain then
+        p.mo.x32lock = chain
+        p.mo.x32lockend = leveltime + 4*TICRATE
+        p.mo.x32spinheld = p.cmd.buttons & BT_SPIN
+        p.pflags = $|PF_THOKKED
+        S_StartSound(p.mo,sfx_thok)
+        return true
+    elseif not enemy then
         S_StartSound(p.mo, sfx_ngskid)
         return true
     end
+    -- SRB2 divides actionspd by 1.5 for CA_HOMINGTHOK.
+    p.actionspd = 45*FRACUNIT*HZ/TICRATE
 end)
 
--- The cartridge charges one speed unit per 30 Hz tick. SRB2 runs at 35 Hz.
-addHook("PlayerThink", function(p)
-    if not (p.mo and p.mo.valid and p.mo.skin == "sonic32x") then return end
-    if p.pflags & PF_STARTDASH then
-        p.x32charge = min((p.x32charge or 0) + 1, 2*TICRATE)
-        p.dashspeed = min(60, 1 + ((p.x32charge - 1)*30/TICRATE))*FRACUNIT
+-- SRB32X p_user.c runs at 30 Hz. Sample its piecewise-linear movement at
+-- SRB2's tick boundaries. Carry the division remainder between samples so
+-- a jump clears the exact same ledge, down to the last fixed-point bit.
+local function sample(before, after, left, remainder)
+    local total = before*left + after*(HZ-left) + remainder
+    local move = total/TICRATE
+    return move, total - move*TICRATE
+end
+
+local function advanceVertical(mo, j, gravity)
+    local before = j.v
+    local left = min(HZ, j.left)
+    if j.left < HZ then
+        j.v = $ + gravity
+        if j.pending and j.v > 0 then j.v = $/2 end
+        j.pending = false
+        j.left = $ + TICRATE
+    end
+    j.left = $ - HZ
+    -- A short or underwater jump can peak between samples. Show that peak
+    -- for one frame and carry the skipped descent into the following frame.
+    if before > 0 and j.v < 0 and left > 0 then
+        mo.momz, j.remainder = sample(before, 0, left, j.remainder)
+        j.remainder = $ + j.v*(HZ-left)
     else
-        p.x32charge = nil
+        mo.momz, j.remainder = sample(before, j.v, left, j.remainder)
+    end
+    -- P_CheckGravity runs after movement and doubles gravity at zero.
+    j.expected = mo.momz + (mo.momz == 0 and 2 or 1)*gravity
+end
+
+local function canSpring(spring, mo)
+    return mo.player and mo.skin == "sonic32x" and spring.health and mo.health
+        and not mo.player.spectator and not mo.player.powers[pw_carry]
+        and not (mo.eflags & (MFE_SPRUNG|MFE_VERTICALFLIP))
+        and not (spring.eflags & MFE_VERTICALFLIP)
+        and mo.scale == FRACUNIT and spring.scale == FRACUNIT
+end
+
+-- Sideways springs roll the player immediately, even in midair.
+local function horizontalSpring(spring, mo)
+    if not canSpring(spring, mo) or not (spring.flags & MF_SPRING)
+    or mo.z > spring.z + spring.height or mo.z + mo.height < spring.z then return end
+    if not P_DoSpring(spring, mo) then return end
+    mo.player.pflags = $ | PF_SPINNING
+    mo.state = S_PLAY_ROLL
+    mo.height = P_GetPlayerSpinHeight(mo.player)
+    mo.z, mo.momz = spring.z, 0
+    local speed = spring.type == MT_YELLOWHORIZ and 40 or 60
+    P_InstaThrust(mo, spring.angle, speed*FRACUNIT*HZ/TICRATE)
+    return true
+end
+addHook("MobjCollide", horizontalSpring, MT_YELLOWHORIZ)
+addHook("MobjCollide", horizontalSpring, MT_REDHORIZ)
+
+-- Only a bounce off the top of a Spring Shell arms the delayed curl.
+addHook("MobjCollide", function(shell, mo)
+    if not canSpring(shell, mo) then return end
+    local gap = mo.z - (shell.z + shell.height)
+    if not ((gap > 0 and gap + mo.momz <= 0)
+        or (gap > -12*FRACUNIT and gap < 0)) then return end
+    if not P_DoSpring(shell, mo) then return end
+
+    local j = {v=22*FRACUNIT, left=TICRATE, remainder=0, cut=true}
+    mo.x32jump, mo.x32shell, mo.x32ground = j, true, false
+    advanceVertical(mo, j, P_GetMobjGravity(mo))
+    -- Collision checks can run either before or after vertical movement.
+    j.launch = mo.momz
+    return false
+end, MT_SPRINGSHELL)
+
+local function curl(p, mo)
+    p.pflags = ($ & ~(PF_THOKKED|PF_NOJUMPDAMAGE|PF_STARTJUMP)) | PF_JUMPED
+    mo.state = S_PLAY_JUMP
+    mo.height = P_GetPlayerSpinHeight(p)
+end
+
+-- SRB32X treats both grab-chain sizes as spinning carries. Grab only
+-- on descent, then let the engine move the player with the chain.
+local function grab(chain, mo)
+    local p = mo.player
+    if not p or mo.skin != "sonic32x" or not chain.tracer or not mo.health
+    or p.spectator or p.powers[pw_carry] or p.powers[pw_flashing]
+    or mo.momz > 0 or mo.z > chain.z+chain.height or mo.z+mo.height < chain.z then return end
+    P_ResetPlayer(p)
+    mo.tracer, mo.x32lock = chain,nil
+    p.powers[pw_carry] = CR_MACESPIN
+    p.pflags = $|PF_JUMPSTASIS
+    mo.state = S_PLAY_ROLL
+    mo.height = P_GetPlayerSpinHeight(p)
+    S_StartSound(mo,sfx_spin)
+    return true
+end
+addHook("TouchSpecial",grab,MT_BIGGRABCHAIN)
+addHook("TouchSpecial",grab,MT_SMALLGRABCHAIN)
+
+local function homeToChain(p,mo)
+    local chain = mo.x32lock
+    local spin = p.cmd.buttons & BT_SPIN
+    local cancel = spin and not mo.x32spinheld
+    mo.x32spinheld = spin
+    if not (chain and chain.valid and chain.tracer and (p.pflags & PF_THOKKED)
+    and (p.pflags & PF_JUMPED)) or P_IsObjectOnGround(mo)
+    or cancel or leveltime >= mo.x32lockend then
+        if cancel then S_StartSound(mo,sfx_ngskid) end
+        mo.x32lock = nil
+        return false
+    end
+    local dx,dy,dz = chain.x-mo.x,chain.y-mo.y,chain.z-mo.z
+    local dist = max(FRACUNIT,P_AproxDistance(P_AproxDistance(dx,dy),dz))
+    local speed = min(dist,30*FRACUNIT*HZ/TICRATE)
+    mo.momx,mo.momy = FixedMul(FixedDiv(dx,dist),speed),FixedMul(FixedDiv(dy,dist),speed)
+    mo.momz = FixedMul(FixedDiv(dz,dist),speed)
+    p.drawangle = R_PointToAngle2(mo.x,mo.y,chain.x,chain.y)
+    return true
+end
+
+-- Curl as descent starts, before the next tick processes jump input.
+addHook("ThinkFrame", function()
+    for p in players.iterate do
+        local mo = p.mo
+        if not (mo and mo.valid and mo.skin == "sonic32x") then continue end
+        if not mo.health or p.powers[pw_carry] or P_IsObjectOnGround(mo)
+        or P_PlayerInPain(p) then
+            mo.x32shell = nil
+            continue
+        end
+        if p.homing and (p.pflags & PF_THOKKED) and mo.tracer
+        and mo.tracer.valid and not mo.tracer.health then
+            -- A destroyed homing target leaves Sonic curled for another lock.
+            p.homing = 0
+            mo.momx, mo.momy = mo.momx/2, mo.momy/2
+            local speed = max(8*FRACUNIT, mo.momz*TICRATE/(2*HZ))
+            mo.x32jump = {v=speed, left=TICRATE, remainder=0, cut=true, expected=mo.momz}
+            curl(p, mo)
+        elseif mo.x32shell and mo.state != S_PLAY_SPRING then
+            mo.x32shell = nil
+        elseif mo.x32shell and mo.momz < 0 then
+            mo.x32shell = nil
+            curl(p, mo)
+        end
+    end
+end)
+
+local function vertical(p, mo)
+    local j = mo.x32jump
+    local wasGrounded = mo.x32ground
+    mo.x32ground = P_IsObjectOnGround(mo) and not mo.momz
+    if mo.x32ground or (p.pflags & PF_THOKKED) then
+        mo.x32jump = nil
+        return
+    end
+
+    local gravity = P_GetMobjGravity(mo)
+    if (p.pflags & PF_STARTJUMP) and mo.z == mo.floorz+1 and mo.momz > 0 then
+        -- P_DoJump raises z by one fixed-point bit. Leave moving-platform
+        -- boosts, enemy rebounds and other nonstandard launches alone.
+        local factor = (mo.eflags & MFE_UNDERWATER) and 38338 or FRACUNIT
+        local native = FixedMul(39*FRACUNIT/4, factor)
+        if mo.momz != FixedMul(native, p.jumpfactor) then
+            mo.x32jump = nil
+            return
+        end
+        j = {v=12*factor, left=TICRATE, remainder=0}
+        mo.x32jump = j
+    elseif wasGrounded and mo.momz == 2*gravity then
+        -- Walked off an edge. SRB2 already spent one tick at zero velocity.
+        j = {v=0, left=TICRATE-HZ, remainder=0, cut=true}
+        mo.x32jump = j
+    elseif not j then
+        return
+    elseif j.launch and mo.momz == j.launch then
+        j.launch = nil -- spring fired after movement, first step still pending
+        return
+    elseif not j.cut and not (p.pflags & PF_STARTJUMP)
+    and j.expected > 0 and mo.momz == j.expected/2 then
+        -- SRB2 has already cut this tick's momentum. Cut the next cartridge
+        -- step once, preserving the unconsumed part of the previous step.
+        j.cut = true
+        j.pending = true
+    elseif mo.momz != j.expected then
+        -- The engine hit a ceiling or applied another external impulse.
+        mo.x32jump = nil
+        return
+    end
+
+    advanceVertical(mo, j, gravity)
+end
+
+local function thrust(x, y, angle, amount)
+    return x + P_ReturnThrustX(angle, amount), y + P_ReturnThrustY(angle, amount)
+end
+
+-- One cartridge step, in map units per 30 Hz tick. Use the same approximate
+-- distance for steering, rolling and the speed cap as P_MovePlayer does.
+local function steer(p, mo, x, y)
+    local speed = P_AproxDistance(x, y)
+    local rolling = p.pflags & PF_SPINNING
+    local ground = P_IsObjectOnGround(mo)
+    local cmd = p.cmd
+    local top = (rolling and 80 or 30)*FRACUNIT
+    if cmd.forwardmove or cmd.sidemove then
+        local angle = (cmd.angleturn << 16)
+            + R_PointToAngle2(0, 0, cmd.forwardmove*FRACUNIT, -cmd.sidemove*FRACUNIT)
+        local acc = (rolling and 1 or 3)*FRACUNIT/8
+        if p.powers[pw_sneakers] then acc = $*2 end
+        if mo.eflags & MFE_UNDERWATER then acc = $/4 end
+        if rolling then
+            top = min(top, speed)
+        else
+            if not (p.pflags & PF_JUMPED) then
+                if FixedMul(x, cos(angle)) + FixedMul(y, sin(angle)) < 0 then
+                    acc = $*2
+                end
+                if ground and speed then
+                    x, y = thrust(28*x, 28*y, angle, speed)
+                    x, y = x/29, y/29
+                end
+            end
+            if speed < 10*FRACUNIT then
+                acc = FixedMul(acc, 2*FRACUNIT - speed/10)
+            end
+        end
+        x, y = thrust(x, y, angle, acc)
+        speed = P_AproxDistance(x, y)
+    elseif ground and speed <= top then
+        local drag = rolling and FRACUNIT/4 or FRACUNIT
+        if speed <= FRACUNIT/16 then return 0, 0 end
+        if speed < drag then return x*7/8, y*7/8 end
+        return thrust(x, y, R_PointToAngle2(0, 0, x, y), -drag)
+    end
+    if speed > top then
+        return thrust(x, y, R_PointToAngle2(0, 0, x, y), top-speed)
+    end
+    return x, y
+end
+
+local function move(p, mo)
+    if not (p.rmomx or p.rmomy or p.cmd.forwardmove or p.cmd.sidemove) then
+        mo.x32move = nil
+        return
+    end
+    -- rmom is the pre-input velocity with conveyor motion removed. If the
+    -- world changed it (wall slide, landing, etc.), resume from that result.
+    local m = mo.x32move
+    if not m or p.rmomx != m.dx or p.rmomy != m.dy then
+        m = {x=p.rmomx*TICRATE/HZ, y=p.rmomy*TICRATE/HZ, left=0, rx=0, ry=0}
+        mo.x32move = m
+    end
+    local x, y = m.x, m.y
+    local left = min(HZ, m.left)
+    if m.left < HZ then
+        m.x, m.y = steer(p, mo, x, y)
+        m.left = $ + TICRATE
+    end
+    m.left = $ - HZ
+    m.dx, m.rx = sample(x, m.x, left, m.rx)
+    m.dy, m.ry = sample(y, m.y, left, m.ry)
+    mo.momx, mo.momy = m.dx + p.cmomx, m.dy + p.cmomy
+    mo.friction = FRACUNIT -- steer already applied drag
+    m.rolling = p.pflags & PF_SPINNING
+end
+
+local function active(p, mo)
+    return mo.health and not p.spectator and not p.exiting
+        and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
+        and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
+        and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
+        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell)
+        and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD)
+        and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
+end
+
+local function fitGap(p,mo)
+    local clearance = mo.ceilingz-mo.floorz
+    if clearance < P_GetPlayerSpinHeight(p) or clearance >= P_GetPlayerHeight(p)
+    or p.pflags & (PF_JUMPED|PF_SPINNING) then return false end
+    P_ResetScore(p)
+    p.pflags = $|PF_SPINNING
+    mo.state = S_PLAY_ROLL
+    mo.height = P_GetPlayerSpinHeight(p)
+    return true
+end
+
+-- Moving geometry can crush a standing player before PlayerThink runs.
+-- Block only that hit, and only if the smaller hitbox actually fits.
+addHook("ShouldDamage",function(mo,inflictor,source,damage,kind)
+    if kind == DMG_CRUSHED and mo.skin == "sonic32x" and active(mo.player,mo)
+    and fitGap(mo.player,mo) then return false end
+end,MT_PLAYER)
+
+addHook("PlayerThink", function(p)
+    local mo = p.mo
+    if not (mo and mo.valid and mo.skin == "sonic32x") then return end
+    if p.powers[pw_carry] == CR_MACESPIN then
+        mo.x32carried = true
+    elseif mo.x32carried then
+        mo.x32carried = nil
+        if p.cmd.buttons & BT_JUMP and active(p,mo) and not P_IsObjectOnGround(mo) then
+            curl(p,mo)
+        end
+    end
+    if not active(p, mo) or p.homing or mo.standingslope then
+        mo.x32jump, mo.x32move, mo.x32charge, mo.x32ground = nil, nil, nil, nil
+        mo.x32shell = nil
+        mo.x32lock = nil
+        return
+    end
+    if mo.x32lock and homeToChain(p,mo) then return end
+    -- The cartridge's clearance check also runs while airborne.
+    fitGap(p,mo)
+    vertical(p, mo)
+    if p.pflags & PF_STARTDASH then
+        mo.x32move = nil
+        mo.x32charge = min((mo.x32charge or 0) + 1, 2*TICRATE)
+        local charge = min(60, 1 + (mo.x32charge - 1)*HZ/TICRATE)
+        p.dashspeed = charge*FRACUNIT*HZ/TICRATE
+    elseif mo.x32charge then
+        -- Keep SRB2's launch impulse on the release tick.
+        mo.x32charge = nil
+        mo.friction = FRACUNIT
+    elseif not (p.pflags & PF_SPINNING) and mo.x32move and mo.x32move.rolling
+    and not (mo.momx or mo.momy) then
+        mo.x32move = nil -- unrolled at low speed
+    else
+        move(p, mo)
     end
 end)
 
