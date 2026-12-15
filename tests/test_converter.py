@@ -1,3 +1,4 @@
+from collections import Counter
 import os
 from pathlib import Path
 import struct
@@ -145,6 +146,18 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
         self.assertEqual(struct.unpack_from("<HH", lumps["SEGS"], 20), (1, 2))
 
+        # The same byte on an unaudited map must still produce a warning.
+        for slot, code, known in (("X5", 158, True), ("X7", 158, False), ("X5", 253, False)):
+            flags = struct.pack(">HBB", 0x41, code, 64)
+            parts["LDFLAGS"] = Lump("LDFLAGS", 4, False, memoryview(flags))
+            warnings = set()
+            converted = convert_map(slot, parts, {1:b"T", 2:b"M", 3:b"B"},
+                                    {1:b"F", 255:b"F_SKY1"}, warnings)
+            line = read_pwad(converted)["LINEDEFS"]
+            self.assertEqual(struct.unpack("<7H", line), (0, 1, 0x45, 0, 64, 0, 0))
+            expected = set() if known else {f"{slot}: disabled unknown line special {code}"}
+            self.assertEqual(warnings, expected)
+
     def test_sky_alignment(self):
         # At angle zero the center samples column 128. Put a single
         # pixel there one line above the console's waterline.
@@ -179,8 +192,22 @@ class DemoTests(unittest.TestCase):
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         files, warnings = build(lumps)
+        self.assertEqual(warnings, set())
+        stages = maps(lumps)
+        for name, counts in (
+            ("MAP05", {1: 3, 20: 12, 22: 4, 32: 4, 34: 4, 140: 16, 158: 13, 226: 6, 227: 8}),
+            ("MAP10", {252: 1}),
+        ):
+            original = stages[name]["LDFLAGS"].read()
+            converted = read_pwad(files[f"Maps/MAP{SLOTS[name]}.wad"])["LINEDEFS"]
+            seen = Counter()
+            for i, (_, code, tag) in enumerate(struct.iter_unpack(">HBB", original)):
+                if code in counts:
+                    self.assertEqual(struct.unpack_from("<HH", converted, i*14+6), (0, tag))
+                    seen[code] += 1
+            self.assertEqual(seen, counts)
         lookup = {l.name: l for l in lumps}
-        chains = chain_paths(maps(lumps)["MAP10"])
+        chains = chain_paths(stages["MAP10"])
         self.assertEqual(len(chains), 64)
         self.assertEqual(sum(path[0]-path[1] for path in chains.values()), 143)
         self.assertIn("Lua/chains.lua", files)

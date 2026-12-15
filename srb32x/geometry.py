@@ -5,10 +5,18 @@ from struct import iter_unpack, pack, calcsize
 # 32X stores some SRB2 executor and scroller numbers in a single byte.
 LINE_TYPES = {
     0: 0, 9: 9, 48: 500, 53: 53, 54: 54, 55: 55, 60: 60, 61: 61, 62: 62,
-    100: 100, 101: 101, 105: 105, 120: 120, 140: 140, 160: 160, 170: 170,
+    100: 100, 101: 101, 105: 105, 120: 120, 160: 160, 170: 170,
     178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
     221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 504, 250: 510, 251: 530,
     254: 0,  # Slide collision handled by world.lua, not an SRB2 bustable FOF.
+}
+# The v0.2a maps retain the low byte of some PC actions that the cartridge
+# never executes. Restrict these exceptions to the maps we matched. In
+# particular, THZ2's 140 came from 908 (wall alpha), not a solid platform.
+# See FEATURES.md for the original actions and the map comparison.
+INACTIVE_LINES = {
+    "X5": {1, 20, 22, 32, 34, 140, 158, 226, 227},
+    "X7": {252},
 }
 SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 6, 7: 7, 13: 13, 64: 64, 80: 80, 255: 0}
 
@@ -119,6 +127,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None):
         thing_data += pack("<hhHHH", x, y, angle, kind, options)
 
     linedefs = bytearray()
+    inactive = INACTIVE_LINES.get(slot, ())
     actions = {}
     water = {}
     adjacent = [set() for _ in sectors]
@@ -157,7 +166,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None):
             actions[len(sides)] = (b"X32DROP" if code == 215 else b"X32FOCUS", b"-", b"-")
             sides.append(sides[front])
             front = len(sides) - 1
-        linedefs += pack("<7H", a, b, bits, translate(LINE_TYPES, "line", code), tag, front, back)
+        action = 0 if code in inactive else translate(LINE_TYPES, "line", code)
+        linedefs += pack("<7H", a, b, bits, action, tag, front, back)
 
     # SRB2 applies 606 to every sector with the specified tag. Never
     # target tag zero (ordinary scenery). Preserve moving pools' tags,

@@ -60,7 +60,7 @@ The reader locates the embedded WAD, follows its directory offsets and expands L
 
 The converter decodes the Castle Eggman chain vectors at build time. It accounts for both 256- and 320-pixel sky scroll widths and aligns layers using the median outdoor floor height plus the camera offset. Indexed PNGs store only the palette entries each image uses. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands.
 
-See [enemies and bosses](FEATURES.md#enemies-and-bosses) for the behavior of each enemy type and [known gaps](FEATURES.md#known-gaps-and-verification) for untranslated line actions.
+See [enemies and bosses](FEATURES.md#enemies-and-bosses) for the behavior of each enemy type and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
 
 ## Tests
 

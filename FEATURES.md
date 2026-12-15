@@ -105,9 +105,34 @@ The seven campaign maps contain 344 enemy and boss placements. The pack uses sep
 - **Gameplay systems left to SRB2.** SRB2 handles world collision, moving platforms, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
 - **A bundled copy of the SRB2 credits.** The native credits destination follows the installed version of the game.
 
+### Inactive linedef specials
+
+Nine former conversion warnings covered **55 lines**. These records come from the original PC maps. SRB32X v0.2a keeps the geometry but has no handler for these actions. The converter preserves the lines and tags and writes action zero. Restoring the PC behavior would add forces, sounds and moving or breakable geometry absent from the cartridge.
+
+| Map | 32X byte | Lines | SRB2 action | Purpose in the PC map |
+| --- | ---: | ---: | ---: | --- |
+| Techno Hill 2 | 1 | 3 | 513 | Scroll the ceiling texture without moving the ceiling. |
+| Techno Hill 2 | 20 | 12 | 20 | Mark the first line of a polyobject, a group of walls that can move together. |
+| Techno Hill 2 | 22 | 4 | 22 | Supply extra settings for polyobjects 78–81. |
+| Techno Hill 2 | 32 | 4 | 544 | Push the player horizontally along a current. |
+| Techno Hill 2 | 34 | 4 | 546 | Push the player downward in a current. |
+| Techno Hill 2 | 158 | 13 | 414 | Play a sound on a trigger. The PC lines reference `DSS3K58`, `DSS3K81` and `DSS3K8F`. |
+| Techno Hill 2 | 226 | 6 | 482 | Move a polyobject 128 units along the line direction. |
+| Techno Hill 2 | 227 | 8 | 483 | Override a polyobject’s current movement with a 256-unit move. |
+| Castle Eggman 1 | 252 | 1 | 252 | Create a block in sector tag 64 that shatters when hit from below. This is separate from the 32X roll-through walls using 254. |
+
+The comparison also caught **16 Techno Hill 2 lines with byte 140**. They match PC wall transparency action 908 (10% opacity). The old converter treated 140 as a one-way platform. No sector in this map has their tag, 255. These lines now also use action zero.
+
+#### How to check the mapping
+
+The [32X map format](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/doomdata.h#L47-L52) gives the special one byte. For these leftover actions, the PC number modulo 256 gives the stored value. For example, 414 becomes 158. **This rule only identifies these remnants.** The port also assigns new numbers to working actions such as the camera focus trigger.
+
+- Compare the supplied ROM’s MAP05 to MAP05 in SRB2 2.2.15’s `zones.pk3`. Of the 54 flagged lines, 49 match both endpoints after adding one of three offsets to the PC coordinates, `(8192, 2048)`, `(8512, 3776)` or `(10720, 1408)`. Four more match after rotating and moving a control sector with `(x, y) → (y + 12672, −x − 3232)`. The remaining current, zero-based line 4840, has one moved endpoint. Its length, texture offsets and shared tag with the ceiling scroll and downward current support the identification.
+- Castle Eggman MAP10 line 2609 matches Forest Fortress MAP32 line 2611 in endpoints, flags, action and tag. The [SRB2 binary map loader](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_setup.c#L5051-L5094) interprets its flag `0x40` as requiring a hit from below.
+- Check what the cartridge actually runs in the v0.2a [level setup](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L1674-L1847), [trigger handlers](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L473-L662) and [wall collision code](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_slide.c#L194-L241). The converter recognizes these inactive IDs only on the audited maps. Unrecognized IDs still produce warnings.
+
 ## Known gaps and verification
 
-- **Untranslated line actions.** The converter reports and disables eight special IDs in Techno Hill Act 2 (`1`, `20`, `22`, `32`, `34`, `158`, `226`, `227`) and one in Castle Eggman (`252`). Their effects on moving geometry or triggers remain unverified.
 - **Possible differences.** Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 - **Shared resources.** Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
 - **Test coverage.** The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
