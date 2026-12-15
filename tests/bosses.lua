@@ -1,4 +1,4 @@
--- Run MAPX3 then MAPX6, with +wait 365 on each.
+-- Run MAPX3 then MAPX6, with +wait 535 on each.
 local beams, firing, goop, pogo
 addHook("MapLoad",function()
     beams, firing, goop, pogo = 0,false,0,false
@@ -8,7 +8,9 @@ addHook("ThinkFrame",function()
     if not consoleplayer or not consoleplayer.mo then return end
     if leveltime == 4 then consoleplayer.powers[pw_invulnerability] = 500 end
     for mo in mobjs.iterate() do
-        if mo.type == MT_EGGMOBILE then
+        if leveltime == 355 and (mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2) then
+            P_KillMobj(mo,consoleplayer.mo,consoleplayer.mo)
+        elseif mo.type == MT_EGGMOBILE then
             if leveltime == 8 then
                 P_SetOrigin(consoleplayer.mo,mo.x-160*FRACUNIT,mo.y,mo.floorz)
                 mo.health = 3
@@ -29,5 +31,19 @@ addHook("ThinkFrame",function()
                 print("32X Egg Slimer goop "..goop.." pogo "..tostring(pogo))
             end
         end
+    end
+    if leveltime == 495 then
+        for sec in sectors.iterate do
+            if sec.tag != 255 then continue end
+            local height = gamemap == spstage_start+2 and 112 or 280
+            if sec.floorheight != height*FRACUNIT or sec.floorpic != "XF106" then
+                print("32X FAIL capsule height")
+            end
+            P_SetOrigin(consoleplayer.mo,0,0,sec.floorheight+10*FRACUNIT)
+            break
+        end
+    elseif leveltime == 520 then
+        if not consoleplayer.exiting then print("32X FAIL capsule exit") end
+        print("32X capsule exit "..consoleplayer.exiting)
     end
 end)

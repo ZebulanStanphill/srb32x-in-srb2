@@ -8,6 +8,7 @@ LINE_TYPES = {
     100: 100, 101: 101, 105: 105, 120: 120, 140: 140, 160: 160, 170: 170,
     178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
     221: 422, 222: 407, 230: 300, 231: 301, 232: 302, 249: 504, 250: 510, 251: 530,
+    254: 0,  # Slide collision handled by world.lua, not an SRB2 bustable FOF.
 }
 SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 6, 7: 7, 13: 13, 64: 64, 80: 80, 255: 0}
 
@@ -89,7 +90,7 @@ def expand_reject(data, count):
     return matrix
 
 
-def convert_map(slot, parts, walls, flats, warnings):
+def convert_map(slot, parts, walls, flats, warnings, breakables=None):
     def translate(table, kind, code):
         if code not in table:
             warnings.add(f"{slot}: disabled unknown {kind} special {code}")
@@ -119,19 +120,70 @@ def convert_map(slot, parts, walls, flats, warnings):
 
     linedefs = bytearray()
     actions = {}
-    for (a, b, front, back), (bits, code, tag) in zip(lines, flags):
+    water = {}
+    adjacent = [set() for _ in sectors]
+    for a, b, front, back in lines:
         if max(a, b) >= len(vertices) or front >= len(sides) or (back != 65535 and back >= len(sides)):
             raise ValueError("linedef references absent vertex or side")
+        if back != 65535:
+            a, b = sides[front][0], sides[back][0]
+            adjacent[a].add(b)
+            adjacent[b].add(a)
+    for i, ((a, b, front, back), (bits, code, tag)) in enumerate(zip(lines, flags)):
         # Discard renderer culling flags, restore two-sided bit from geometry.
         bits &= 0x65B
         if back != 65535:
             bits |= 4
+        if code == 254 and tag and back != 65535 and breakables is not None:
+            sector = sides[back][0]
+            # P_SlideMove opens the back sector up (NOCLIMB) or down.
+            plane = int(bool(bits & 64))
+            heights = [sectors[n][plane] for n in adjacent[sector]]
+            old = sectors[sector][plane]
+            new = (min((h for h in heights if h > old), default=old) if plane
+                   else max((h for h in heights if h < old), default=old))
+            if new != old:
+                breakables.append(f"[{i}]={{{sector},{plane},{new}}}")
+        if code == 120:
+            control = sides[front][0]
+            water[control] = (a, b, front)
+            # A 32X heightsec has no lower bound. A finite SRB2 volume
+            # can leave a pocket of dry air at the bottom of a deep pool.
+            floor = min((s[0] for s in sectors if s[-1] == tag), default=sectors[control][0])
+            if floor < sectors[control][0]:
+                sectors[control] = (floor, *sectors[control][1:])
         if code == 215:
             # Provide a private sidedef so a shared texture is not overwritten.
-            actions[len(sides)] = b"X32DROP"
+            actions[len(sides)] = (b"X32DROP", b"-", b"-")
             sides.append(sides[front])
             front = len(sides) - 1
         linedefs += pack("<7H", a, b, bits, translate(LINE_TYPES, "line", code), tag, front, back)
+
+    # SRB2 applies 606 to every sector with the specified tag. Never
+    # target tag zero (ordinary scenery). Preserve moving pools' tags,
+    # and allocate above the cartridge's byte-sized tags for static ones.
+    # Approximate R_ColorShiftPalette shifts 11, 13 and 14 in the volume.
+    # Dark colors fade toward the same shift applied to black.
+    tint, fade = {
+        "X4": (b"#FF00FFM", b"#7F007F"),
+        "X5": (b"#FF00FFM", b"#7F007F"),
+        "X7": (b"#3F2F17T", b"#2F2311"),
+    }.get(slot, (b"#40A0FFM", b"#20507F"))
+    scenery_tags = {sec[-1] for i, sec in enumerate(sectors) if i not in water}
+    tagged = set()
+    for control, (a, b, front) in water.items():
+        tag = sectors[control][-1]
+        if not tag:
+            tag = 256 + control
+            sectors[control] = (*sectors[control][:-1], tag)
+        if tag in tagged:
+            continue
+        if tag in scenery_tags:
+            raise ValueError(f"{slot}: water tag {tag} also affects scenery")
+        tagged.add(tag)
+        linedefs += pack("<7H", a, b, 0, 606, tag, len(sides), 65535)
+        actions[len(sides)] = (tint, fade, b"-")
+        sides.append(sides[front])
 
     sidedefs = bytearray()
     for i, (sector, index, low_y, xy) in enumerate(sides):
@@ -139,7 +191,7 @@ def convert_map(slot, parts, walls, flats, warnings):
             raise ValueError("invalid sidedef sector or texture tuple")
         top, mid, bottom = textures[index]
         x, y = signed12(xy), signed12((xy >> 12) << 8 | low_y)
-        names = (actions[i], b"-", b"-") if i in actions else (walls[top], walls[bottom], walls[mid])
+        names = actions[i] if i in actions else (walls[top], walls[bottom], walls[mid])
         sidedefs += pack("<hh8s8s8sH", x, y, *names, sector)
 
     sector_data = bytearray()
