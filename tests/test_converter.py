@@ -7,7 +7,7 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import gradient, overlay, patch, player_frame, sky, sky_mix
+from srb32x.art import gradient, overlay, patch, player_frame, png, sky, sky_mix
 from srb32x.audio import percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import convert_map, expand_reject, signed12
@@ -56,6 +56,25 @@ class CodecTests(unittest.TestCase):
             decompress(b"\0\0\xff")
         with self.assertRaises(ValueError):
             decompress(b"\x01")
+
+    def test_sparse_palette_preserves_pixels_and_transparency(self):
+        palette = bytes(range(256))*3
+        for masked, row in [(True, b"\xfe\x00\x05"), (True, b"\xfe\x05"), (False, b"\xfe\x05")]:
+            data = png([row], palette, transparent=masked, zoom=2)
+            chunks = {}
+            pos = 8
+            while pos < len(data):
+                size, tag = struct.unpack_from(">I4s", data, pos)
+                chunks[tag] = data[pos+8:pos+8+size]
+                pos += 12+size
+            colors = chunks[b"PLTE"]
+            self.assertEqual(len(colors), 9 if masked else 6)
+            self.assertEqual(chunks.get(b"tRNS"), b"\0" if masked else None)
+            scanline = zlib.decompress(chunks[b"IDAT"])[1:1+2*len(row)]
+            self.assertEqual([colors[i*3:i*3+3] for i in scanline],
+                             [palette[i*3:i*3+3] for i in row for _ in range(2)])
+            if masked:
+                self.assertEqual([i == 0 for i in scanline], [i == 0 for i in row for _ in range(2)])
 
     def test_patch_and_mirror(self):
         header = struct.pack(">HHhhHBBHB", 1, 3, -1, 2, 10, 1, 2, 0, 255)

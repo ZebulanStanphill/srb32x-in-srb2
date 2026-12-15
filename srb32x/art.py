@@ -20,11 +20,22 @@ def png(rows, palette, origin=None, transparent=False, zoom=1, wide=1):
     if origin is not None:
         x, y = origin
         result += chunk(b"grAb", pack(">ii", x*zoom*wide, y*zoom))
-    result += chunk(b"PLTE", palette)
+    # Each PNG is independently compressed in the PK3. Store just the
+    # entries this image uses. Reserve index zero for the transparency key
+    # even on fully opaque frames in a masked animation.
+    used = set(b"".join(rows))
+    if transparent:
+        used.add(0)
+    indices = sorted(used)
+    table = bytearray(256)
+    for dest, src in enumerate(indices):
+        table[src] = dest
+    result += chunk(b"PLTE", b"".join(palette[3*i:3*i+3] for i in indices))
     if transparent:
         result += chunk(b"tRNS", b"\0")
     raw = bytearray()
     for row in rows:
+        row = row.translate(table)
         expanded = bytearray(width*zoom*wide)
         for i in range(zoom*wide):
             expanded[i::zoom*wide] = row
