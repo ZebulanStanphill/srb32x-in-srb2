@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.32x
+*.bin
+*.wad
+*.pk3
+*.zip
+.DS_Store
