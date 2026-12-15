@@ -2,7 +2,7 @@
 
 # SRB32X in SRB2
 
-Convert a local copy of the **SRB32X v0.2a demo** into one SRB2 2.2 add-on. The converter reads the ROM directly, including the otherwise disconnected Castle Eggman map. It needs no map editor, external node builder, or network connection.
+Convert a local copy of the **SRB32X v0.2a demo** into one SRB2 2.2 add-on. The converter reads the ROM directly, including the hidden Castle Eggman map. It needs no map editor, external node builder, or network connection.
 
 See the [feature list](FEATURES.md) for the ported gameplay, maps, art and sound, [intentional changes](FEATURES.md#intentional-changes), [omissions](FEATURES.md#intentional-omissions) and [known gaps](FEATURES.md#known-gaps-and-verification).
 
@@ -27,7 +27,7 @@ The pack sets its own campaign start, special-stage range, title screen, and sav
 | MAP30 | MAPXT | Title backdrop |
 | Staff cards | MAPXC | Hidden credits sequence |
 
-The demo stops after Techno Hill Act 3. This pack continues to Castle Eggman Act 1, then plays the eight 32X credits cards. The last card flashes the emeralds you earned and dims the others. Collect all six for “GOT THEM ALL”. Afterward SRB2 runs its own credits, using the installed game’s list and music. The Extras menu still opens the regular SRB2 credits directly. Pick up tokens in the campaign to enter special stages. Each uses its own sphere quota and time limit from the ROM. After the sixth emerald, extra tokens are discarded to avoid a missing seventh map.
+The demo’s main route ends after Techno Hill Act 3. This pack continues to Castle Eggman Act 1, then plays the eight 32X credits cards. The last card flashes the emeralds you earned and dims the others. Collect all six for “GOT THEM ALL”. Afterward SRB2 runs its own credits, using the installed game’s list and music. The Extras menu still opens the regular SRB2 credits directly. Pick up tokens in the campaign to enter special stages. Each uses its own sphere quota and time limit from the ROM. After the sixth emerald, extra tokens are discarded to avoid a missing seventh map.
 
 To jump directly to a map while testing, enable cheats in a disposable session and enter e.g. `map MAPX7` or `map MAPY0` in the console. Cheats disable saving for that session.
 

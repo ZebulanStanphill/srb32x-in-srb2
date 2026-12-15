@@ -97,7 +97,7 @@ The seven campaign maps contain 344 enemy and boss placements. The pack uses sep
 
 | Area | What changes in SRB2 and why |
 | --- | --- |
-| Campaign | The demo ends after Techno Hill Act 3. The pack continues into the otherwise disconnected Castle Eggman Act 1, then the credits. Playable maps are available in level select. The pack uses its own save data, `srb32x.dat`. |
+| Campaign | The demo’s main route ends after Techno Hill Act 3. The pack continues directly into Castle Eggman Act 1, a postgame secret on the 32X, then the credits. Playable maps are available in level select. The pack uses its own save data, `srb32x.dat`. |
 | Emeralds | The pack clears extra tokens after emerald six so SRB2 cannot send the player to a nonexistent seventh stage. The results card ignores SRB2’s seventh emerald bit. |
 | Credits | A hidden map keeps the live emerald count available. The converter centers the 224-line cards in SRB2’s 200-line HUD. After the cards, the installed game supplies its own credits and music. Extras still opens the regular SRB2 credits directly. |
 | Character selection | 32X Sonic is a separate skin, `sonic32x`. A mirrored standing frame supplies the portrait, and short instructions fit SRB2’s selection menu. Other characters retain their own movement and abilities. |
@@ -141,8 +141,53 @@ The [32X map format](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d
 - Castle Eggman MAP10 line 2609 matches Forest Fortress MAP32 line 2611 in endpoints, flags, action and tag. The [SRB2 binary map loader](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_setup.c#L5051-L5094) interprets its flag `0x40` as requiring a hit from below.
 - Check what the cartridge actually runs in the v0.2a [level setup](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L1674-L1847), [trigger handlers](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L473-L662) and [wall collision code](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_slide.c#L194-L241). The converter recognizes these inactive IDs only on the audited maps. Unrecognized IDs still produce warnings.
 
+#### Other unused actions in the source maps
+
+Of the 19,646 linedefs across all 14 maps, 658 have a nonzero special. In addition to the **71** actions cleared above, **66** have no effect on the 32X for the following reasons. The converter keeps its existing mappings for these 66 lines.
+
+- **61 lack a target sector.** The [32X sector lookup](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L389-L396) finds no matching tag for these solid floors (100), water volumes (120), crumbling platforms (170 and 179), scrolling floors (250) and conveyors (251).
+- **Four Techno Hill 2 triggers have no caller.** No [executor call](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L621-L750) supplies tag 255 to these repeatable triggers (230). Their control sectors contain only the inactive sound and polyobject actions listed above.
+- **One Techno Hill 1 line lacks a handler.** Line 1200 uses special 101, a solid 3D floor without a shadow in SRB2. The cartridge has no setup case for it. Its sector tag 137 is also absent. It is counted once.
+
+Techno Hill 1 also defines the same solid floor twice. Lines 3943 and 4098 both use control sector 586 and target tag 77. The cartridge processes both, so this duplicate is separate from the unused actions.
+
+<details>
+<summary>All 137 unused actions by source map and zero-based linedef number</summary>
+
+These checks cover missing handlers, targets and trigger sources. They do not establish whether a player can reach every remaining trigger.
+
+| Source map | 32X byte | Reason | Linedef numbers |
+| --- | ---: | --- | --- |
+| MAP04 · Techno Hill 1 | 101 | No handler or target | 1200 |
+| MAP04 · Techno Hill 1 | 100 | No target sector | 4028, 4040 |
+| MAP05 · Techno Hill 2 | 1 | Cleared by converter | 219, 1300, 3822 |
+| MAP05 · Techno Hill 2 | 20 | Cleared by converter | 1134, 2521, 2585, 2764, 2860, 2963, 2997, 3245, 4117, 4278, 5682, 5700 |
+| MAP05 · Techno Hill 2 | 22 | Cleared by converter | 2760, 2769, 2993, 2996 |
+| MAP05 · Techno Hill 2 | 32 | Cleared by converter | 1436, 1991, 2515, 4840 |
+| MAP05 · Techno Hill 2 | 34 | Cleared by converter | 2114, 2194, 3204, 5058 |
+| MAP05 · Techno Hill 2 | 140 | Cleared by converter | 650, 1339, 1570, 1614, 1736, 1738, 1742, 1754, 2075, 2094, 2128, 2131, 2133, 2977, 4531, 5346 |
+| MAP05 · Techno Hill 2 | 158 | Cleared by converter | 629, 2119, 2855, 2945, 2952, 2953, 2964, 2965, 2980, 2984, 2985, 4579, 5093 |
+| MAP05 · Techno Hill 2 | 226 | Cleared by converter | 387, 1608, 1612, 1624, 4248, 4449 |
+| MAP05 · Techno Hill 2 | 227 | Cleared by converter | 2839, 2960, 2961, 2973, 2974, 2981, 2982, 2986 |
+| MAP05 · Techno Hill 2 | 100 | No target sector | 131, 2387, 5673 |
+| MAP05 · Techno Hill 2 | 120 | No target sector | 541, 845, 857, 2315, 3169, 3228, 3971, 3973 |
+| MAP05 · Techno Hill 2 | 250 | No target sector | 1194, 1383, 2252 |
+| MAP05 · Techno Hill 2 | 251 | No target sector | 949, 1965 |
+| MAP05 · Techno Hill 2 | 230 | No caller | 2962, 2975, 2978, 2983 |
+| MAP10 · Castle Eggman 1 | 252 | Cleared by converter | 2609 |
+| MAP10 · Castle Eggman 1 | 100 | No target sector | 4020 |
+| MAP10 · Castle Eggman 1 | 120 | No target sector | 860 |
+| MAP62 · Special Stage 3 | 120 | No target sector | 17 |
+| MAP64 · Special Stage 5 | 120 | No target sector | 13, 14, 15, 60, 61, 62, 80, 81, 82 |
+| MAP64 · Special Stage 5 | 179 | No target sector | 24, 28, 32, 36, 40, 63, 67, 71, 75 |
+| MAP65 · Special Stage 6 | 100 | No target sector | 52, 146, 147, 222, 223, 242 |
+| MAP65 · Special Stage 6 | 170 | No target sector | 60, 105, 109, 117, 130, 136, 144, 157, 158, 164, 187, 197, 202, 210, 236, 254 |
+
+</details>
+
 ## Known gaps and verification
 
+- **Greenflower secrets.** The [32X wall collision code](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_slide.c#L231-L239) uses special 200 on three lines. After clearing the game, MAP01 line 1110 starts a [sequence that warps to Castle Eggman](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/st_main.c#L610-L660). MAP02 lines 858 and 1172 display “Go away! Dave’s not here.” The pack passes 200 through to [SRB2’s light block handler](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_setup.c#L4989-L4995), so these secrets are missing.
 - **Possible differences.** Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 - **Shared resources.** Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
 - **Test coverage.** The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
