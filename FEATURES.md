@@ -1,0 +1,117 @@
+# SRB32X in SRB2 · Features and differences
+
+This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. It describes what the current converter builds. See the [README](README.md) for setup and [test instructions](README.md#tests).
+
+[Ported features](#ported-features) · [Intentional changes](#intentional-changes) · [Intentional omissions](#intentional-omissions) · [Known gaps and verification](#known-gaps-and-verification)
+
+## Ported features
+
+### Campaign and special stages
+
+All 14 maps from the demo are included. Seven are campaign acts, six are special stages and one is the title backdrop. The converter also builds a hidden credits map.
+
+| Cartridge | Add-on | Content |
+| --- | --- | --- |
+| MAP01–03 | MAPX1–X3 | Greenflower Acts 1–3, including the Eggmobile fight |
+| MAP04–06 | MAPX4–X6 | Techno Hill Acts 1–3, including Egg Slimer |
+| MAP10 | MAPX7 | Castle Eggman Act 1, the demo’s reskinned Forest Fortress |
+| MAP60–65 | MAPY0–Y5 | Six timed blue-sphere stages |
+| MAP30 | MAPXT | Rotating title backdrop |
+| Staff cards | MAPXC | Credits and emerald results |
+
+- The converter reads the level geometry, object placements, textures, sky, weather and music assignments from the cartridge. Boss acts include the warning title, ten starting rings and post-boss music.
+- Campaign tokens grant access to the special stages. Each stage uses its own time limit and sphere quota. Earning an emerald plays the cartridge jingle.
+
+| Special stage | Add-on | Seconds | Blue spheres required |
+| --- | --- | ---: | ---: |
+| 1 | MAPY0 | 150 | 100 |
+| 2 | MAPY1 | 150 | 140 |
+| 3 | MAPY2 | 140 | 120 |
+| 4 | MAPY3 | 140 | 80 |
+| 5 | MAPY4 | 170 | 170 |
+| 6 | MAPY5 | 100 | 100 |
+
+### 32X Sonic
+
+- **Appearance.** The selectable skin uses the cartridge’s player frames, including waiting, running, rolling, charging, springing, falling, riding, taking damage and drowning. The life icon comes from the cartridge face graphic.
+- **Ground movement.** Acceleration, turning, braking, coasting, rolling drag and spindash charging follow the 32X movement rules. Rolling starts at five units per cartridge tick. Sonic keeps his roll and momentum when landing after rolling off a ledge.
+- **Jumping.** A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. Water changes the jump arc, and the boost on leaving the water carries through the rest of the jump. This matters at the underwater token ledge in Greenflower Act 2.
+- **Homing.** A missed lock leaves the air move available. Destroying a target gives Sonic a curled rebound and another chance to home in.
+- **Clearance.** Sonic rolls automatically in gaps that fit his 31-unit rolling height but block his 48-unit standing height. He keeps moving until he can stand.
+
+| Contact | 32X Sonic’s response |
+| --- | --- |
+| Spring Shell from above | Rises upright, curls as he starts falling and can home in again |
+| Horizontal spring | Rolls immediately, including in midair |
+| Vertical spring | Stays upright without the Spring Shell’s delayed curl |
+| Diagonal or horizontal launch | Briefly ignores steering so held input does not spoil the launch path |
+| Swinging grab chain | Can home in or land on the end, curls while attached and carries momentum into a curled release jump |
+
+### Automatic camera
+
+With **32X Sonic** and **Automatic** selected, movement follows the chase camera heading.
+
+- The normal view trails by 192 units, with the eye 81 units above Sonic’s feet and the focus 64 units ahead. The camera eases back behind Sonic after he stops and follows his facing while charging a spindash.
+- It tracks bosses, pulls back on grab chains and during exits, and follows a submerged Sonic below opaque water where there is room.
+- Three Techno Hill Act 2 triggers start, release or time a turn toward a marker while keeping Sonic in view.
+
+### Level objects and setpieces
+
+- **Breakable walls.** Rolling into one of the 23 breakable lines opens the floor or ceiling to the neighboring height and scatters debris.
+- **Water.** Pools stay opaque and extend to the lowest tagged floor. Underwater colors apply only to the pool control sectors.
+- **Greenflower.** The Act 2 three-spring relay uses the cartridge launch arcs. The lake and underwater cave have separate water volumes.
+- **Techno Hill.** Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height.
+- **Castle Eggman.** The original rotation axes drive 56 swinging hazards, 143 links and eight grab points.
+- **Boss exits.** Both arenas raise a capsule and yellow button after the boss dies. Landing on the button opens the capsule and ends the act.
+- **Items and scenery.** Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign.
+
+### Enemies and bosses
+
+The seven campaign maps contain 344 enemy and boss placements. The pack uses separate sprite slots for their 32X frames and combines each boss’s pilot and vehicle artwork at their original offsets.
+
+| Area | Ported behavior |
+| --- | --- |
+| Greenflower | Blue and red Crawlas walk at different rates. Fish jump out of the water. The Eggmobile closes to laser range and fires three successive center beams at three hits remaining. |
+| Techno Hill | Gold and red Buzzes pursue at different speeds. Spring Shells walk and launch Sonic. Detons beep faster as they approach. Turrets fire bursts. Egg Slimer circles the axis, sprays goop and switches to pogo attacks. |
+| Castle Eggman | Robo-Hoods jump or fire arcing arrows. Castlebot Facestabbers back up and charge. Egg Guards patrol behind shields and chase after losing them. |
+
+### Graphics, sound and presentation
+
+- **Level art.** Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon.
+- **Interface.** Cartridge graphics cover score, time, rings, lives, emeralds, special-stage indicators, level cards, warnings, results and Game Over. All seven campaign acts have thumbnails.
+- **Title.** The opening five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
+- **Demos.** With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2.
+- **Audio.** The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. Music uses the source loop points and supports resuming after jingles.
+- **Credits.** Eight timed cards use the cartridge artwork, fonts, music and fades. The last card flashes earned emeralds and dims missing ones. It shows “TRY AGAIN” until all six are collected, then “GOT THEM ALL”.
+
+## Intentional changes
+
+| Area | What changes in SRB2 and why |
+| --- | --- |
+| Campaign | The demo ends after Techno Hill Act 3. The pack continues into the otherwise disconnected Castle Eggman Act 1, then the credits. Playable maps are available in level select. The pack uses its own save data, `srb32x.dat`. |
+| Emeralds | The pack clears extra tokens after emerald six so SRB2 cannot send the player to a nonexistent seventh stage. The results card ignores SRB2’s seventh emerald bit. |
+| Credits | A hidden map keeps the live emerald count available. The converter centers the 224-line cards in SRB2’s 200-line HUD. After the cards, the installed game supplies its own credits and music. Extras still opens the regular SRB2 credits directly. |
+| Character selection | 32X Sonic is a separate skin, `sonic32x`. A mirrored standing frame supplies the portrait, and short instructions fit SRB2’s selection menu. Other characters retain their own movement and abilities. |
+| Camera | Only 32X Sonic in Automatic mode gets the 32X chase view. Manual mode and other characters keep SRB2’s camera. The hook also leaves first person, 2D sections, NiGHTS mode, spectators and scripted cutaways alone. Each split-screen view is handled separately. The camera starts from SRB2’s spawn view and uses its collision handling. Saved preferences stay unchanged. |
+| Timing | Movement samples the cartridge’s 30 Hz rules at SRB2’s 35 Hz. Enemy routines run 30 updates per second. The player can start moving without waiting through the cartridge’s full level intro. |
+| Title demos | To limit drift, the converted controller recordings use captured player and camera tracks. Only attract playback corrects position, orientation and animation and suppresses incidental damage. Normal gameplay gets no replay assistance. SRB2 resumes its usual intro cycle after the third demo. |
+| Rendering | Each sky is a single panorama aligned to a representative outdoor height. Techno Hill uses ordered dithering to approximate extra scanline colors. Pool colormaps approximate the cartridge’s palette shifts. SRB2 keeps its own menus and HUD layout. |
+| Audio | The converter renders music to seekable 44.1 kHz stereo Ogg Vorbis so a late-song jingle can resume quickly. It converts effects to PCM and supplies aliases where SRB2 looks up the same sound under multiple names. |
+
+## Intentional omissions
+
+- **Separate gas-pedal input.** The skin uses SRB2’s existing movement, Jump and Spin controls.
+- **Hardware rendering tricks.** The pack does not reproduce independent vertical parallax for each sky plane, live scanline palette changes or the cartridge’s dynamic floor visibility system. It uses the composed skies and SRB2 water volumes described above.
+- **Gameplay systems left to SRB2.** SRB2 handles world collision, moving platforms, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
+- **A bundled copy of the SRB2 credits.** The native credits destination follows the installed version of the game.
+
+## Known gaps and verification
+
+- **Untranslated line actions.** The converter reports and disables eight special IDs in Techno Hill Act 2 (`1`, `20`, `22`, `32`, `34`, `158`, `226`, `227`) and one in Castle Eggman (`252`). Their effects on moving geometry or triggers remain unverified.
+- **Possible differences.** Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
+- **Shared resources.** Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
+- **Test coverage.** The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
+
+## Keeping this list current
+
+Update the relevant section in the same change as a new feature or behavior change. Record the reason for deliberate differences. Keep unresolved issues under known gaps until a fix or a design decision settles them.

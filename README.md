@@ -4,6 +4,8 @@
 
 Convert a local copy of the **SRB32X v0.2a demo** into one SRB2 2.2 add-on. The converter reads the ROM directly, including the otherwise disconnected Castle Eggman map. It needs no map editor, external node builder, or network connection.
 
+See the [feature list](FEATURES.md) for the ported gameplay, maps, art and sound, [intentional changes](FEATURES.md#intentional-changes), [omissions](FEATURES.md#intentional-omissions) and [known gaps](FEATURES.md#known-gaps-and-verification).
+
 ## Play
 
 Load `build/SCL_SRB32X.pk3` through **Addons** in SRB2 2.2.15. Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available.
@@ -52,31 +54,13 @@ For attract playback only, the converter supplements those inputs with player an
 
 The CSV files in `srb32x/routes` contain the source tic, player x/y/z and yaw, view x/y/z, yaw and pitch, and player animation state. Angles use 65536 units per turn. The converter checks the IDMO hashes and interpolates the samples at 35 Hz. To regenerate the tracks, compile `tools/capture.c` against the [PicoDrive libretro core](https://github.com/libretro/picodrive/tree/1890c2932234c9d30f4cd3851d02228baae8f09e) with its libretro-common include directory. Run the executable with a raw v0.2a ROM path and an empty output directory. The sampler uses the v0.2a SH-2 memory layout and is optional for normal builds.
 
-## Enemies
+## Conversion details
 
-The seven campaign maps use 344 enemy and boss placements. The converter keeps the map IDs and uses private sprite slots for their cartridge animations. For both bosses it aligns the separate vehicle and pilot patches by their world origins before combining each view.
+The reader locates the embedded WAD, follows its directory offsets and expands LZEXE streams. Map conversion recombines split records, decodes signed texture offsets, expands the triangular visibility table, restores subsector ranges and computes BSP bounding boxes and seg angles. SRB2 rebuilds the collision grid at load time.
 
-| Map group | Cartridge behavior |
-| --- | --- |
-| Greenflower | Blue and red Crawlas use three walking frames and different step intervals. The fish jump from the water. The first Eggmobile closes to laser range and fires three successive center beams at three hits remaining. |
-| Techno Hill | Gold and red Buzzes pursue at different speeds. Spring Shells walk and launch Sonic. Detons accelerate their warning beeps as they approach. The turret fires in bursts. Egg Slimer circles the axis, sprays goop and switches to pogo attacks. |
-| Castle Eggman | Robo-Hoods jump or fire arcing arrows. Castlebot Facestabbers back up and charge. Egg Guards patrol behind shields and chase after losing them. |
+The converter decodes the Castle Eggman chain vectors at build time. It accounts for both 256- and 320-pixel sky scroll widths and aligns layers using the median outdoor floor height plus the camera offset. Indexed PNGs store only the palette entries each image uses. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands.
 
-The enemy routines run at 30 updates per second. SRB2 still handles world collision, damage, scoring, shield contact, projectile impacts, laser collision and pogo states, and level exits. Contact timing, visual effects, random choices and boss sequences can differ from the 32X build.
-
-## Conversion details and limits
-
-* The reader locates the embedded WAD, follows its directory offsets, and expands LZEXE streams. Map conversion recombines split records, decodes signed texture offsets, expands the triangular visibility table, restores subsector ranges, and computes BSP bounding boxes and seg angles. SRB2 rebuilds the collision grid at load time.
-* The pack decodes wall and floor art, split sprite patches, title and level cards, HUD graphics, results labels and seven campaign thumbnails with the cartridge palette. It doubles the horizontal resolution of narrow scenery and effects. The title uses the 20 Hz hand, tail, fist and blink animations and a 64-step scanline cycle inside the 32X logo. SRB2 supplies the menus, the second credit roll and the HUD layout. Some HUD and sprite replacements also appear in other maps while the pack is loaded.
-* Each sky combines the cartridge scanline gradient, Genesis tile planes and any 32X bitmap columns. The title has its own horizon. The converter accounts for both 256- and 320-pixel scroll widths. It sets layer offsets at the median outdoor floor height plus the 32X camera offset. SRB2 rotates the result as one panorama, so vertical parallax during play differs. Techno Hill uses ordered dithering on the exposed sky gradient to approximate the extra scanline colors with SRB2's palette.
-* The converter finds the neighboring floor or ceiling for each of the 23 breakable lines. Roll into them to open a path. After each boss, jump onto the raised yellow capsule button. Water surfaces are opaque and pools extend to the lowest tagged floor. In Automatic mode, the 32X camera follows a submerged 32X Sonic below the surface where there is clearance. Each underwater colormap targets only the pool control sectors. SRB2's lighting approximates the console's palette shifts.
-* The cartridge animation tables drive rings, tokens, flowers, starposts, springs and the single-piece sign. SRB2 still handles pickups, rewards, the sign's movement, and level completion.
-* **32X Sonic** uses the ROM's PLAY frames and the cartridge's 30 Hz movement rules sampled at SRB2's 35 Hz. A held jump reaches 150 map units in 0.8 seconds. Tapping for one tick reaches 48 units. Rolls start at five units per cartridge tick, retain momentum on landing and keep moving under low ceilings. The player code also handles underwater jumps, acceleration, steering, rolling drag, homing speed and spindash charging.
-* The player code resamples vertical, horizontal and diagonal spring launches and Techno Hill’s 29-tic steam vents, carries the 32X water-exit boost through the rest of the jump and suppresses steering during the brief lockout after diagonal and horizontal launches. SRB2 handles collision, ordinary homing target selection and moving platforms. These can affect jump distance and timing. The cartridge's separate gas-pedal control isn't mapped. The internal skin ID remains `sonic32x`.
-* During ordinary 3D play the 32X camera follows 192 units behind Sonic, with the eye 81 units above his feet and the focus 64 units ahead. The camera starts from SRB2’s spawn view and uses SRB2’s collision handling. Techno Hill Act 2’s camera triggers steer toward a marker while keeping Sonic in view. First-person views, 2D sections, spectators and scripted cutaways keep their usual behavior.
-* Castle Eggman encodes the rotation axes of its chains as vectors. The converter decodes those vectors once at build time. During play, 56 swinging hazards and eight grab points follow their original paths. Jumping off a grab point carries its momentum into the jump.
-* The converter renders all 16 tracks to 44.1 kHz stereo Ogg Vorbis. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands. Ordinary audio seeks let SRB2 resume after jingles without simulating a long stretch of VGM playback. Mixing and chip emulation may differ from hardware. The 69 source effects are converted to PCM. The pack stores a second copy only where SRB2 needs a sound under two names. Indexed PNGs store only the palette entries each image uses.
-* Unknown linedef specials are disabled and printed per map. In v0.2a these include 252, plus several Techno Hill Act 2 effects (1, 20, 22, 32, 34, 158, 226, 227). Some moving geometry and triggers may differ. The turret block has a dedicated Lua executor. Full campaign completion and multiplayer have not been verified.
+See [enemies and bosses](FEATURES.md#enemies-and-bosses) for the behavior of each enemy type and [known gaps](FEATURES.md#known-gaps-and-verification) for untranslated line actions.
 
 ## Tests
 
