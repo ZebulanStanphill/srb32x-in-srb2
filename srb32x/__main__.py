@@ -111,6 +111,7 @@ def build(lumps):
     patches = dict(art.sprite_pairs(lumps))
     walls, flats = art.materials(lumps, files, palette, patches)
     triggers = []
+    secrets = []
     for name, slot in SLOTS.items():
         fields = info[name]
         sky = fields["sky"].upper()
@@ -121,12 +122,17 @@ def build(lumps):
             floors = [s[0] for s in records(stages[name], "SECTORS", "<hh5Bx") if s[3] == 255]
             eye_z = int(median(floors)) + 81 if floors else 0
             files[path] = art.sky(lookup, sky, palette, fields, eye_z)
-        breaks = []
-        files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings, breaks)
+        breaks, contacts = [], []
+        files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings, breaks, contacts)
+        if contacts:
+            indices = ",".join(f"[{i}]=true" for i in contacts)
+            secrets.append(f"MAP{slot}={{{indices}}}")
         if breaks:
             triggers.append(f"MAP{slot}={{" + ",".join(breaks) + "}")
     data = "local breakables = {\n" + ",\n".join(triggers) + "\n}\n"
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
+    data = "local contacts = {" + ",".join(secrets) + "}\n"
+    files["Lua/secrets.lua"] = data.encode() + (HERE/"secrets.lua").read_bytes()
     paths = chain_paths(stages["MAP10"])
     data = "local paths = {\n" + "".join(
         f"    [{i}]={{" + ",".join(map(str, path)) + "},\n" for i, path in paths.items()) + "}\n"

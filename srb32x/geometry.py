@@ -98,7 +98,7 @@ def expand_reject(data, count):
     return matrix
 
 
-def convert_map(slot, parts, walls, flats, warnings, breakables=None):
+def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None):
     def translate(table, kind, code):
         if code not in table:
             warnings.add(f"{slot}: disabled unknown {kind} special {code}")
@@ -147,6 +147,12 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None):
         bits &= 0x65B
         if back != 65535:
             bits |= 4
+        # Greenflower uses wall contact for secrets. SRB2 interprets
+        # special 200 as a light block, so only export the line index.
+        if code == 200 and slot in ("X1", "X2"):
+            if secrets is not None:
+                secrets.append(i)
+            code = 0
         if code == 254 and tag and back != 65535 and breakables is not None:
             sector = sides[back][0]
             # P_SlideMove opens the back sector up (NOCLIMB) or down.

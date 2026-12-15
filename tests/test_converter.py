@@ -199,6 +199,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(warnings, set())
         stages = maps(lumps)
         for name, counts in (
+            ("MAP01", {200: 1}), ("MAP02", {200: 2}),
             ("MAP05", {1: 3, 20: 12, 22: 4, 32: 4, 34: 4, 140: 16, 158: 13, 226: 6, 227: 8}),
             ("MAP10", {252: 1}),
         ):
@@ -210,6 +211,14 @@ class DemoTests(unittest.TestCase):
                     self.assertEqual(struct.unpack_from("<HH", converted, i*14+6), (0, tag))
                     seen[code] += 1
             self.assertEqual(seen, counts)
+        contacts = files["Lua/secrets.lua"].splitlines()[0]
+        self.assertIn(b"MAPX1={[1110]=true}", contacts)
+        self.assertIn(b"MAPX2={[858]=true,[1172]=true}", contacts)
+        self.assertEqual(struct.unpack_from(">II", files["Sprites/XMWNA0.png"], 16), (34, 58))
+        for i in range(1, 7):
+            width, height = struct.unpack_from(">II", files[f"Graphics/X32MSG{i}.png"], 16)
+            self.assertTrue(0 < width <= 312)
+            self.assertEqual(height, 8)
         lookup = {l.name: l for l in lumps}
         chains = chain_paths(stages["MAP10"])
         self.assertEqual(len(chains), 64)

@@ -90,3 +90,17 @@ def cards(lookup, files, palette):
             shade = colors(light)
             rows = [bytes(shade[c] if c else 0 for c in row) for row in graphic(f"CHAOS{i}")]
             files[f"Graphics/X32E{i}{frame}.png"] = png(rows, palette, transparent=True)
+
+    # st_main.c draws these with the same menu font, with fixed 8-pixel
+    # advances even for narrow glyphs. Keep the six messages self-contained.
+    messages = ("You again!", "Are you responsible...", "...for this pixellated mess!?",
+                "Take a hike!", "In a forest.", "Go away! Dave's not here. *B^D")
+    for index, message in enumerate(messages, 1):
+        width = sum(4 if c == " " else 8 for c in message)
+        page = [bytearray(width) for _ in range(8)]
+        x = 0
+        for c in message:
+            if c != " ":
+                draw(f"STCFN{ord(c):03}", x, 0)
+            x += 4 if c == " " else 8
+        files[f"Graphics/X32MSG{index}.png"] = png(page, palette, transparent=True)

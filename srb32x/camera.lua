@@ -26,6 +26,9 @@ addHook("MapLoad",function()
     end
 end)
 
+-- Greenflower's postgame visitor uses the cartridge's boss focus.
+addHook("MobjSpawn",function(mo) boss = mo end,MT_XMBROWN)
+
 -- Techno Hill 2's 221 lines point the chase camera toward a marker.
 -- They never switch to looking through the marker as SRB2's 422 does.
 addHook("LinedefExecute",function(line,mo)

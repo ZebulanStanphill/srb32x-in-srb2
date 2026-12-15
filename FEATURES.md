@@ -74,6 +74,13 @@ With **32X Sonic** and **Automatic** selected, movement follows the chase camera
 - **Boss exits.** Both arenas raise a capsule and yellow button after the boss dies. Landing on the button opens the capsule and ends the act.
 - **Items and scenery.** Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign.
 
+### Greenflower secrets
+
+The converter reads the three [special 200 wall contacts](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_slide.c#L231-L239) from the maps and clears SRB2’s unrelated light block action. Each line fires once per map load. Any playable character can trigger them without rolling. The messages use the cartridge menu font.
+
+- **Act 1, MAP01 line 1110.** After the [32X credits begin](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/f_main.c#L99-L107), return to Greenflower and touch the brick wall at (1664, 4352). The original visitor appears, and 32X Sonic’s Automatic camera tracks him. The [five lines of dialogue](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/st_main.c#L610-L660) each last one second. You can still move. The warp goes directly to Castle Eggman Act 1, skipping the score tally and clearing queued tokens.
+- **Act 2, MAP02 lines 858 and 1172.** Touch either half of the diagonal wall at (6887, 3075) to see “Go away! Dave’s not here. *B^D” for four seconds. Touching the other half restarts the timer. No clear is required.
+
 ### Enemies and bosses
 
 The seven campaign maps contain 344 enemy and boss placements. The pack uses separate sprite slots for their 32X frames and combines each boss’s pilot and vehicle artwork at their original offsets.
@@ -97,7 +104,8 @@ The seven campaign maps contain 344 enemy and boss placements. The pack uses sep
 
 | Area | What changes in SRB2 and why |
 | --- | --- |
-| Campaign | The demo’s main route ends after Techno Hill Act 3. The pack continues directly into Castle Eggman Act 1, a postgame secret on the 32X, then the credits. Playable maps are available in level select. The pack uses its own save data, `srb32x.dat`. |
+| Campaign | The [32X campaign](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/g_game.c#L679-L687) continues from Techno Hill Act 3 to Castle Eggman Act 1 with all six emeralds. The pack always includes Castle Eggman before the credits. Playable maps are available in level select. The pack uses its own save data, `srb32x.dat`. |
+| Greenflower secrets | The Act 1 shortcut unlocks for the session and also works on a completed single-player save. The warp uses a normal SRB2 level transition to preserve earned emeralds and progress. The Act 2 message sits just above SRB2’s score counter. |
 | Emeralds | The pack clears extra tokens after emerald six so SRB2 cannot send the player to a nonexistent seventh stage. The results card ignores SRB2’s seventh emerald bit. |
 | Credits | A hidden map keeps the live emerald count available. The converter centers the 224-line cards in SRB2’s 200-line HUD. After the cards, the installed game supplies its own credits and music. Extras still opens the regular SRB2 credits directly. |
 | Character selection | 32X Sonic is a separate skin, `sonic32x`. A mirrored standing frame supplies the portrait, and short instructions fit SRB2’s selection menu. Other characters retain their own movement and abilities. |
@@ -187,7 +195,6 @@ These checks cover missing handlers, targets and trigger sources. They do not es
 
 ## Known gaps and verification
 
-- **Greenflower secrets.** The [32X wall collision code](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_slide.c#L231-L239) uses special 200 on three lines. After clearing the game, MAP01 line 1110 starts a [sequence that warps to Castle Eggman](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/st_main.c#L610-L660). MAP02 lines 858 and 1172 display “Go away! Dave’s not here.” The pack passes 200 through to [SRB2’s light block handler](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_setup.c#L4989-L4995), so these secrets are missing.
 - **Possible differences.** Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 - **Shared resources.** Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
 - **Test coverage.** The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
