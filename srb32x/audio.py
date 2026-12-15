@@ -14,7 +14,7 @@ from .source import decompress, group
 
 # SRB2 special music slots. Level music has private six-character names.
 SONGS = {"NTRO": "_TITLE", "ACLR": "_CLEAR", "1UP": "_1UP", "INVC": "_INV",
-         "SHOE": "_SHOES", "DRWN": "_DROWN", "OVER": "_GOVER", "CRED": "_CREDS"}
+         "SHOE": "_SHOES", "DRWN": "_DROWN", "OVER": "_GOVER"}
 
 
 def music_id(name):

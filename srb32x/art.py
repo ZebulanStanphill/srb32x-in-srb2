@@ -350,13 +350,16 @@ def sprites(lumps, files, palette, patches):
     files["Skins/32X/SIGNA0.png"] = png(icon, palette, (8, 8), True, zoom=2)
 
 
+def bitmap(lookup, key):
+    data = lookup[key].read()
+    w, h, depth = unpack_from(">HHH", data)
+    if depth != 3 or w*h+16 != len(data):
+        raise ValueError(f"{key}: unexpected Jaguar bitmap")
+    return [data[p:p+w] for p in range(16, len(data), w)]
+
 def interface(lookup, files, palette, slots):
     def graphic(key):
-        data = lookup[key].read()
-        w, h, depth = unpack_from(">HHH", data)
-        if depth != 3 or w*h+16 != len(data):
-            raise ValueError(f"{key}: unexpected Jaguar bitmap")
-        return [data[p:p+w] for p in range(16, len(data), w)]
+        return bitmap(lookup, key)
 
     for key in ("STTSCORE STTTIME STTRINGS STTRRING STTCOLON STTPERIO STLIVEX STTMINUS "
                 "TTL01 TTL02 TTL03 NRNG1 NSSHUD").split() + [f"STTNUM{i}" for i in range(10)]:

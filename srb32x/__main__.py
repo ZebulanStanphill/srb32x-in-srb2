@@ -9,6 +9,7 @@ import zipfile
 
 from . import art
 from .audio import audio, music_id
+from .credits import cards
 from .demo import replays
 from .geometry import convert_map, records
 from .source import load, maps, metadata
@@ -48,6 +49,18 @@ PlayerText = Jump twice to home in. Hold Spin to charge a dash.
 """
 
 
+CREDITS = """Level XC
+LevelName = SRB32X Credits
+NoZone = true
+NoTitleCard = true
+Hidden = true
+LevelSelect = 0
+TypeOfLevel = Singleplayer,Co-op
+Music = 32CRED
+NextLevel = Credits
+"""
+
+
 def sky_id(name, fields):
     # The title and special stages reuse layers at different elevations.
     if name == "MAP30" or name in SPECIAL:
@@ -76,6 +89,8 @@ def header(name, fields):
         values.update(NoZone="true", LevelSelect=0)
     else:
         values.update(Act=int(fields["act"]), SaveGame="true")
+    if name == "MAP10":
+        values["NextLevel"] = "XC"
     if "afterbossmusic" in fields:
         values.update(MusicPostBoss=music_id(fields["afterbossmusic"]), BonusType="Boss",
                       WarningTitle="true", StartRings=10)
@@ -114,7 +129,11 @@ def build(lumps):
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
-    files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS]).encode()
+    # Reuse the title backdrop's empty play area behind the full-screen cards.
+    files["Maps/MAPXC.wad"] = convert_map("XC", stages["MAP30"], walls, flats, warnings, [])
+    files["Lua/credits.lua"] = (HERE/"credits.lua").read_bytes()
+    cards(lookup, files, palette)
+    files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS] + [CREDITS]).encode()
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     audio(lumps, files)
@@ -153,7 +172,7 @@ def main():
         write_pk3(files, args.output)
         for warning in sorted(warnings):
             print(warning, file=sys.stderr)
-        print(f"Built {args.output} ({len(files)} files, {len(SLOTS)} maps)")
+        print(f"Built {args.output} ({len(files)} files, {len(SLOTS)} source maps + credits)")
     except (OSError, ValueError, KeyError, IndexError, struct.error, zipfile.BadZipFile) as exc:
         parser.error(f"conversion failed: {exc}")
 

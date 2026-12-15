@@ -21,8 +21,9 @@ The pack sets its own campaign start, special-stage range, title screen, and sav
 | MAP10 | MAPX7 | Castle Eggman Act 1, the Forest Fortress variant |
 | MAP60–65 | MAPY0–Y5 | Six timed blue-sphere special stages |
 | MAP30 | MAPXT | Title backdrop |
+| Staff cards | MAPXC | Hidden credits sequence |
 
-The demo stops after Techno Hill Act 3. This pack continues to Castle Eggman Act 1 and returns to the title after that act. Pick up tokens in the campaign to enter special stages. Each uses its own sphere quota and time limit from the ROM. After the sixth emerald, extra tokens are discarded to avoid a missing seventh map.
+The demo stops after Techno Hill Act 3. This pack continues to Castle Eggman Act 1, then plays the eight 32X credits cards. The last card flashes the emeralds you earned and dims the others. Collect all six for “GOT THEM ALL”. Afterward SRB2 runs its own credits, using the installed game’s list and music. The Extras menu still opens the regular SRB2 credits directly. Pick up tokens in the campaign to enter special stages. Each uses its own sphere quota and time limit from the ROM. After the sixth emerald, extra tokens are discarded to avoid a missing seventh map.
 
 To jump directly to a map while testing, enable cheats in a disposable session and enter e.g. `map MAPX7` or `map MAPY0` in the console. Cheats disable saving for that session.
 

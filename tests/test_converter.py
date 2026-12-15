@@ -242,6 +242,22 @@ class DemoTests(unittest.TestCase):
         self.assertIn("name = sonic32x", skin)
         self.assertIn("NextLevel = X7", soc.split("Level X6\n")[1].split("\n\n")[0])
         self.assertIn("LevelName = Castle Eggman", soc)
+        self.assertIn("NextLevel = XC", soc.split("Level X7\n")[1].split("\n\n")[0])
+        self.assertIn("NextLevel = Credits", soc.split("Level XC\n")[1])
+        self.assertNotIn("CreditsCutscene", soc)
+        self.assertIn("MAPXC", read_pwad(files["Maps/MAPXC.wad"]))
+        self.assertIn("Music/O_32CRED.ogg", files)
+        self.assertNotIn("Music/O__CREDS.ogg", files)
+        self.assertIn("Lua/credits.lua", files)
+        for i in range(1, 10):
+            card = files[f"Graphics/X32CR{i}.png"]
+            self.assertEqual(struct.unpack_from(">II", card, 16), (320, 200))
+        self.assertNotEqual(files["Graphics/X32CR8.png"], files["Graphics/X32CR9.png"])
+        for i in range(1, 7):
+            frames = {files[f"Graphics/X32E{i}{j}.png"] for j in range(3)}
+            self.assertEqual(len(frames), 3)
+            for gem in frames:
+                self.assertEqual(struct.unpack_from(">II", gem, 16), (22, 22))
         self.assertEqual(soc.count("WarningTitle = true"), 2)
         self.assertEqual(soc.count("SpecialStageSpheres"), 6)
         self.assertEqual(soc.count("SpecialStageTime"), 6)
