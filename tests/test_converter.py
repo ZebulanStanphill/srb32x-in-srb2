@@ -9,7 +9,7 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import gradient, overlay, patch, player_frame, png, sky, sky_mix
+from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, sky, sky_mix
 from srb32x.audio import decode_adpcm, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
@@ -25,6 +25,15 @@ def read_pwad(data):
 
 
 class CodecTests(unittest.TestCase):
+    def test_cartridge_flat_rotation(self):
+        # Asymmetric pixels distinguish a quarter turn from a transpose.
+        for index in (7, 46, 77, 78, 108):
+            self.assertEqual(flat_rows(index, b"abcdefghi"), [b"cfi", b"beh", b"adg"])
+        for index in (9, 76, 79, 80):
+            self.assertEqual(flat_rows(index, b"abcdefghi"), [b"abc", b"def", b"ghi"])
+        with self.assertRaises(ValueError):
+            flat_rows(77, b"abc")
+
     def test_demo_tracks(self):
         for name, start in (("MAP01", (-48, -272, 0)), ("MAP04", (-1184, 5728, 512)),
                             ("MAP61", (-1600, 1600, 64))):

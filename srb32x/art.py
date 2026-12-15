@@ -67,6 +67,24 @@ def sprite_pairs(lumps):
         yield sprites[i].name, (sprites[i].read(), sprites[i+1].read())
 
 
+# v0.2a's R_SetFlatData sets FLF_ROTATE by flat index, outside the WAD.
+ROTATED_FLATS = frozenset((
+    7, 8, 39, 40, 41, 44, 46, 47, 48, 49, 52, 53, 55, 57, 58, 61, 62,
+    63, 64, 65, 66, 72, 75, 77, 78, 82, 83, 91, 95, 97, 100, 101, 107, 108,
+))
+
+
+def flat_rows(index, data):
+    width = isqrt(len(data))
+    if not width or width*width != len(data):
+        raise ValueError(f"flat {index}: expected square flat")
+    if index in ROTATED_FLATS:
+        # R_MapPlane samples (v, -u) instead of (u, v). Bake the quarter
+        # turn into the pixels so floors, ceilings and FOFs all agree.
+        return [data[col::width] for col in reversed(range(width))]
+    return [data[p:p+width] for p in range(0, len(data), width)]
+
+
 def materials(lumps, files, palette, patches):
     walls, flats = {0: b"-"}, {255: b"F_SKY1"}
     textures = {l.name: l for l in group(lumps, "T")}
@@ -90,15 +108,11 @@ def materials(lumps, files, palette, patches):
         if i:
             walls[i] = key.encode()
     for i, lump in enumerate(group(lumps, "F")):
-        data = lump.read()
-        w = isqrt(len(data))
-        if w*w != len(data) or not w:
-            raise ValueError(f"{lump.name}: expected square flat")
         if lump.name == "F_SKY1":
             flats[i] = b"F_SKY1"
             continue
         key = f"XF{i:03}"
-        rows = [data[p:p+w] for p in range(0, len(data), w)]
+        rows = flat_rows(i, lump.read())
         files[f"Flats/{key}.png"] = png(rows, palette, zoom=2)
         flats[i] = key.encode()
     # Adjacent source frames remain adjacent within each PK3 namespace.
