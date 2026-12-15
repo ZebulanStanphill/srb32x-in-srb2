@@ -268,6 +268,16 @@ ENEMY_SPRITES = {
     "POSS", "SPOS", "FISH", "BUZZ", "RBUZ", "DETN", "TRET", "SSHL",
     "ARCH", "CBFS", "SPSH", "ESHI", "EGGM", "EGGN",
 }
+# R_PrepRing doubles the width of scenery stored outside the blockmap.
+# R_PrepMobj does the same for actors marked MF2_NARROWGFX.
+NARROW_SPRITES = set((
+    "THZP THZT FWR1 FWR2 FWR3 FWR4 FWR5 FWR6 BUS1 BUS2 BANR ESTA "
+    "FL01 FL02 FL03 FL12 ELEM MAGN FORC ARMA WIND JETF DUST GFZC "
+    "BOM1 BOM2 BOM3 LASR LASF").split())
+WORLD_SPRITES = {s: "X"+s[1:] for s in (
+    "SIGN RING FWR1 FWR2 FWR3 FWR4 FWR5 FWR6 BUS1 BUS2 THZP THZT "
+    "SPRY SPRR SSWY SSWR TOKE STPT GFZC FLAM ESTA BANR SPHR").split()}
+WORLD_SPRITES.update(YSPR="XYSR", RSPR="XRSR")
 BOSS_BASE = {"EGGM": "EGG1", "EGGN": "EGG2"}
 
 
@@ -304,9 +314,15 @@ def sprites(lumps, files, palette, patches):
             rows, origin = patch(*pair)
             key = player_frame(name)
             files[f"Skins/32X/{key}.png"] = png(rows, palette, origin, transparent=True)
-            if key == "STNDA5":
-                files["Graphics/X32CHAR.png"] = png(rows, palette, transparent=True, zoom=2)
-        elif name[:4] not in {"FRET", "MBWN", "NULL", "EGG1", "EGG2", "GFZC"}:
+            if key == "STNDA2A8":
+                # The name is centered on the portrait's width. The menu
+                # allocates 128 units before the description column.
+                portrait = [bytearray(64) for _ in range(64)]
+                for j, row in enumerate(rows):
+                    x = (64-len(row))//2
+                    portrait[j][x:x+len(row)] = row[::-1]
+                files["Graphics/X32CHAR.png"] = png(portrait, palette, transparent=True, zoom=2)
+        elif name[:4] not in {"FRET", "MBWN", "NULL", "EGG1", "EGG2"}:
             # Masked walls are also in the sprite namespace in the cartridge.
             if name in textures:
                 continue
@@ -320,15 +336,15 @@ def sprites(lumps, files, palette, patches):
                 rows, origin = overlay(patch(*base), (rows, origin))
             if name[:4] in ENEMY_SPRITES:
                 name = "X"+name[1:]
-            wide = 2 if name[:4] in {"THZP", "THZT", "FWR1", "FWR2", "FWR3", "FWR4",
-                                       "FWR5", "FWR6", "FL01", "FL02", "FL03", "FL12",
-                                       "ELEM", "MAGN", "FORC", "ARMA", "WIND", "JETF", "DUST"} else 1
+            wide = 2 if name[:4] in NARROW_SPRITES else 1
+            if name[:4] in WORLD_SPRITES:
+                name = WORLD_SPRITES[name[:4]] + name[4:]
             if name.startswith("IVSP") and ord(name[4]) > ord("Z"):
                 name = "IVSP" + str(ord(name[4])-91) + "0"
             files[f"Sprites/{name}.png"] = png(rows, palette, origin, True, wide=wide)
     face = next(l.read() for l in lumps if l.name == "STFACE")
     icon = [face[p:p+16] for p in range(16, 272, 16)]
-    files["Skins/32X/XTRAA0.png"] = png(icon, palette, (0, 0), True)
+    files["Skins/32X/XTRAA0.png"] = png(icon, palette, (0, 0), True, zoom=2)
     files["Skins/32X/XTRAB0.png"] = files["Graphics/X32CHAR.png"]
     files["Skins/32X/LIFEA0.png"] = png(icon, palette, (8, 8), True)
     files["Skins/32X/SIGNA0.png"] = png(icon, palette, (8, 8), True, zoom=2)
@@ -342,13 +358,65 @@ def interface(lookup, files, palette, slots):
             raise ValueError(f"{key}: unexpected Jaguar bitmap")
         return [data[p:p+w] for p in range(16, len(data), w)]
 
-    for key in ("STTSCORE STTTIME STTRINGS STTRRING STTCOLON STTPERIO STLIVEX "
+    for key in ("STTSCORE STTTIME STTRINGS STTRRING STTCOLON STTPERIO STLIVEX STTMINUS "
                 "TTL01 TTL02 TTL03 NRNG1 NSSHUD").split() + [f"STTNUM{i}" for i in range(10)]:
         files[f"Graphics/{key}.png"] = png(graphic(key), palette, transparent=True)
     for i in range(1, 8):
         key = f"CHAOS{i}"
         files[f"Graphics/{key}.png"] = png(graphic(key), palette, (3, 3), True)
-    files["Graphics/X32TITLE.png"] = png(graphic("M_TITLE"), palette, transparent=True)
+    # SRB2 positions patches by a stored origin. The 32X draws the
+    # same bitmaps with an explicit offset at each call site.
+    for key, origin in {
+        "SLIDGAME": (85, 12), "SLIDOVER": (0, 12),
+        "YB_SCORE": (45, 0), "YB_RING": (84, 0), "YB_TIME": (84, 0),
+        "YB_TOTAL": (63, 0), "YB_PERFE": (109, 0),
+        "LTACTBLU": (25, 20), "LTACTRED": (25, 20),
+    }.items():
+        files[f"Graphics/{key}.png"] = png(graphic(key), palette, origin, True)
+    for key in lookup:
+        if key.startswith("LTFNT") and lookup[key].read():
+            rows = graphic(key)
+            files[f"Graphics/{key}.png"] = png(rows, palette, (0, len(rows)-20), True)
+    # Tile the short scrolling strips to at least one full screen.
+    for src, dest in (("CHEVBLUE", "LTZIGZAG"), ("CHEVRED", "LTZIGRED")):
+        rows = [bytes(16)+row for row in graphic(src)]
+        files[f"Graphics/{dest}.png"] = png(rows*10, palette, transparent=True)
+    for key in ("LTZZTEXT", "LTZZWARN"):
+        rows = graphic(key)
+        files[f"Graphics/{key}.png"] = png(rows*((319//len(rows))+1), palette, transparent=True)
+
+    # ST_Drawer assembles one bracket from four strips. SRB2 asks for
+    # eight arrow frames, the console cycles through four at a time.
+    bracket = [bytearray(32) for _ in range(32)]
+    for side, x, y in (("T", 2, 0), ("L", 0, 3), ("R", 28, 3), ("B", 2, 29)):
+        for j, row in enumerate(graphic("NBRACK"+side), y):
+            bracket[j][x:x+len(row)] = row
+    files["Graphics/NBRACKET.png"] = png(bracket, palette, transparent=True)
+    for i in range(9):
+        rows = graphic("NARROW"+str(9 if i == 8 else i%4+1))
+        files[f"Graphics/NARROW{i+1}.png"] = png(rows, palette, transparent=True)
+
+    title = graphic("M_TITLE")
+    files["Graphics/X32TITLE.png"] = png(title, palette, transparent=True)
+    for prefix, count in (("M_HAND", 5), ("TAILWAG", 6), ("KFIST", 7),
+                          ("SBLINK", 3), ("TBLINK", 2), ("KBLINK", 2)):
+        for i in range(1, count+1):
+            key = prefix + str(i)
+            files[f"Graphics/{key}.png"] = png(graphic(key), palette, transparent=True)
+    # Color 255 is a window onto the scrolling 32X scanline palette.
+    colors = gradient(lookup["32XC1"].read())
+    mask = [(x, y) for y, row in enumerate(title) for x, pixel in enumerate(row) if pixel == 255]
+    x0, y0 = min(x for x, _ in mask), min(y for _, y in mask)
+    logo = [bytearray(max(x for x, _ in mask)-x0+1) for _ in range(max(y for _, y in mask)-y0+1)]
+    for x, y in mask:
+        logo[y-y0][x-x0] = 1+y-y0
+    # Mars_UpdateCopper starts the 24-line window at raster 143,
+    # advancing two entries per title tick and wrapping at 128.
+    offset = 16+y0-143
+    for i in range(64):
+        ramp = b"".join(colors[offset+i*2:offset+i*2+len(logo)])
+        files[f"Graphics/X32C{i}.png"] = png(logo, palette[:3]+ramp+palette[3+len(ramp):],
+                                               (-x0, -y0), True)
     for name, slot in slots.items():
         key = "LVLSEL" + name[-2:]
         if key in lookup:

@@ -77,6 +77,114 @@ addHook("ThinkFrame",function()
     end
 end)
 
+-- Frame tables use cartridge ticks. Negative frame numbers are mirrored.
+-- Keep the engine's item pickups, checkpoint triggers and spring sounds.
+local function animation(kind, name, period, seq, selectFrame)
+    local sprite = "SPR_"..name
+    if kind != MT_FLINGRING then freeslot(sprite) end
+    local art = _G[sprite]
+    -- Static scenery is omitted from the thinker's active list.
+    if mobjinfo[kind].flags & MF_NOTHINK then
+        addHook("MapThingSpawn",function(mo)
+            if campaign() then mo.sprite,mo.frame = art,0 end
+        end,kind)
+        return
+    end
+    addHook("MobjThinker",function(mo)
+        if not campaign() and not (gamemap >= sstage_start and gamemap < sstage_start+6) then return end
+        if mo.health <= 0 then return end
+        local t = leveltime*30/TICRATE
+        local frame = 0
+        if selectFrame then
+            frame = selectFrame(mo,t)
+        elseif seq then
+            frame = seq[(t/period)%#seq+1]
+        end
+        mo.sprite = art
+        mo.frame = frame < 0 and ((-frame)|FF_HORIZONTALFLIP) or frame
+        -- Stop the engine from incrementing the PC sprite's frame counter.
+        if mo.state == mo.info.spawnstate then mo.tics = -1 end
+    end,kind)
+end
+
+local ring = {0,1,2,3,4,5,6,-5,-4,-3,-2,-1}
+animation(MT_RING,"XING",2,ring)
+animation(MT_FLINGRING,"XING",2,ring)
+animation(MT_TOKEN,"XOKE",2,{0,1,2,3,4,5,-4,-3,6,7})
+animation(MT_BLUESPHERE,"XPHR")
+animation(MT_GFZFLOWER1,"XWR1",4,{0,1,2,1,0,-1,-2,-1})
+animation(MT_GFZFLOWER2,"XWR2",nil,nil,function(mo,t)
+    t = $%92
+    if t < 30 then return 0 end
+    if t < 46 then return 1+(t-30)/2 end
+    if t < 76 then return 9 end
+    return 8-(t-76)/2
+end)
+animation(MT_GFZFLOWER3,"XWR3",4,{0,1,2,3,1,4,0,-1,-2,-3,-1,-4})
+animation(MT_BERRYBUSH,"XUS1")
+animation(MT_BUSH,"XUS2")
+animation(MT_THZFLOWER1,"XHZP",4,{0,1,2,3,4,5,6,7})
+animation(MT_THZFLOWER2,"XWR5",3,{0,1,2,3,4,5,6,7,8,9})
+animation(MT_THZFLOWER3,"XWR6",3,{0,1,2,3,4,5,6,7,8,9})
+animation(MT_CEZFLOWER,"XWR4")
+-- These two cartridge sprites already contain the branches and banner.
+-- Override the PC setup that would spawn a second set of scenery.
+local function wholeScenery(kind,name)
+    freeslot("SPR_"..name)
+    local art = _G["SPR_"..name]
+    addHook("MapThingSpawn",function(mo)
+        if not campaign() then return end
+        mo.sprite,mo.frame,mo.tics = art,0,-1
+        return true
+    end,kind)
+end
+wholeScenery(MT_THZTREE,"XHZT")
+wholeScenery(MT_CEZPOLE1,"XANR")
+animation(MT_FLAME,"XLAM",2,{FF_FULLBRIGHT,FF_FULLBRIGHT|1,FF_FULLBRIGHT|2,FF_FULLBRIGHT|3})
+animation(MT_EGGSTATUE,"XSTA")
+animation(MT_GFZDEBRIS,"XFZC",1,{0,1,2,3,4,5,6,7})
+animation(MT_YELLOWSPRING,"XPRY")
+animation(MT_REDSPRING,"XPRR")
+animation(MT_YELLOWDIAG,"XYSR")
+animation(MT_REDDIAG,"XRSR")
+animation(MT_YELLOWHORIZ,"XSWY")
+animation(MT_REDHORIZ,"XSWR")
+animation(MT_STARPOST,"XTPT",nil,nil,function(mo,t)
+    if mo.state == mo.info.spawnstate then return 0 end
+    if not mo.x32post then mo.x32post = t end
+    local age = t-mo.x32post
+    if age < 24 then return ({1,2,3,4,5,6,-5,-4,-3,-2,-1,0})[age%12+1] end
+    return ({7,8,9,8})[age%4+1]
+end)
+
+-- Use the original two-tick static and four-tick monitor display.
+-- These sprites also have the same icon frames as the cartridge.
+for _,kind in ipairs({MT_RING_BOX,MT_ATTRACT_BOX,MT_FORCE_BOX,MT_ARMAGEDDON_BOX,
+    MT_WHIRLWIND_BOX,MT_ELEMENTAL_BOX,MT_SNEAKERS_BOX,MT_INVULN_BOX,MT_1UP_BOX}) do
+    addHook("MobjThinker",function(mo)
+        if not campaign() or mo.health <= 0 then return end
+        if mo.state != mo.info.spawnstate and mo.state != S_BOX_FLICKER then return end
+        mo.tics = -1
+        mo.sprite = (leveltime*30/TICRATE)%6 < 4 and states[mo.info.spawnstate].sprite or SPR_MSTV
+        mo.frame = 0
+        if mo.type == MT_1UP_BOX and mo.tracer then mo.tracer.flags2 = $|MF2_DONTDRAW end
+    end,kind)
+end
+
+-- The cartridge sign is one billboard. Suppress the engine's extra
+-- rotating board and face, and select the appropriate whole sign.
+animation(MT_SIGN,"XIGN",nil,nil,function(mo,t)
+    local board = mo.tracer
+    if board and board.valid then
+        board.flags2 = $|MF2_DONTDRAW
+        if board.tracer then board.tracer.flags2 = $|MF2_DONTDRAW end
+    end
+    if mo.state == S_SIGN then return 0 end
+    if mo.state == S_SIGNSTOP then return 3 end
+    if mo.x32spin == nil then mo.x32spin = t end
+    return ({1,2,-1,3,1,2,-1})[(t-mo.x32spin)%7+1]
+end)
+
 -- Opaque pools hide a submerged player if the chase camera stays dry.
 -- The cartridge's eye is 41 + 20 + 20 units above a standing player.
 local function poolCamera(p,cam)
@@ -102,3 +210,28 @@ addHook("PostThinkFrame",function()
     poolCamera(displayplayer,camera)
     if splitscreen then poolCamera(secondarydisplayplayer,camera2) end
 end)
+
+-- The 32X title runs at 20 Hz. Its small hand/tail ticker skips every
+-- third frame. Use cosmetic randomness so blinks never affect gameplay.
+local titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
+hud.add(function(v)
+    local last = titleTick*20/TICRATE
+    titleTick = $+1
+    local t = titleTick*20/TICRATE
+    if t != last and t & 1 then
+        sonic,tails,knuckles,fist = sonic-1,tails-1,knuckles-1,fist-1
+        if sonic <= -3 then sonic = v.RandomKey(128) end
+        if tails <= -3 then tails = v.RandomKey(128) end
+        if knuckles <= -3 then knuckles = v.RandomKey(128) end
+        if fist <= -7 then fist = v.RandomRange(20,40) end
+    end
+    local function draw(name,x,y) v.draw(40+x,8+y,v.cachePatch(name)) end
+    local frame = (t-t/3)/2
+    draw("M_HAND"..(frame%5+1),123,32)
+    draw("TAILWAG"..(frame%6+1),5,2)
+    draw("KFIST"..(1-min(0,fist)),188,43)
+    if sonic < 0 then draw("SBLINK"..(1-sonic),93,27) end
+    if tails < 0 then draw("TBLINK"..(3+tails),54,40) end
+    if knuckles < 0 then draw("KBLINK"..(3+knuckles),158,37) end
+    draw("X32C"..((t-3)&63),0,0)
+end,"title")

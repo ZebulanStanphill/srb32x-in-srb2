@@ -138,9 +138,32 @@ class CodecTests(unittest.TestCase):
 @unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
 class DemoTests(unittest.TestCase):
     def test_complete_demo(self):
-        files, warnings = build(load(Path(os.environ["SRB32X_INPUT"])))
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        files, warnings = build(lumps)
+        lookup = {l.name: l for l in lumps}
+        palette = lookup["PLAYPALS"].read()[:768]
+        available = tuple(palette[i:i+3] for i in range(3, 768, 3))
+        for key, count in (("SKY21C1", 99), ("SKY22C1", 40)):
+            colors = set(gradient(lookup[key].read()))
+            self.assertEqual(len(colors), count)
+            mixes = set()
+            for rgb in colors:
+                a, b, n = sky_mix(rgb, available)
+                mixes.add(tuple((x*(16-n)+y*n)//16 for x, y in zip(a, b)))
+            self.assertGreaterEqual(len(mixes), count*0.95)
+        self.assertNotIn("PLAYPAL", files)
+        self.assertNotIn(b"fadeScreen", files["Lua/world.lua"])
         self.assertEqual(len([n for n in files if n.startswith("Music/")]), 16)
         self.assertIn("Skins/32X/STNDA1.png", files)
+        self.assertFalse(any("special 254" in w for w in warnings))
+        self.assertEqual(files["Lua/world.lua"].split(b"--", 1)[0].count(b"]={"), 23)
+        self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
+        self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
+        self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
+        for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
+            self.assertIn(f"Graphics/{key}.png", files)
+        for key in ("XINGG0", "XIGNA0", "XIGND0", "XUS1A0", "XWR2J0", "XYSRA1"):
+            self.assertIn(f"Sprites/{key}.png", files)
         for key, source_name in (("SPRING", "S3KB1"), ("ITEMUP", "S3K33"), ("POP", "S3K3D")):
             effect = files[f"Sounds/DS{key}.wav"]
             self.assertEqual(effect, files[f"Sounds/DS{source_name}.wav"])
@@ -150,6 +173,16 @@ class DemoTests(unittest.TestCase):
             self.assertTrue(track.startswith(b"OggS"))
             self.assertIn(f"LOOPPOINT={sample}".encode(), track)
         self.assertNotIn(b"LOOPPOINT=", files["Music/O__CLEAR.ogg"])
+        for i in range(64):
+            self.assertIn(f"Graphics/X32C{i}.png", files)
+        for key in ("NBRACKET", "LTZZWARN", "LTZZTEXT", "LTZIGZAG", "LTZIGRED",
+                    "YB_TOTAL", "SLIDGAME", "SLIDOVER", "LTFNT065", "STTMINUS"):
+            self.assertIn(f"Graphics/{key}.png", files)
+        for i in range(1, 5):
+            self.assertEqual(files[f"Graphics/NARROW{i}.png"], files[f"Graphics/NARROW{i+4}.png"])
+        for key, width in (("XUS1A0", 74), ("XSTAA0", 142), ("XANRA0", 40),
+                           ("XFZCA0", 70), ("BOM1A0", 16), ("LASRA0", 28)):
+            self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{key}.png"], 16)[0], width)
         source = Path(__file__).resolve().parents[1] / "srb32x"
         self.assertEqual(files["Lua/32X.lua"], (source / "player.lua").read_bytes())
         self.assertEqual(files["Lua/enemies.lua"], (source / "enemies.lua").read_bytes())
@@ -179,6 +212,7 @@ class DemoTests(unittest.TestCase):
         self.assertIn("name = sonic32x", skin)
         self.assertIn("NextLevel = X7", soc.split("Level X6\n")[1].split("\n\n")[0])
         self.assertIn("LevelName = Castle Eggman", soc)
+        self.assertEqual(soc.count("WarningTitle = true"), 2)
         self.assertEqual(soc.count("SpecialStageSpheres"), 6)
         self.assertEqual(soc.count("SpecialStageTime"), 6)
         for slot in SLOTS.values():
@@ -187,6 +221,17 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(len(m["SSECTORS"])//4, 1+len(m["NODES"])//28)
             sectors = len(m["SECTORS"]) // 26
             self.assertEqual(len(m["REJECT"]), (sectors*sectors+7)//8)
+            lines = list(struct.iter_unpack("<7H", m["LINEDEFS"]))
+            sides = list(struct.iter_unpack("<28xH", m["SIDEDEFS"]))
+            tags = list(struct.iter_unpack("<24xH", m["SECTORS"]))
+            water = [sides[line[5]][0] for line in lines if line[3] == 120]
+            tints = {line[4] for line in lines if line[3] == 606}
+            self.assertNotIn(0, tints)
+            self.assertEqual(set(water), {i for i, (tag,) in enumerate(tags) if tag in tints})
+            self.assertFalse(any(line[3] in (121, 123) for line in lines))
+            if slot == "X2":
+                self.assertEqual(len(water), 20)
+                self.assertIn(b"#40A0FFM", m["SIDEDEFS"])
             things = list(struct.iter_unpack("<hhHHH", m["THINGS"]))
             self.assertTrue(any(t[3] == 1 and not (t[4] & 2) for t in things))
             if slot.startswith("Y"):

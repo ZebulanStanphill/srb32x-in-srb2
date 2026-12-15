@@ -28,7 +28,9 @@ To jump directly to a map while testing, enable cheats in a disposable session a
 
 ## Rebuild
 
-Use Python 3.10+ with `ffmpeg` on your PATH. Run from the repository root. No pip packages are required.
+Use Python 3.10+, FFmpeg with the libvorbis encoder, and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
+
+The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Only rebuilding the music needs these dependencies. Playing the add-on only requires SRB2.
 
 ```sh
 python3 -m srb32x --inspect SRB32X_v0.2a.zip
@@ -37,7 +39,7 @@ python3 -m srb32x SRB32X_v0.2a.zip
 
 The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/pack.pk3` to choose the output. An existing output file will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout. ROMs and generated add-ons stay out of Git.
 
-Every build packages the movement code from `srb32x/player.lua`, the character settings from `srb32x/S_SKIN`, and the enemy routines from `srb32x/enemies.lua`. Edit those source files and rebuild to change the pack.
+Every build packages the movement code from `srb32x/player.lua`, the character settings from `srb32x/S_SKIN`, the enemy routines from `srb32x/enemies.lua`, and the object and title animation hooks from `srb32x/world.lua`. Edit those source files and rebuild to change the pack.
 
 ## Enemies
 
@@ -54,11 +56,14 @@ The enemy routines run at 30 updates per second. SRB2 still handles world collis
 ## Conversion details and limits
 
 * The reader locates the embedded WAD, follows its directory offsets, and expands LZEXE streams. Map conversion recombines split records, decodes signed texture offsets, expands the triangular visibility table, restores subsector ranges, and computes BSP bounding boxes and seg angles. SRB2 rebuilds the collision grid at load time.
-* The pack uses the cartridge palette, wall and floor art, split sprite patches, title artwork, HUD graphics, and seven campaign thumbnails. It doubles low-resolution texels with nearest-neighbor sampling. Skies flatten the Genesis layers into a single panorama. Hardware gradients, parallax, and some effects and scenery differ.
+* The pack decodes wall and floor art, split sprite patches, title and level cards, HUD graphics, results labels and seven campaign thumbnails with the cartridge palette. It doubles the horizontal resolution of narrow scenery and effects. The title uses the 20 Hz hand, tail, fist and blink animations and a 64-step scanline cycle inside the 32X logo. SRB2 supplies the menus, credits and HUD layout. Some HUD and sprite replacements also appear in other maps while the pack is loaded.
+* Each sky combines the cartridge scanline gradient, Genesis tile planes and any 32X bitmap columns. The title has its own horizon. The converter accounts for both 256- and 320-pixel scroll widths. It sets layer offsets at the median outdoor floor height plus the 32X camera offset. SRB2 rotates the result as one panorama, so vertical parallax during play differs. Techno Hill uses ordered dithering on the exposed sky gradient to approximate the extra scanline colors with SRB2's palette.
+* The converter finds the neighboring floor or ceiling for each of the 23 breakable lines. Roll into them to open a path. After each boss, jump onto the raised yellow capsule button. Water surfaces are opaque and pools extend to the lowest tagged floor. The chase camera follows a submerged player below the surface where there is clearance. Each underwater colormap targets only the pool control sectors. SRB2's lighting approximates the console's palette shifts.
+* The cartridge animation tables drive rings, tokens, flowers, starposts, springs and the single-piece sign. SRB2 still handles pickups, rewards, the sign's movement, and level completion.
 * **32X Sonic** uses the ROM's PLAY frames and the cartridge's 30 Hz movement rules sampled at SRB2's 35 Hz. A held jump reaches 150 map units in 0.8 seconds. Tapping for one tick reaches 48 units. The player code also handles underwater jumps, falls from ledges, acceleration, steering, rolling drag, homing speed and spindash charging.
-* SRB2 handles camera controls, ordinary homing target selection, vertical and diagonal springs, and moving platforms. These can affect jump distance and timing. The cartridge's separate gas-pedal control isn't mapped. The internal skin ID remains `sonic32x`.
-* The converter expands all 16 songs, decodes the external ADPCM drum bank via FFmpeg, and mixes the drum cues into standard mono VGM DAC data. Stereo placement and mixing differ from hardware. The pack also carries 69 sound effects.
-* Unknown linedef specials are disabled and printed per map. In v0.2a these include 252 and 254, plus several Techno Hill Act 2 effects (1, 20, 22, 32, 34, 158, 226, 227). Some moving geometry and triggers may differ. The turret block has a dedicated Lua executor. Full campaign completion and multiplayer have not been verified.
+* The player code resamples vertical and diagonal spring launches, carries the 32X water-exit boost through the rest of the jump and suppresses steering during diagonal launch lockout. SRB2 handles camera controls, collision, ordinary homing target selection and moving platforms. These can affect jump distance and timing. The cartridge's separate gas-pedal control isn't mapped. The internal skin ID remains `sonic32x`.
+* The converter renders all 16 tracks to 44.1 kHz stereo Ogg Vorbis. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands. Ordinary audio seeks let SRB2 resume after jingles without simulating a long stretch of VGM playback. Mixing and chip emulation may differ from hardware. The 69 source effects are converted to PCM and also mapped to SRB2 names such as `DSSPRING` and `DSITEMUP`.
+* Unknown linedef specials are disabled and printed per map. In v0.2a these include 252, plus several Techno Hill Act 2 effects (1, 20, 22, 32, 34, 158, 226, 227). Some moving geometry and triggers may differ. The turret block has a dedicated Lua executor. Full campaign completion and multiplayer have not been verified.
 
 ## Tests
 
@@ -67,7 +72,7 @@ python3 -m unittest -v
 SRB32X_INPUT=/path/to/SRB32X_v0.2a.zip python3 -m unittest -v
 ```
 
-The first command runs synthetic codec, geometry, and PK3 ordering tests. The second also builds the real archive and checks map coverage, start flags, BSP counts, visibility table sizes, exits, music, and sphere availability.
+The first command runs synthetic codec, geometry, and PK3 ordering tests. The second also builds the real archive and checks map coverage, start flags, BSP counts, visibility table sizes, exits, music, sphere availability, sky alignment, Techno Hill gradient coverage, water isolation and narrow sprite dimensions.
 
 Run each gameplay test in a fresh SRB2 2.2.15 single-player session. Use absolute file paths if starting outside the project directory.
 
@@ -75,11 +80,15 @@ Run each gameplay test in a fresh SRB2 2.2.15 single-player session. Use absolut
 srb2 -file build/SCL_SRB32X.pk3 tests/movement.lua +cheats on +skin sonic32x +map MAPX1 +wait 315 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/curl.lua +cheats on +skin sonic32x +map MAPX1 +wait 155 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/chain.lua +cheats on +skin sonic32x +map MAPX1 +wait 95 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 365 +map MAPX6 +wait 365 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/greenflower.lua +cheats on +skin sonic32x +map MAPX1 +wait 195 +map MAPX2 +wait 195 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPX1 +wait 24 +map MAPX2 +wait 24 +map MAPX3 +wait 24 +map MAPX4 +wait 24 +map MAPX5 +wait 24 +map MAPX6 +wait 24 +map MAPX7 +wait 24 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPY0 +wait 24 +map MAPY1 +wait 24 +map MAPY2 +wait 24 +map MAPY3 +wait 24 +map MAPY4 +wait 24 +map MAPY5 +wait 24 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/music.lua +cheats on +skin sonic32x +map MAPX2 +wait 235 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 535 +map MAPX6 +wait 535 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/enemies.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +map MAPX2 +wait 100 +map MAPX3 +wait 100 +map MAPX4 +wait 100 +map MAPX5 +wait 100 +map MAPX6 +wait 100 +map MAPX7 +wait 100 +quit
 ```
 
-Leave the controls untouched. The first three tests exercise jumps, a 150-unit ledge, chained attacks, springs, both sizes of grab chain and low clearance. Look for zero failures in each log. The boss test checks all three center beams, goop production and the transition to pogo jumps. The enemy test prints two census lines per map and checks counts, sprites, update rates, guard shields and Egg Slimer's orbit. Check for `32X FAIL` and Lua warnings. These scripts only change the running session and stay outside the pack.
+Leave the controls untouched. The first three tests exercise jumps, a 150-unit ledge, chained attacks, springs, both sizes of grab chain and low clearance. Look for zero failures in each log. The Greenflower tests exercise a breakable wall, scenery, the underwater token ledge, the lake and all three diagonal springs. The graphics test checks placed sprites and looks for duplicate tree branches and banners. The music test requires digital music and the 1-up jingle enabled. It seeks near the end of GFZ2 and checks both its loop and a late-song jingle resume. The boss test checks all three center beams, goop production, the transition to pogo jumps and both capsule exits. The enemy test prints two census lines per map and checks counts, sprites, update rates, guard shields and Egg Slimer's orbit. Check for `32X FAIL` and Lua warnings. These scripts only change the running session and stay outside the pack.
 
 ## Format references and credits
 
