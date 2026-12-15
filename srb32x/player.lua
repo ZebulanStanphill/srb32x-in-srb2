@@ -227,11 +227,53 @@ local function homeToChain(p,mo)
     return true
 end
 
+local function active(p, mo)
+    return mo.health and not p.spectator and not p.exiting
+        and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
+        and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
+        and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
+        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell or mo.x32jump and mo.x32jump.launch)
+        and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD)
+        and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
+end
+
+local rollSpeed = 5*FRACUNIT*HZ/TICRATE
+
+local function roll(p,mo)
+    p.pflags = $|PF_SPINNING
+    mo.state = S_PLAY_ROLL
+    mo.height = P_GetPlayerSpinHeight(p)
+end
+
+-- The host compares speed to five units per *host* tic before PlayerThink.
+-- Intercept only the narrow band in which it would charge instead of roll.
+addHook("SpinSpecial",function(p)
+    local mo = p.mo
+    if not mo or mo.skin != "sonic32x" or p.speed < rollSpeed or p.speed > 5*FRACUNIT
+    or p.pflags & (PF_SPINDOWN|PF_SPINNING|PF_JUMPED)
+    or mo.momz or not P_IsObjectOnGround(mo) or mo.standingslope or not active(p,mo) then return end
+    roll(p,mo)
+    p.pflags = $|PF_SPINDOWN
+    S_StartSound(mo,sfx_spin)
+    return true
+end)
+
 -- Curl as descent starts, before the next tick processes jump input.
 addHook("ThinkFrame", function()
     for p in players.iterate do
         local mo = p.mo
         if not (mo and mo.valid and mo.skin == "sonic32x") then continue end
+        -- A roll carried off a ledge survives landing without holding Spin.
+        -- P_PlayerHitFloor clears the flag, then halves unsteered motion.
+        local m = mo.x32move
+        if m and m.rolling and mo.eflags & MFE_JUSTHITFLOOR
+        and not (p.pflags & PF_SPINNING) and mo.health and not mo.momz
+        and not p.powers[pw_carry] and not P_PlayerInPain(p) then
+            if not (p.cmd.forwardmove or p.cmd.sidemove or p.cmomx or p.cmomy) then
+                mo.momx,mo.momy = mo.momx*2,mo.momy*2
+            end
+            roll(p,mo)
+        end
         if not mo.health or p.powers[pw_carry] or P_IsObjectOnGround(mo)
         or P_PlayerInPain(p) then
             mo.x32shell = nil
@@ -376,17 +418,7 @@ local function move(p, mo)
     m.dy, m.ry = sample(y, m.y, left, m.ry)
     mo.momx, mo.momy = m.dx + p.cmomx, m.dy + p.cmomy
     mo.friction = FRACUNIT -- steer already applied drag
-    m.rolling = p.pflags & PF_SPINNING
-end
-
-local function active(p, mo)
-    return mo.health and not p.spectator and not p.exiting
-        and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
-        and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
-        and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
-        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell or mo.x32jump and mo.x32jump.launch)
-        and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD)
-        and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
+    m.rolling = (p.pflags & (PF_SPINNING|PF_JUMPED)) == PF_SPINNING
 end
 
 local function fitGap(p,mo)
@@ -394,9 +426,7 @@ local function fitGap(p,mo)
     if clearance < P_GetPlayerSpinHeight(p) or clearance >= P_GetPlayerHeight(p)
     or p.pflags & (PF_JUMPED|PF_SPINNING) then return false end
     P_ResetScore(p)
-    p.pflags = $|PF_SPINNING
-    mo.state = S_PLAY_ROLL
-    mo.height = P_GetPlayerSpinHeight(p)
+    roll(p,mo)
     return true
 end
 
@@ -437,10 +467,24 @@ addHook("PlayerThink", function(p)
         -- Keep SRB2's launch impulse on the release tick.
         mo.x32charge = nil
         mo.friction = FRACUNIT
-    elseif not (p.pflags & PF_SPINNING) and mo.x32move and mo.x32move.rolling
-    and not (mo.momx or mo.momy) then
-        mo.x32move = nil -- unrolled at low speed
     else
+        if mo.x32ground and p.speed < 5*FRACUNIT then
+            if p.pflags & PF_SPINNING and p.speed < rollSpeed
+            and mo.ceilingz-mo.floorz < P_GetPlayerHeight(p) then
+                -- In a crawlspace the cartridge pushes Sonic through at
+                -- eight units per tick, even with no directional input.
+                mo.x32move = nil
+                P_InstaThrust(mo,mo.angle,8*FRACUNIT*HZ/TICRATE)
+                return
+            elseif mo.x32move and mo.x32move.rolling and not (p.pflags & PF_SPINNING) then
+                if p.speed < rollSpeed then
+                    mo.momx,mo.momy = p.cmomx,p.cmomy
+                    mo.x32move = nil
+                    return
+                end
+                roll(p,mo)
+            end
+        end
         move(p, mo)
     end
 end)
