@@ -71,6 +71,50 @@ local function advanceVertical(mo, j, gravity)
     j.expected = mo.momz + (mo.momz == 0 and 2 or 1)*gravity
 end
 
+-- Techno Hill gas jets fire once when the first steam frame starts.
+-- The cartridge uses seven two-tic frames and a fifteen-tic pause.
+-- SRB2 normally checks contact for two tics and applies 20 units at 35 Hz.
+local function ventMap()
+    return gamestate == GS_LEVEL and gamemap >= spstage_start+3 and gamemap <= spstage_start+5
+end
+
+addHook("MapThingSpawn",function(jet)
+    if ventMap() then
+        jet.flags = ($ & ~MF_SPECIAL)|MF_NOGRAVITY
+        jet.tics = -1
+    end
+end,MT_STEAM)
+
+addHook("MobjThinker",function(jet)
+    if not ventMap() then return end
+    local time = leveltime*HZ/TICRATE
+    if not jet.x32burst then jet.x32burst = 28+P_RandomKey(2) end
+    local phase = (time+29-jet.x32burst)%29
+    jet.frame = min(6,phase/2)
+    if phase >= 14 then jet.flags2 = $|MF2_DONTDRAW
+    else jet.flags2 = $ & ~MF2_DONTDRAW end
+    if time < jet.x32burst then return true end
+    jet.x32burst = $+29
+    S_StartSound(jet,P_RandomKey(8) and jet.info.painsound or jet.info.deathsound)
+    for p in players.iterate do
+        local mo = p.mo
+        if not mo or not mo.valid or not mo.health or p.spectator or P_PlayerInPain(p)
+        or mo.z < jet.z or mo.z > jet.z+8*FRACUNIT
+        or P_AproxDistance(mo.x-jet.x,mo.y-jet.y) > jet.radius+mo.radius then continue end
+        P_ResetPlayer(p)
+        mo.state = S_PLAY_FALL
+        if mo.skin == "sonic32x" then
+            local j = {v=20*FRACUNIT,left=TICRATE,remainder=0,cut=true}
+            mo.x32jump,mo.x32ground,mo.x32shell = j,false,nil
+            advanceVertical(mo,j,P_GetMobjGravity(mo))
+            j.launch = mo.momz
+        else
+            mo.momz = 20*FRACUNIT
+        end
+    end
+    return true
+end,MT_STEAM)
+
 local function canSpring(spring, mo)
     return mo.player and mo.skin == "sonic32x" and spring.health and mo.health
         and not mo.player.spectator and not mo.player.powers[pw_carry]

@@ -1,0 +1,40 @@
+-- Stand on the middle steam vent in Techno Hill Act 1 without a replay.
+local F = FRACUNIT
+local peak, launch, first, bursts = 0,nil,0,0
+local failures = 0
+
+local function check(ok, label)
+    if not ok then
+        print("32X FAIL "..label)
+        failures = $+1
+    end
+end
+
+addHook("ThinkFrame",function()
+    if gamestate != GS_LEVEL or G_BuildMapName(gamemap) != "MAPX4" then return end
+    local mo,t = consoleplayer.mo,leveltime
+    if t == 3 then
+        P_SetOrigin(mo,160*F,5184*F,576*F)
+    elseif t > 3 and t <= 110 then
+        if not launch and mo.momz > 0 then
+            launch = t
+            check(mo.z == 576*F+20*F*30/TICRATE,"first steam launch step")
+        end
+        peak = max(peak,mo.z)
+        for jet in mobjs.iterate() do
+            if jet.type != MT_STEAM or jet.x != 160*F or jet.y != 5184*F then continue end
+            local tick = t*30/TICRATE
+            if jet.frame == 0 and not (jet.flags2 & MF2_DONTDRAW) and tick-first > 2 then
+                if bursts then check(tick-first == 29,"steam period") end
+                bursts,first = bursts+1,tick
+            end
+        end
+        if t == 110 then
+            check(launch and launch >= 33 and launch <= 35,"steam startup")
+            check(bursts == 3,"steam burst count")
+            -- 40 ascending steps of 20, 19.5, ... 0.5 map units.
+            check(peak == (576+410)*F,"steam apex")
+            print("32X steam failures = "..failures)
+        end
+    end
+end)
