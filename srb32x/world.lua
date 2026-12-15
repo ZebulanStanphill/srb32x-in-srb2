@@ -214,13 +214,19 @@ end)
 
 -- The 32X title runs at 20 Hz. Its small hand/tail ticker skips every
 -- third frame. Use cosmetic randomness so blinks never affect gameplay.
+local idleStart = 0
 local titleTick,sonic,tails,knuckles,fist = -1,110,25,76,5
 hud.add(function(v)
     -- The title map restarts after each attract demo. Use its clock so
     -- rendering fewer frames cannot stretch the opening palette flash.
     local t = leveltime*20/TICRATE
     local last = titleTick
-    if t < last then sonic,tails,knuckles,fist = 110,25,76,5 end
+    if t < last then
+        sonic,tails,knuckles,fist = 110,25,76,5
+        idleStart = 0
+    end
+    local rolling = CV_FindVar("rollingdemos")
+    if menuactive or not rolling or not rolling.value then idleStart = leveltime end
     titleTick = t
     if t != last and t & 1 then
         sonic,tails,knuckles,fist = sonic-1,tails-1,knuckles-1,fist-1
@@ -240,4 +246,8 @@ hud.add(function(v)
     draw("X32C"..((t-3)&63),0,0)
     -- Five white palette shifts, each held for three 20 Hz title ticks.
     if t < 15 then v.fadeScreen(0,10-2*(t/3)) end
+    -- Five final 20 Hz steps before the 18-second attract timeout.
+    -- Bound the effect in case SRB2 delayed playback for an open console.
+    local remaining = 18*20-(leveltime-idleStart)*20/TICRATE
+    if remaining > 0 and remaining <= 5 then v.fadeScreen(31,12-2*remaining) end
 end,"title")
