@@ -8,6 +8,8 @@ Convert a local copy of the **SRB32X v0.2a demo** into one SRB2 2.2 add-on. The 
 
 Load `build/SCL_SRB32X.pk3` through **Addons** in SRB2 2.2.15. Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available.
 
+Choose **Automatic** in SRB2’s play style settings to use the cartridge chase camera with **32X Sonic**. Movement follows the camera heading. The camera eases behind Sonic when he stops, looks toward bosses and pulls back on swinging chains. **Manual** keeps SRB2’s normal camera. Other characters keep their own movement and camera controls in both modes. The pack never changes saved camera preferences.
+
 Bounce off the top of a Spring Shell in Techno Hill and Sonic rises upright, then curls automatically as he starts falling. Press Jump to home in again. Destroying a homing target keeps him curled for the next attack. Horizontal springs roll him immediately. Ordinary vertical springs leave him upright.
 
 In Castle Eggman, fall onto a swinging chain or home in on its grab end. Sonic curls while attached. Press Jump to let go and stay curled for another attack. He also rolls automatically when the available space fits his 31-unit rolling height but is too low for his 48-unit standing height.
@@ -40,7 +42,7 @@ python3 -m srb32x SRB32X_v0.2a.zip
 
 The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/pack.pk3` to choose the output. An existing output file will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout. ROMs and generated add-ons stay out of Git.
 
-Every build packages the movement code from `srb32x/player.lua`, the character settings from `srb32x/S_SKIN`, the Castle Eggman chain paths and hooks from `srb32x/geometry.py` and `srb32x/chains.lua`, the enemy routines from `srb32x/enemies.lua`, and the object and title animation hooks from `srb32x/world.lua`. Edit those source files and rebuild to change the pack.
+Every build packages the movement code from `srb32x/player.lua`, the Automatic camera from `srb32x/camera.lua`, the character settings from `srb32x/S_SKIN`, the Castle Eggman chain paths and hooks from `srb32x/geometry.py` and `srb32x/chains.lua`, the enemy routines from `srb32x/enemies.lua`, and the object and title animation hooks from `srb32x/world.lua`. Edit those source files and rebuild to change the pack.
 
 ## Title demos
 
@@ -67,10 +69,11 @@ The enemy routines run at 30 updates per second. SRB2 still handles world collis
 * The reader locates the embedded WAD, follows its directory offsets, and expands LZEXE streams. Map conversion recombines split records, decodes signed texture offsets, expands the triangular visibility table, restores subsector ranges, and computes BSP bounding boxes and seg angles. SRB2 rebuilds the collision grid at load time.
 * The pack decodes wall and floor art, split sprite patches, title and level cards, HUD graphics, results labels and seven campaign thumbnails with the cartridge palette. It doubles the horizontal resolution of narrow scenery and effects. The title uses the 20 Hz hand, tail, fist and blink animations and a 64-step scanline cycle inside the 32X logo. SRB2 supplies the menus, the second credit roll and the HUD layout. Some HUD and sprite replacements also appear in other maps while the pack is loaded.
 * Each sky combines the cartridge scanline gradient, Genesis tile planes and any 32X bitmap columns. The title has its own horizon. The converter accounts for both 256- and 320-pixel scroll widths. It sets layer offsets at the median outdoor floor height plus the 32X camera offset. SRB2 rotates the result as one panorama, so vertical parallax during play differs. Techno Hill uses ordered dithering on the exposed sky gradient to approximate the extra scanline colors with SRB2's palette.
-* The converter finds the neighboring floor or ceiling for each of the 23 breakable lines. Roll into them to open a path. After each boss, jump onto the raised yellow capsule button. Water surfaces are opaque and pools extend to the lowest tagged floor. The chase camera follows a submerged player below the surface where there is clearance. Each underwater colormap targets only the pool control sectors. SRB2's lighting approximates the console's palette shifts.
+* The converter finds the neighboring floor or ceiling for each of the 23 breakable lines. Roll into them to open a path. After each boss, jump onto the raised yellow capsule button. Water surfaces are opaque and pools extend to the lowest tagged floor. In Automatic mode, the 32X camera follows a submerged 32X Sonic below the surface where there is clearance. Each underwater colormap targets only the pool control sectors. SRB2's lighting approximates the console's palette shifts.
 * The cartridge animation tables drive rings, tokens, flowers, starposts, springs and the single-piece sign. SRB2 still handles pickups, rewards, the sign's movement, and level completion.
 * **32X Sonic** uses the ROM's PLAY frames and the cartridge's 30 Hz movement rules sampled at SRB2's 35 Hz. A held jump reaches 150 map units in 0.8 seconds. Tapping for one tick reaches 48 units. Rolls start at five units per cartridge tick, retain momentum on landing and keep moving under low ceilings. The player code also handles underwater jumps, acceleration, steering, rolling drag, homing speed and spindash charging.
-* The player code resamples vertical, horizontal and diagonal spring launches and Techno Hill’s 29-tic steam vents, carries the 32X water-exit boost through the rest of the jump and suppresses steering during the brief lockout after diagonal and horizontal launches. Gameplay keeps SRB2’s camera settings. SRB2 handles collision, ordinary homing target selection and moving platforms. These can affect jump distance and timing. The cartridge's separate gas-pedal control isn't mapped. The internal skin ID remains `sonic32x`.
+* The player code resamples vertical, horizontal and diagonal spring launches and Techno Hill’s 29-tic steam vents, carries the 32X water-exit boost through the rest of the jump and suppresses steering during the brief lockout after diagonal and horizontal launches. SRB2 handles collision, ordinary homing target selection and moving platforms. These can affect jump distance and timing. The cartridge's separate gas-pedal control isn't mapped. The internal skin ID remains `sonic32x`.
+* During ordinary 3D play the 32X camera follows 192 units behind Sonic, with the eye 81 units above his feet and the focus 64 units ahead. The camera starts from SRB2’s spawn view and uses SRB2’s collision handling. Techno Hill Act 2’s camera triggers steer toward a marker while keeping Sonic in view. First-person views, 2D sections, spectators and scripted cutaways keep their usual behavior.
 * Castle Eggman encodes the rotation axes of its chains as vectors. The converter decodes those vectors once at build time. During play, 56 swinging hazards and eight grab points follow their original paths. Jumping off a grab point carries its momentum into the jump.
 * The converter renders all 16 tracks to 44.1 kHz stereo Ogg Vorbis. Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. Loop positions come from VGM wait commands. Ordinary audio seeks let SRB2 resume after jingles without simulating a long stretch of VGM playback. Mixing and chip emulation may differ from hardware. The 69 source effects are converted to PCM. The pack stores a second copy only where SRB2 needs a sound under two names. Indexed PNGs store only the palette entries each image uses.
 * Unknown linedef specials are disabled and printed per map. In v0.2a these include 252, plus several Techno Hill Act 2 effects (1, 20, 22, 32, 34, 158, 226, 227). Some moving geometry and triggers may differ. The turret block has a dedicated Lua executor. Full campaign completion and multiplayer have not been verified.
@@ -91,7 +94,15 @@ cat tests/credits.lua srb32x/credits.lua > build/testcredits.lua
 srb2 -file build/SCL_SRB32X.pk3 build/testcredits.lua +cheats on +map MAPXC +wait 15 +quit
 ```
 
-Run each gameplay test in a fresh SRB2 2.2.15 single-player session. Use absolute file paths if starting outside the project directory.
+Run each gameplay test in a fresh SRB2 2.2.15 single-player session. Use absolute file paths if starting outside the project directory. Use Automatic mode for the Greenflower underwater camera check.
+
+Run the camera check with 32X Sonic in Automatic and Manual modes, then with regular Sonic in Automatic mode. The test prints the map, skin, active camera and failure count. It checks orbit, recentering, underwater visibility and the three Techno Hill focus triggers. For stock views it compares camera movement, position and aim to SRB2’s own output.
+
+```sh
+srb2 -file build/SCL_SRB32X.pk3 tests/camera.lua +cheats on +skin sonic32x +map MAPX1 +wait 112 +map MAPX2 +wait 112 +map MAPX5 +wait 112 +quit
+```
+
+The other gameplay checks use these commands.
 
 ```sh
 srb2 -file build/SCL_SRB32X.pk3 tests/movement.lua +cheats on +skin sonic32x +map MAPX1 +wait 315 +quit
@@ -116,4 +127,4 @@ The [SRB32X team](https://www.ssntails.srb2.org/srb32x/) created the original 32
 
 The enemy implementation follows the [cartridge actor and animation definitions](https://github.com/SSNTails/d32xr/blob/master/info.c), [enemy routines](https://github.com/SSNTails/d32xr/blob/master/p_enemy.c) and [contact rules](https://github.com/SSNTails/d32xr/blob/master/p_inter.c).
 
-The technical references include the [32X map record definitions](https://github.com/SSNTails/d32xr/blob/master/doomdata.h), [32X level loader](https://github.com/SSNTails/d32xr/blob/master/p_setup.c), [player behavior](https://github.com/SSNTails/d32xr/blob/master/p_user.c), [WAD appender](https://github.com/dgrove727/srb32x-wad-appender), and SRB2's [PK3](https://www.wiki.srb2.org/wiki/PK3) and [level header](https://www.wiki.srb2.org/wiki/Level_header) documentation.
+The technical references include the [32X map record definitions](https://github.com/SSNTails/d32xr/blob/master/doomdata.h), [32X level loader](https://github.com/SSNTails/d32xr/blob/master/p_setup.c), [player behavior](https://github.com/SSNTails/d32xr/blob/master/p_user.c), [chase camera](https://github.com/SSNTails/d32xr/blob/master/p_camera.c), [WAD appender](https://github.com/dgrove727/srb32x-wad-appender), and SRB2's [PK3](https://www.wiki.srb2.org/wiki/PK3) and [level header](https://www.wiki.srb2.org/wiki/Level_header) documentation.
