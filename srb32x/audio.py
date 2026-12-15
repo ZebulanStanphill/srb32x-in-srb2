@@ -166,10 +166,14 @@ def audio(lumps, files):
             header = pack("<4sI8sIHHIIHH4sI", b"RIFF", 36+len(pcm), b"WAVEfmt ", 16,
                           1, 1, 11025, 22050, 2, 16, b"data", len(pcm))
             files[f"Sounds/{name}.wav"] = header + pcm
-    for alias, source in {"SPRING":"B1", "SPRONG":"B1", "ITEMUP":"33", "POP":"3D",
-                          "STRPST":"63", "JUMP":"62", "SPIN":"3C", "SPNDSH":"AB",
-                          "ZOOM":"B6", "SKID":"36", "GASP":"38", "DMPAIN":"6E",
-                          "DROWN":"3B", "SHLDLS":"35"}.items():
+    # Use the native event names directly when nothing calls the numbered
+    # slot. Keep both names where actors or the skin also use that slot.
+    for source, event in {"B1": "SPRING", "3D": "POP", "63": "STRPST", "62": "JUMP",
+                          "3C": "SPIN", "AB": "SPNDSH", "36": "SKID", "38": "GASP",
+                          "3B": "DROWN"}.items():
+        files[f"Sounds/DS{event}.wav"] = files.pop(f"Sounds/DSS3K{source}.wav")
+    files["Sounds/DSSPRONG.wav"] = files["Sounds/DSSPRING.wav"]
+    for alias, source in {"ITEMUP": "33", "ZOOM": "B6", "DMPAIN": "6E", "SHLDLS": "35"}.items():
         files[f"Sounds/DS{alias}.wav"] = files[f"Sounds/DSS3K{source}.wav"]
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):

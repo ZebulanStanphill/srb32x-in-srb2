@@ -8,7 +8,7 @@ import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import gradient, overlay, patch, player_frame, png, sky, sky_mix
-from srb32x.audio import percussion, split_music
+from srb32x.audio import decode_adpcm, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.source import decompress, directory, load, Lump, maps
@@ -210,9 +210,13 @@ class DemoTests(unittest.TestCase):
             self.assertIn(f"Graphics/{key}.png", files)
         for key in ("XINGG0", "XIGNA0", "XIGND0", "XUS1A0", "XWR2J0", "XYSRA1"):
             self.assertIn(f"Sprites/{key}.png", files)
-        for key, source_name in (("SPRING", "S3KB1"), ("ITEMUP", "S3K33"), ("POP", "S3K3D")):
+        for key, source in (("SPRING", "B1"), ("ITEMUP", "33"), ("POP", "3D"), ("SPIN", "3C"),
+                            ("JUMP", "62"), ("SPNDSH", "AB")):
             effect = files[f"Sounds/DS{key}.wav"]
-            self.assertEqual(effect, files[f"Sounds/DS{source_name}.wav"])
+            samples = decode_adpcm(lookup["S3K_"+source].read())
+            self.assertEqual(effect[44:], struct.pack(f"<{len(samples)}h", *samples))
+            if key != "ITEMUP":
+                self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
         for key, sample in (("32GFZ1", 160230), ("32GFZ2", 273420), ("32BOSS", 1100295)):
             track = files[f"Music/O_{key}.ogg"]
