@@ -41,6 +41,14 @@ The input can also be a raw `.32x` or `.bin` image or the original big-endian WA
 
 Every build packages the movement code from `srb32x/player.lua`, the character settings from `srb32x/S_SKIN`, the enemy routines from `srb32x/enemies.lua`, and the object and title animation hooks from `srb32x/world.lua`. Edit those source files and rebuild to change the pack.
 
+## Title demos
+
+With rolling demos enabled, leave the title idle for 18 seconds. SRB2 cycles through Greenflower 1, Techno Hill 1 and the second special stage. After the third replay SRB2 runs its normal intro cycle. Each 30-second replay uses the ROM's controller recording. The 32X steers relative to its camera, so even small differences in camera movement change the route.
+
+For attract playback only, the converter supplements those inputs with player and camera tracks captured from v0.2a. The Lua hook corrects positions, angles and animation, and suppresses incidental damage. Objects and pickups still run in SRB2, so the HUD and enemy interactions can differ. These replays cannot serve as a test of playable physics.
+
+The CSV files in `srb32x/routes` contain the source tic, player x/y/z and yaw, view x/y/z, yaw and pitch, and player animation state. Angles use 65536 units per turn. The converter checks the IDMO hashes and interpolates the samples at 35 Hz. To regenerate the tracks, compile `tools/capture.c` against the [PicoDrive libretro core](https://github.com/libretro/picodrive/tree/1890c2932234c9d30f4cd3851d02228baae8f09e) with its libretro-common include directory. Run the executable with a raw v0.2a ROM path and an empty output directory. The sampler uses the v0.2a SH-2 memory layout and is optional for normal builds.
+
 ## Enemies
 
 The seven campaign maps use 344 enemy and boss placements. The converter keeps the map IDs and uses private sprite slots for their cartridge animations. For both bosses it aligns the separate vehicle and pilot patches by their world origins before combining each view.

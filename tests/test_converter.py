@@ -9,7 +9,7 @@ import zlib
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import gradient, overlay, patch, player_frame, sky, sky_mix
 from srb32x.audio import percussion, split_music
-from srb32x.demo import inputs
+from srb32x.demo import inputs, poses
 from srb32x.geometry import convert_map, expand_reject, signed12
 from srb32x.source import decompress, directory, load, Lump
 
@@ -22,6 +22,17 @@ def read_pwad(data):
 
 
 class CodecTests(unittest.TestCase):
+    def test_demo_tracks(self):
+        for name, start in (("MAP01", (-48, -272, 0)), ("MAP04", (-1184, 5728, 512)),
+                            ("MAP61", (-1600, 1600, 64))):
+            track = list(poses(name, 900))
+            self.assertEqual(len(track), 1050)
+            self.assertEqual(track[0][:3], start)
+            self.assertTrue(all(3 <= p[9] <= 17 or 21 <= p[9] <= 25 or 31 <= p[9] <= 33
+                                for p in track))
+            for a, b in zip(track, track[1:]):
+                self.assertLess(max(abs(a[k]-b[k]) for k in (0, 1, 2, 4, 5, 6)), 80)
+
     def test_demo_button_runs(self):
         header = b"IDMO\0\x04" + struct.pack(">H", 261)
         data = header + bytes([1, 255, 4, 17, 2, 128])
