@@ -1,15 +1,6 @@
 # SRB32X in SRB2 · Features and differences
 
-This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. See the [README](README.md) for setup and [test instructions](README.md#tests).
-
-<details>
-<summary>To agents</summary>
-
-## Keeping this list current
-
-Update the relevant section in the same change as a new feature or behavior change. Describe what the pack does and why it differs from SRB32X. Leave converter history in Git. Keep unresolved issues under known gaps until a fix or a design decision settles them.
-
-</details>
+This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. See the [README](README.md) for setup and [test instructions](CONTRIBUTING.md#tests).
 
 [Ported features](#ported-features) · [Intentional changes](#intentional-changes) · [Intentional omissions](#intentional-omissions) · [Known gaps and verification](#known-gaps-and-verification)
 
@@ -295,4 +286,4 @@ Some graphics, effects and music also replace SRB2 resources outside the convert
 
 ### Test coverage
 
-The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
+The [gameplay checks](CONTRIBUTING.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
