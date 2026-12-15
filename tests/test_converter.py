@@ -10,8 +10,8 @@ from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import gradient, overlay, patch, player_frame, png, sky, sky_mix
 from srb32x.audio import percussion, split_music
 from srb32x.demo import inputs, poses
-from srb32x.geometry import convert_map, expand_reject, signed12
-from srb32x.source import decompress, directory, load, Lump
+from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
+from srb32x.source import decompress, directory, load, Lump, maps
 
 
 def read_pwad(data):
@@ -180,6 +180,11 @@ class DemoTests(unittest.TestCase):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         files, warnings = build(lumps)
         lookup = {l.name: l for l in lumps}
+        chains = chain_paths(maps(lumps)["MAP10"])
+        self.assertEqual(len(chains), 64)
+        self.assertEqual(sum(path[0]-path[1] for path in chains.values()), 143)
+        self.assertIn("Lua/chains.lua", files)
+        self.assertEqual(sum(bool(path[3]) for path in chains.values()), 6)
         palette = lookup["PLAYPALS"].read()[:768]
         available = tuple(palette[i:i+3] for i in range(3, 768, 3))
         for key, count in (("SKY21C1", 99), ("SKY22C1", 40)):

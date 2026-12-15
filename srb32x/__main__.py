@@ -11,7 +11,7 @@ from . import art
 from .audio import audio, music_id
 from .credits import cards
 from .demo import replays
-from .geometry import convert_map, records
+from .geometry import chain_paths, convert_map, records
 from .source import load, maps, metadata
 
 HERE = Path(__file__).parent
@@ -127,6 +127,10 @@ def build(lumps):
             triggers.append(f"MAP{slot}={{" + ",".join(breaks) + "}")
     data = "local breakables = {\n" + ",\n".join(triggers) + "\n}\n"
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
+    paths = chain_paths(stages["MAP10"])
+    data = "local paths = {\n" + "".join(
+        f"    [{i}]={{" + ",".join(map(str, path)) + "},\n" for i, path in paths.items()) + "}\n"
+    files["Lua/chains.lua"] = data.encode() + (HERE/"chains.lua").read_bytes()
     files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
     # Reuse the title backdrop's empty play area behind the full-screen cards.

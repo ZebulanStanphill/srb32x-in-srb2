@@ -207,3 +207,36 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None):
         "SEGS": segs, "SSECTORS": subs, "NODES": nodes, "SECTORS": sector_data,
         "REJECT": expand_reject(parts["REJECT"].read(), len(sectors)), "BLOCKMAP": b"",
     })
+
+
+def chain_paths(parts):
+    """Recover the two rotation vectors packed into Castle Eggman's type 9 lines."""
+    vertices = records(parts, "VERTEXES", ">hh")
+    lines = records(parts, "LINEDEFS", ">4H")
+    sides = records(parts, "SIDEDEFS", "<HBBH")
+    sectors = records(parts, "SECTORS", "<hh5Bx")
+
+    def vector(side):
+        sec, _, low, xy = sides[side]
+        return (signed12(xy), signed12((xy >> 12) << 8 | low), sectors[sec][0]), sectors[sec][4]
+
+    paths = {}
+    for (a, b, front, back), (flags, code, tag) in zip(lines, records(parts, "LDFLAGS", ">HBB")):
+        if code != 9 or back == 65535:
+            continue
+        axis, skip = vector(front)
+        radius, arc = vector(back)
+        length = abs(vertices[a][0]-vertices[b][0])
+        speed = abs(vertices[a][1]-vertices[b][1])
+        # P_SSNMaceRotate uses signed vectors scaled by 128. Precompute
+        # the constant, cosine and sine terms of Rodrigues' rotation in
+        # 16.16 units, keeping the small deviations from unit length.
+        dot = sum(n*r for n, r in zip(axis, radius))
+        norm = sum(a*a for a in axis)
+        bias = [n*dot//32 for n in axis]
+        cosine = [(r*norm-n*dot)//32 for r, n in zip(radius, axis)]
+        sine = [4*(axis[i-2]*radius[i-1]-axis[i-1]*radius[i-2]) for i in range(3)]
+        paths[tag] = (length, min(length, skip), speed, arc if flags & 32 else 0,
+                      *bias, *cosine, *sine)
+    return {index: paths[tag] for index, (_, _, tag, kind, _) in
+            enumerate(records(parts, "THINGS", "<hhHHH")) if kind in (1104, 1107)}
