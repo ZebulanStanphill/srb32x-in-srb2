@@ -92,7 +92,7 @@ def header(name, fields):
     return f"Level {slot}\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
 
 
-def build(lumps):
+def build(lumps, music_codec="opus"):
     stages = maps(lumps)
     info = metadata(lumps)
     if set(stages) != SLOTS.keys() or info.keys() != SLOTS.keys():
@@ -132,7 +132,7 @@ def build(lumps):
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     build_skies(lookup, palette, files, stages, info, SLOTS)
-    audio(lumps, files)
+    audio(lumps, files, music_codec)
     # S_SKIN must precede its animation lumps and follow the global sprites.
     graphics = {}
     art.sprites(lumps, graphics, palette, patches)
@@ -154,6 +154,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="v0.2a ZIP, 32X ROM or big-endian WAD")
     parser.add_argument("-o", "--output", type=Path, default=Path("build/SCL_SRB32X.pk3"))
+    parser.add_argument("--music-codec", choices=("opus", "vorbis"), default="opus",
+                        help="music encoding (default: opus, use vorbis for SRB2 2.2.15 on Windows)")
     parser.add_argument("--inspect", action="store_true", help="list maps without writing files")
     args = parser.parse_args()
     try:
@@ -164,7 +166,7 @@ def main():
             return
         if args.output.resolve() == args.source.resolve() or args.output.suffix.lower() != ".pk3":
             parser.error("choose a separate .pk3 output file")
-        files, warnings = build(lumps)
+        files, warnings = build(lumps, args.music_codec)
         write_pk3(files, args.output)
         for warning in sorted(warnings):
             print(warning, file=sys.stderr)

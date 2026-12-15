@@ -308,7 +308,11 @@ class DemoTests(unittest.TestCase):
             self.assertTrue(song.startswith(b"OggS"))
             self.assertEqual(song[28:38], b"OpusHead\x01\x02")  # version 1, stereo
             self.assertNotIn(b"LOOPPOINT=", song)
-        self.assertEqual(files["Sounds/DSONEUP.ogg"][28:35], b"\x01vorbis")
+        oneup = files["Sounds/DSONEUP.ogg"]
+        self.assertEqual(oneup[28:35], b"\x01vorbis")
+        self.assertIn(b"LOOPPOINT=735", oneup)
+        self.assertIn(b"LOOPSTART=735", oneup)
+        self.assertIn(b"LOOPSTART=800", files["Music/O__1UP.ogg"])
         self.assertIn("Skins/32X/STNDA1.png", files)
         self.assertFalse(any("special 254" in w for w in warnings))
         self.assertEqual(files["Lua/world.lua"].split(b"--", 1)[0].count(b"]={"), 23)

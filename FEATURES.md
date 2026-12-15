@@ -183,7 +183,7 @@ Eight timed cards use the cartridge artwork, fonts, music and fades. The last ca
 | Timing | Movement samples the cartridge’s 30 Hz rules at SRB2’s 35 Hz. Enemy routines run 30 updates per second. The player can start moving without waiting through the cartridge’s full level intro. |
 | Title demos | To limit drift, the converted controller recordings use captured player and camera tracks. Only attract playback corrects position, orientation and animation and suppresses incidental damage. Normal gameplay gets no replay assistance. SRB2 resumes its usual intro cycle after the third demo. |
 | Rendering | The [SRB2 sky renderer](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/r_plane.c#L637-L668) samples one texture. The pack switches between compositions of shared patches as the camera crosses each pixel boundary. Both split-screen views use the primary camera’s sky. Heights outside the outdoor sector range use the nearest available composition. Techno Hill falls back to ordered dithering when the OpenGL color effect is inactive. Pool colormaps approximate the cartridge’s palette shifts. SRB2 keeps its own menus and HUD layout. |
-| Audio | All 16 music tracks and jingles use seekable stereo Ogg Opus at 48 kHz so music can resume quickly after a jingle. The 1-up also has a Vorbis version for SRB2’s **Sound** setting. Other effects use PCM. |
+| Audio | The 16 tracks and jingles use seekable stereo Opus at 48 kHz by default. The [Windows-compatible build](README.md#rebuild) uses Vorbis at 44.1 kHz. Both use Vorbis for the 1-up **Sound** setting and PCM for other effects. |
 
 ## Intentional omissions
 

@@ -1,4 +1,4 @@
-"""Render chip music and external 32X percussion as seekable stereo Ogg Opus."""
+"""Render chip music and external 32X percussion as seekable stereo Ogg tracks."""
 from array import array
 from struct import pack, pack_into, unpack_from
 import ctypes
@@ -130,7 +130,7 @@ def percussion(events, drums, ticks, loop):
     return pcm.tobytes()
 
 
-def render(gme, data, drums, *, sound_effect=False):
+def render(gme, data, drums, codec):
     music, ticks, loop, events = split_music(data)
     chip = synth(gme, music, ticks)
     with tempfile.TemporaryDirectory() as directory:
@@ -140,23 +140,26 @@ def render(gme, data, drums, *, sound_effect=False):
                "-f", "s16le", "-ar", "11025", "-ac", "2", "-i", str(pwm), "-filter_complex",
                "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=false:latency=true",
                "-fflags", "+bitexact"]
-        if sound_effect:
-            # Keep the 1-up compatible with mixers that only support Opus for music.
+        if codec == "vorbis":
             cmd += ["-c:a", "libvorbis", "-q:a", "5"]
-        else:
+            if loop is not None:
+                cmd += ["-metadata", f"LOOPPOINT={loop}", "-metadata", f"LOOPSTART={loop}"]
+        elif codec == "opus":
             cmd += ["-c:a", "libopus", "-ar", "48000", "-b:a", "112k"]
             if loop is not None:
                 # SRB2 assumes 44.1 kHz for LOOPPOINT. Give it milliseconds
                 # and give other players the loop start in 48 kHz Opus samples.
                 cmd += ["-metadata", f"LOOPMS={round(loop*1000/44100)}",
                         "-metadata", f"LOOPSTART={round(loop*48000/44100)}"]
+        else:
+            raise ValueError(f"unsupported music codec: {codec}")
         proc = subprocess.run(cmd+["-f", "ogg", "pipe:1"], input=chip, capture_output=True)
     if proc.returncode:
         raise ValueError("FFmpeg music render: " + proc.stderr.decode())
     return proc.stdout
 
 
-def audio(lumps, files):
+def audio(lumps, files, music_codec):
     gme = load_gme()
     drums = {}
     for i, lump in enumerate(group(lumps, "DS"), 1):
@@ -186,6 +189,9 @@ def audio(lumps, files):
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):
             data = decompress(lump.read())
-            files[f"Music/O_{music_id(lump.name)}.ogg"] = render(gme, data, drums)
+            song = render(gme, data, drums, music_codec)
+            files[f"Music/O_{music_id(lump.name)}.ogg"] = song
             if lump.name == "VGM_1UP":
-                files["Sounds/DSONEUP.ogg"] = render(gme, data, drums, sound_effect=True)
+                # SRB2's Sound setting uses the effect decoder even for a jingle.
+                files["Sounds/DSONEUP.ogg"] = (song if music_codec == "vorbis"
+                                               else render(gme, data, drums, "vorbis"))
