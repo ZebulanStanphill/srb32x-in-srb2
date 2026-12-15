@@ -64,7 +64,9 @@ The reader locates the embedded WAD, follows its directory offsets and expands L
 
 The converter decodes the Castle Eggman chain vectors at build time. Indexed PNGs store only the palette entries each image uses.
 
-Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. The converter mixes them into stereo Ogg Opus tracks at a target of 112 kb/s. It converts VGM wait counts into milliseconds for SRB2’s `LOOPMS` tag and 48 kHz sample offsets for `LOOPSTART`. The separate 1-up sound effect uses Vorbis because [SRB2 supports Opus for music only](https://www.wiki.srb2.org/wiki/Sound_and_music_tutorial#Accepted_sound_formats).
+Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. The converter mixes them into stereo Ogg Opus tracks at a target of 112 kb/s. It converts VGM wait counts into milliseconds for SRB2’s `LOOPMS` tag and 48 kHz sample offsets for `LOOPSTART`.
+
+SRB2’s **Jingle** setting plays the Opus 1-up track. The **Sound** setting plays a separate Vorbis copy for compatibility. SRB2 2.2.15 on macOS also played Opus sound effects in testing, but the [SRB2 format guide](https://www.wiki.srb2.org/wiki/Sound_and_music_tutorial#Accepted_sound_formats) lists Opus support only for music.
 
 The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
 

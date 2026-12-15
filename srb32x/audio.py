@@ -141,7 +141,7 @@ def render(gme, data, drums, *, sound_effect=False):
                "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=false:latency=true",
                "-fflags", "+bitexact"]
         if sound_effect:
-            # SRB2 can play the 1-up as a sound effect, which needs a non-Opus decoder.
+            # Keep the 1-up compatible with mixers that only support Opus for music.
             cmd += ["-c:a", "libvorbis", "-q:a", "5"]
         else:
             cmd += ["-c:a", "libopus", "-ar", "48000", "-b:a", "112k"]
