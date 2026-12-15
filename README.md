@@ -68,6 +68,18 @@ The converter preserves the 256- and 320-pixel sky scroll widths. For [moving sk
 
 See [enemies and bosses](FEATURES.md#enemies-and-bosses) for the behavior of each enemy type and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
 
+## Optional OpenGL sky colors
+
+To restore Techno Hill’s scanline gradients, build the small companion add-on and load it after the standard pack.
+
+```sh
+python3 -m tools.sky_colors SRB32X_v0.2a.zip
+```
+
+Load `build/SCL_SRB32X.pk3` followed by `build/SRB32X-THZ-Color-Test.pk3`. Use OpenGL with **Shaders** and **Sky dome** on, **Nearest** filtering and **Palette rendering** off. The last setting affects the whole game. The add-on never changes saved preferences. Software and OpenGL with palette rendering enabled keep the standard dithered artwork.
+
+This experiment targets the standard 2D skies. It identifies the generated sky textures by sampling their colors, so other palettes, filtering modes or custom sky shaders can interfere. SRB2 can store textures with [five bits per channel](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/sdl/ogl_sdl.c#L164). The shader compares colors at that precision and generates the gradient from the ROM's original interpolation steps.
+
 ## Tests
 
 ```sh
@@ -103,6 +115,12 @@ Load the sky test before the pack with ordinary Sonic in chase view. It moves th
 ```sh
 srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPX1 +wait 21 +map MAPX4 +wait 21 +map MAPX5 +wait 21 +map MAPX6 +wait 21 +map MAPX7 +wait 21 +quit
 srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPY0 +wait 21 +map MAPY1 +wait 21 +map MAPY2 +wait 21 +map MAPY3 +wait 21 +map MAPY4 +wait 21 +map MAPY5 +wait 21 +quit
+```
+
+For the optional OpenGL test, load `tests/sky_colors.lua` first with ordinary Sonic in chase view. Take screenshots at the same camera positions with and without the companion PK3. The clouds and scenery should match while the gradients lose their dither pattern. Repeat with palette rendering enabled to check the fallback. Use a disposable home directory for these settings.
+
+```sh
+srb2 -opengl -file tests/sky_colors.lua build/SCL_SRB32X.pk3 build/SRB32X-THZ-Color-Test.pk3 +cheats on +skin sonic +showhud Off +con_hudtime 0 +gr_shaders On +gr_skydome On +gr_filtermode Nearest +gr_paletterendering Off +map MAPX4 +wait 141 +screenshot +wait 53 +screenshot +wait 12 +map MAPX5 +wait 141 +screenshot +wait 8 +quit
 ```
 
 The other gameplay checks use these commands.

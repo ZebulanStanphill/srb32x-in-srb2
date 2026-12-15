@@ -1,0 +1,24 @@
+#version 120
+uniform sampler2D tex;
+uniform vec4 poly_color;
+varying vec2 plan;
+// BGR555 ramp segments from the SKY21C1 and SKY22C1 tables.
+// GENERATED_RAMPS
+void main() {
+    vec2 uv = gl_TexCoord[0].st;
+    vec4 c = texture2D(tex,uv);
+    float y = floor(fract(uv.y)*1024.0) - floor(plan.y+0.5);
+    vec3 p = c.rgb * 255.0;
+    vec3 rgb5 = floor((p+0.01)/8.0);
+    // A few gradient colors are also used in the tile planes. The
+    // vertical extents disambiguate them across the v0.2a scroll range.
+    if (abs(plan.x-1.0) < 0.1) {
+        bool cloud = y < 500.0 && p.g > 125.0 && p.r > 254.0;
+        bool hill = all(equal(rgb5,vec3(22.0,10.0,10.0))) || all(equal(rgb5,vec3(17.0,5.0,0.0)));
+        if (!cloud && !hill) c.rgb = sky21(max(0.0,y-206.0));
+    } else if (abs(plan.x-2.0) < 0.1) {
+        bool front = p.b < 80.0 || (y >= 466.0 && rgb5.b == 18.0);
+        if (!front) c.rgb = sky22(max(0.0,y-174.0));
+    }
+    gl_FragColor = c * gl_Color * poly_color;
+}

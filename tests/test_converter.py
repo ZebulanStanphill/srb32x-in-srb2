@@ -15,6 +15,7 @@ from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch
 from srb32x.source import decompress, directory, load, Lump, maps
+from tools.sky_colors import shaders
 
 
 def read_pwad(data):
@@ -25,6 +26,23 @@ def read_pwad(data):
 
 
 class CodecTests(unittest.TestCase):
+    def test_optional_sky_shader(self):
+        # Two pairs of held scanlines, then a second segment and a blue tail.
+        table = (bytes([0, 0, 1, 0, 0, 0, 0, 2, 0])
+                 + struct.pack(">BBBhhhBB", 72, 0, 159, 243, 0, -538, 1, 1)
+                 + struct.pack(">BBBhhhBBH", 88, 0, 120, 0, 1, 0, 2, 0, 31 << 10))
+        files = shaders([Lump(k, len(table), False, memoryview(table))
+                         for k in ("SKY21C1", "SKY22C1")])
+        for stage, key in (("VERTEX", "X32V"), ("FRAGMENT", "X32F")):
+            self.assertIn(f"GLSL {stage}\nSky = {key}\n".encode(), files["SHADERS"])
+            self.assertTrue(files["Shaders/sh_"+key].startswith(b"#version 120"))
+        fragment = files["Shaders/sh_X32F"]
+        self.assertIn(b"vec3 sky21(float y)", fragment)
+        self.assertIn(b"vec3 sky22(float y)", fragment)
+        self.assertIn(b"floor((y-0.)/2.)*vec3(243.,0.,-538.)", fragment)
+        self.assertIn(b"else if(y < 7.)", fragment)
+        self.assertIn(b"else return vec3(0.,0.,255.)", fragment)
+
     def test_cartridge_flat_rotation(self):
         # Asymmetric pixels distinguish a quarter turn from a transpose.
         for index in (7, 46, 77, 78, 108):
