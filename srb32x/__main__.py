@@ -2,13 +2,14 @@
 import argparse
 from pathlib import Path
 import re
+from statistics import median
 import struct
 import sys
 import zipfile
 
 from . import art
 from .audio import audio, music_id
-from .geometry import convert_map
+from .geometry import convert_map, records
 from .source import load, maps, metadata
 
 HERE = Path(__file__).parent
@@ -16,10 +17,13 @@ COURSE = ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06", "MAP10"]
 SPECIAL = [f"MAP{i}" for i in range(60, 66)]
 SLOTS = {**{name: f"X{i}" for i, name in enumerate(COURSE, 1)},
          **{name: f"Y{i}" for i, name in enumerate(SPECIAL)}, "MAP30": "XT"}
+# 32X title turns 1/512 revolution per frame at 20 Hz. SRB2 uses
+# 1/64 degree per tic at 35 Hz, rounded to the nearest integer.
 MAINCFG = """MainCfg
 GameData = srb32x.dat
 ExtraLifeTics = 116
 TitleMap = XT
+TitleScrollXSpeed = 26
 TitlePicsMode = User
 TitlePicsName = X32TITLE
 TitlePicsScale = 1
@@ -35,9 +39,16 @@ PicName = X32CHAR
 DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_BLUE
 TagOutlineColor = SKINCOLOR_YELLOW
-PlayerText = Jump again to home in on a nearby target. Hold Spin at a standstill to charge, then release to dash.
+PlayerText = Jump twice to home in. Hold Spin to charge a dash.
 #
 """
+
+
+def sky_id(name, fields):
+    # The title and special stages reuse layers at different elevations.
+    if name == "MAP30" or name in SPECIAL:
+        return 3200 + int(fields["mapnumber"])
+    return 3200 + int(fields["sky"][3:])
 
 
 def header(name, fields):
@@ -50,7 +61,7 @@ def header(name, fields):
     values = {
         "LevelName": title, "TypeOfLevel": "Singleplayer,Co-op",
         "NextLevel": SLOTS[next_map] if next_map else "Title",
-        "SkyNum": 3200 + int(fields["sky"][3:]),
+        "SkyNum": sky_id(name, fields),
         "Music": music_id(fields["music"]), "MusicInter": "_CLEAR",
         "LevelSelect": 1, "NoVisitNeeded": "true",
     }
@@ -62,7 +73,8 @@ def header(name, fields):
     else:
         values.update(Act=int(fields["act"]), SaveGame="true")
     if "afterbossmusic" in fields:
-        values.update(MusicPostBoss=music_id(fields["afterbossmusic"]), BonusType="Boss", StartRings=10)
+        values.update(MusicPostBoss=music_id(fields["afterbossmusic"]), BonusType="Boss",
+                      WarningTitle="true", StartRings=10)
     if "weather" in fields:
         values.update(Weather=int(fields["weather"]))
     return f"Level {slot}\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
@@ -82,9 +94,13 @@ def build(lumps):
     for name, slot in SLOTS.items():
         fields = info[name]
         sky = fields["sky"].upper()
-        path = f"Textures/SKY{3200 + int(sky[3:])}.png"
+        path = f"Textures/SKY{sky_id(name, fields)}.png"
         if path not in files:
-            files[path] = art.sky(lookup, sky, palette, fields)
+            # Freeze the independent parallax layers at a representative
+            # outdoor camera height, using the 32X chase view's eye offset.
+            floors = [s[0] for s in records(stages[name], "SECTORS", "<hh5Bx") if s[3] == 255]
+            eye_z = int(median(floors)) + 81 if floors else 0
+            files[path] = art.sky(lookup, sky, palette, fields, eye_z)
         files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings)
     files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()

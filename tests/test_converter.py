@@ -4,9 +4,10 @@ import struct
 import tempfile
 import unittest
 import zipfile
+import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import overlay, patch, player_frame
+from srb32x.art import gradient, overlay, patch, player_frame, sky, sky_mix
 from srb32x.audio import percussion, split_music
 from srb32x.geometry import convert_map, expand_reject, signed12
 from srb32x.source import decompress, directory, load, Lump
@@ -104,6 +105,24 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
         self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
         self.assertEqual(struct.unpack_from("<HH", lumps["SEGS"], 20), (1, 2))
+
+    def test_sky_alignment(self):
+        # At angle zero the center samples column 128. Put a single
+        # pixel there one line above the console's waterline.
+        data = bytearray(struct.pack(">BBH", 0, 128, 0)*1024 + b"\x01")
+        struct.pack_into(">BBH", data, 128*4, 1, 127, 0)
+        lumps = {"SKY": Lump("SKY", len(data), False, memoryview(data))}
+        palette = b"".join(bytes([i])*3 for i in range(256))
+        for level, offset, waterline in (("30", -52, 13), ("1", -30, 8)):
+            png = sky(lumps, "SKY", palette, dict(mapnumber=level, skyoffsety=offset,
+                                                  skytopcolor=2, skybottomcolor=3))
+            width, height = struct.unpack_from(">II", png, 16)
+            pixels = zlib.decompress(png[41:-16])
+            stride = 1+width*3
+            line = (height//2+waterline)*stride+1
+            self.assertEqual(pixels[line-stride:line-stride+6], bytes([1]*3+[2]*3))
+            self.assertEqual(pixels[line:line+3], bytes([3]*3))
+            self.assertGreaterEqual(height//2, 256)
 
     def test_pk3_order(self):
         files = {"Maps/A": b"", "Textures/B": b"", "Maps/C": b"",
