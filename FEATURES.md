@@ -5,7 +5,7 @@ This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. See th
 <details>
 <summary>To agents</summary>
 
-**Keeping this list current**
+## Keeping this list current
 
 Update the relevant section in the same change as a new feature or behavior change. Describe what the pack does and why it differs from SRB32X. Leave converter history in Git. Keep unresolved issues under known gaps until a fix or a design decision settles them.
 
@@ -42,29 +42,31 @@ All 14 maps from the demo are included. Seven are campaign acts, six are special
 
 ### 32X Sonic
 
-**Appearance:**
+#### Appearance
 
 32X Sonic uses the cartridge’s player frames, including waiting, running, rolling, charging, springing, falling, riding, taking damage and drowning. The life icon comes from the cartridge face graphic.
 
-**Gas pedal:**
+#### Gas pedal
 
 Hold **Custom 1** as 32X Sonic to drive forward. In Automatic mode, turn the camera to steer. Directional input reduces the [pedal’s forward influence](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1319-L1408) to one quarter and holding the pedal disables the extra braking when reversing. The pedal preserves momentum when landing and lets a roll coast without adding thrust. Other characters and saved bindings are unaffected.
 
-**Ground movement:**
+#### Ground movement
 
 Acceleration, turning, braking, coasting, rolling drag and spindash charging follow the 32X movement rules. Rolling starts at five units per cartridge tick. Sonic keeps his roll and momentum when landing after rolling off a ledge.
 
-**Jumping:**
+#### Jumping
 
 A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. Water changes the jump arc, and the boost on leaving the water carries through the rest of the jump. This matters at the underwater token ledge in Greenflower Act 2.
 
-**Homing:**
+#### Homing
 
 A missed lock leaves the air move available. Destroying a target gives Sonic a curled rebound and another chance to home in.
 
-**Clearance:**
+#### Clearance
 
 Sonic rolls automatically in gaps that fit his 31-unit rolling height but block his 48-unit standing height. He keeps moving until he can stand.
+
+#### Springs and grab chains
 
 | Contact | 32X Sonic’s response |
 | --- | --- |
@@ -84,31 +86,31 @@ With **32X Sonic** and **Automatic** selected, movement follows the chase camera
 
 ### Level objects and setpieces
 
-**Breakable walls:**
+#### Breakable walls
 
 Rolling into one of the 23 breakable lines opens the floor or ceiling to the neighboring height and scatters debris.
 
-**Water:**
+#### Water
 
 Pools stay opaque and extend to the lowest tagged floor. Underwater colors apply only to the pool control sectors.
 
-**Greenflower:**
+#### Greenflower
 
 The Act 2 three-spring relay uses the cartridge launch arcs. The lake and underwater cave have separate water volumes.
 
-**Techno Hill:**
+#### Techno Hill
 
 Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height.
 
-**Castle Eggman:**
+#### Castle Eggman
 
 The original rotation axes drive 56 swinging hazards, 143 links and eight grab points.
 
-**Boss exits:**
+#### Boss exits
 
 Both arenas raise a capsule and yellow button after the boss dies. Landing on the button opens the capsule and ends the act.
 
-**Items and scenery:**
+#### Items and scenery
 
 Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign.
 
@@ -116,11 +118,11 @@ Cartridge art and frame sequences cover rings and scattered rings, tokens, blue 
 
 The converter reads the three [special 200 wall contacts](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_slide.c#L231-L239) from the maps and clears SRB2’s unrelated light block action. Each line fires once per map load. Any playable character can trigger them without rolling. The messages use the cartridge menu font.
 
-**Act 1, MAP01 line 1110:**
+#### Act 1, MAP01 line 1110
 
 After the [32X credits begin](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/f_main.c#L99-L107), return to Greenflower and touch the brick wall at (1664, 4352). The original visitor appears, and 32X Sonic’s Automatic camera tracks him. The [five lines of dialogue](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/st_main.c#L610-L660) each last one second. You can still move. The warp goes directly to Castle Eggman Act 1, skipping the score tally and clearing queued tokens.
 
-**Act 2, MAP02 lines 858 and 1172:**
+#### Act 2, MAP02 lines 858 and 1172
 
 Touch either half of the diagonal wall at (6887, 3075) to see “Go away! Dave’s not here. *B^D” for four seconds. Touching the other half restarts the timer. No clear is required.
 
@@ -136,35 +138,35 @@ The seven campaign maps contain 344 enemy and boss placements. The pack uses sep
 
 ### Graphics, sound and presentation
 
-**Level art:**
+#### Level art
 
 Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon.
 
-**Vertical sky parallax:**
+#### Vertical sky parallax
 
 Techno Hill Acts 1 and 2, Castle Eggman Act 1 and Special Stages 2, 4, 5 and 6 use the [cartridge’s height-dependent scrolling](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marsnew.c#L706-L743). In Techno Hill Act 1 a 128-unit climb moves the gradient and clouds down one pixel, the lower hills two and the towers four. The converter preserves the [split in the back plane](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/src-md/crt0.s#L3237-L3256). All characters, camera modes and attract demos use the effect. Greenflower, the title and Special Stages 1 and 3 keep their fixed layers.
 
-**[Automatic OpenGL sky colors](README.md#automatic-opengl-sky-colors):**
+#### [Automatic OpenGL sky colors](README.md#automatic-opengl-sky-colors)
 
 The bundled shader reconstructs the 99-color and 40-color Techno Hill gradients from the cartridge tables, including the Act 1 sky in Special Stage 2. It recognizes [16-bit and 32-bit textures](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/sdl/ogl_sdl.c#L164). The visible range changes with camera height and viewing angle. The effect requires custom shaders, the sky dome, nearest filtering and palette rendering off.
 
-**Interface:**
+#### Interface
 
 Cartridge graphics cover score, time, rings, lives, emeralds, special-stage indicators, level cards, warnings, results and Game Over. All seven campaign acts have thumbnails.
 
-**Title:**
+#### Title
 
 The opening five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
 
-**Demos:**
+#### Demos
 
 With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2.
 
-**Audio:**
+#### Audio
 
 The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. Music uses the source loop points and supports resuming after jingles.
 
-**Credits:**
+#### Credits
 
 Eight timed cards use the cartridge artwork, fonts, music and fades. The last card flashes earned emeralds and dims missing ones. It shows “TRY AGAIN” until all six are collected, then “GOT THEM ALL”.
 
@@ -185,19 +187,19 @@ Eight timed cards use the cartridge artwork, fonts, music and fades. The last ca
 
 ## Intentional omissions
 
-**Greenflower Act 2 spikes:**
+### Greenflower Act 2 spikes
 
 MAP02 contains 165 placements of object type 523. The [32X loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L517-L555) skips types missing from the [cartridge object table](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c). [SRB2 recognizes 523 as a spike](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/info.c#L8061-L8063), so the converter omits these placements from MAPX2. They are map objects, independent of the [inactive linedef specials](#inactive-linedef-specials).
 
-**Hardware rendering tricks:**
+### Hardware rendering tricks
 
 The pack does not reproduce live scanline palette changes or the cartridge’s dynamic floor visibility system. It uses the composed skies and SRB2 water volumes described above.
 
-**Gameplay systems left to SRB2:**
+### Gameplay systems left to SRB2
 
 SRB2 handles world collision, moving platforms, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
 
-**A bundled copy of the SRB2 credits:**
+### A bundled copy of the SRB2 credits
 
 The native credits destination follows the installed version of the game.
 
@@ -231,17 +233,19 @@ The [32X map format](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d
 
 Of the 19,646 linedefs across all 14 maps, 658 have a nonzero special. In addition to the **71** actions cleared above, **66** have no effect on the 32X for the following reasons. The converter applies the standard mappings to these 66 lines.
 
-**61 lack a target sector:**
+##### 61 lack a target sector
 
 The [32X sector lookup](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L389-L396) finds no matching tag for these solid floors (100), water volumes (120), crumbling platforms (170 and 179), scrolling floors (250) and conveyors (251).
 
-**Four Techno Hill 2 triggers have no caller:**
+##### Four Techno Hill 2 triggers have no caller
 
 No [executor call](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L621-L750) supplies tag 255 to these repeatable triggers (230). Their control sectors contain only the inactive sound and polyobject actions listed above.
 
-**One Techno Hill 1 line lacks a handler:**
+##### One Techno Hill 1 line lacks a handler
 
 Line 1200 uses special 101, a solid 3D floor without a shadow in SRB2. The cartridge has no setup case for it. Its sector tag 137 is also absent. It is counted once.
+
+#### Linedefs by map
 
 Techno Hill 1 also defines the same solid floor twice. Lines 3943 and 4098 both use control sector 586 and target tag 77. The cartridge processes both, so this duplicate is separate from the unused actions.
 
@@ -281,14 +285,14 @@ These checks cover missing handlers, targets and trigger sources. They do not es
 
 ## Known gaps and verification
 
-**Possible differences:**
+### Possible differences
 
 Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 
-**Shared resources:**
+### Shared resources
 
 Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
 
-**Test coverage:**
+### Test coverage
 
 The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
