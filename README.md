@@ -83,6 +83,13 @@ SRB32X_INPUT=/path/to/SRB32X_v0.2a.zip python3 -m unittest -v
 
 The first command runs synthetic codec, geometry, and PK3 ordering tests. The second also builds the real archive and checks map coverage, start flags, BSP counts, visibility table sizes, exits, music, sphere availability, sky alignment, Techno Hill gradient coverage, water isolation and narrow sprite dimensions.
 
+The credits test captures the HUD drawing calls for all 64 combinations, both flash frames, and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
+
+```sh
+cat tests/credits.lua srb32x/credits.lua > build/testcredits.lua
+srb2 -file build/SCL_SRB32X.pk3 build/testcredits.lua +cheats on +map MAPXC +wait 15 +quit
+```
+
 Run each gameplay test in a fresh SRB2 2.2.15 single-player session. Use absolute file paths if starting outside the project directory.
 
 ```sh
