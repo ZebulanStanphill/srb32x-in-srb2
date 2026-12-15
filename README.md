@@ -92,7 +92,7 @@ srb2 -file build/SCL_SRB32X.pk3 build/testcredits.lua +cheats on +map MAPXC +wai
 
 Run each gameplay test in a fresh SRB2 2.2.15 single-player session. Use absolute file paths if starting outside the project directory. Use Automatic mode for the Greenflower underwater camera check.
 
-Run the camera check with 32X Sonic in Automatic and Manual modes, then with regular Sonic in Automatic mode. The test prints the map, skin, active camera and failure count. It checks orbit, recentering, underwater visibility and the three Techno Hill focus triggers. For stock views it compares camera movement, position and aim to SRB2’s own output.
+Run the camera check with 32X Sonic in Automatic and Manual modes, then with regular Sonic in Automatic mode. The test prints the map, character, active camera and failure count. It checks orbit, recentering, underwater visibility and the three Techno Hill focus triggers. For stock views it compares camera movement, position and aim to SRB2’s own output.
 
 ```sh
 srb2 -file build/SCL_SRB32X.pk3 tests/camera.lua +cheats on +skin sonic32x +map MAPX1 +wait 112 +map MAPX2 +wait 112 +map MAPX5 +wait 112 +quit
