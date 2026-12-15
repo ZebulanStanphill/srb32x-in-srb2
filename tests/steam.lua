@@ -30,7 +30,7 @@ addHook("ThinkFrame",function()
             end
         end
         if t == 110 then
-            check(launch and launch >= 33 and launch <= 35,"steam startup")
+            check(launch and launch >= 26 and launch <= 28,"steam startup")
             check(bursts == 3,"steam burst count")
             -- 40 ascending steps of 20, 19.5, ... 0.5 map units.
             check(peak == (576+410)*F,"steam apex")

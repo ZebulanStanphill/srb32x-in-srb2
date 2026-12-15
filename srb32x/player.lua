@@ -88,7 +88,11 @@ end,MT_STEAM)
 addHook("MobjThinker",function(jet)
     if not ventMap() then return end
     local time = leveltime*HZ/TICRATE
-    if not jet.x32burst then jet.x32burst = 28+P_RandomKey(2) end
+    -- At the first recorded input the cartridge has already run its
+    -- four-second level intro. Spawn tics are randomized to one or two.
+    if not jet.x32burst then
+        jet.x32burst = 27+P_RandomKey(2)-(4*HZ+1)%29
+    end
     local phase = (time+29-jet.x32burst)%29
     jet.frame = min(6,phase/2)
     if phase >= 14 then jet.flags2 = $|MF2_DONTDRAW
