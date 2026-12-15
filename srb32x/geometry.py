@@ -1,0 +1,157 @@
+"""Expand the compact map records into a classic SRB2 binary PWAD."""
+import math
+from struct import iter_unpack, pack, calcsize
+
+# 32X stores some SRB2 executor and scroller numbers in a single byte.
+LINE_TYPES = {
+    0: 0, 9: 9, 48: 500, 53: 53, 54: 54, 55: 55, 60: 60, 61: 61, 62: 62,
+    100: 100, 101: 101, 105: 105, 120: 120, 140: 140, 160: 160, 170: 170,
+    178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
+    221: 422, 222: 407, 230: 300, 231: 301, 232: 302, 249: 504, 250: 510, 251: 530,
+}
+SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 6, 7: 7, 13: 13, 64: 64, 80: 80, 255: 0}
+
+
+def pwad(entries):
+    body = bytearray()
+    table = bytearray()
+    for name, data in entries.items():
+        table += pack("<II8s", 12 + len(body), len(data), name.encode("ascii"))
+        body += data
+    return pack("<4sII", b"PWAD", len(entries), 12 + len(body)) + body + table
+
+
+def records(parts, name, fmt):
+    data = parts[name].read()
+    if not data or len(data) % calcsize(fmt):
+        raise ValueError(f"{name}: invalid size {len(data)} for {fmt} records")
+    return list(iter_unpack(fmt, data))
+
+
+def signed12(n):
+    return ((n & 4095) ^ 2048) - 2048
+
+
+def bounds(points):
+    xs, ys = zip(*points)
+    return max(ys), min(ys), min(xs), max(xs)
+
+
+def bsp(parts, vertices, lines):
+    # Each subsector includes its sector number. The final entry is a sentinel.
+    segs = records(parts, "SEGS", ">4H")
+    subs = records(parts, "SSECTORS", ">HH")
+    nodes = records(parts, "NODES", ">4h4H")
+    if subs[0][0] or subs[-1][0] != len(segs) or len(subs) != len(nodes) + 2:
+        raise ValueError("inconsistent subsector sentinel or node count")
+    output = bytearray()
+    for a, b, packed, line in segs:
+        side = packed & 1
+        if line >= len(lines) or lines[line][2+side] == 65535:
+            raise ValueError("seg references absent line or side")
+        x, y = vertices[a]
+        u, v = vertices[b]
+        angle = round(math.atan2(v-y, u-x) * 65536 / math.tau) & 65535
+        output += pack("<6H", a, b, angle, line, side, packed >> 1)
+
+    # Recompute exact child bounds from seg endpoints. The ROM only stores
+    # four-bit deltas relative to its parent's box.
+    subsectors = bytearray()
+    boxes = {}
+    for i, ((start, _), (end, _)) in enumerate(zip(subs, subs[1:])):
+        if not start < end <= len(segs):
+            raise ValueError("invalid subsector range")
+        subsectors += pack("<HH", end-start, start)
+        boxes[i | 0x8000] = bounds(vertices[v] for seg in segs[start:end] for v in seg[:2])
+    tree = bytearray()
+    for i, (x, y, dx, dy, a, b, _, _) in enumerate(nodes):
+        if a not in boxes or b not in boxes:
+            raise ValueError("bad BSP child or out-of-order node")
+        left, right = boxes[a], boxes[b]
+        tree += pack("<12h2H", x, y, dx, dy, *left, *right, a, b)
+        boxes[i] = tuple(fn(l, r) for fn, l, r in zip((max, min, min, max), left, right))
+    return output, subsectors, tree
+
+
+def expand_reject(data, count):
+    """Mirror the packed upper triangle into SRB2's full visibility table."""
+    if len(data) != (count * (count + 1) + 15) // 16:
+        raise ValueError("wrong size for triangular REJECT matrix")
+    matrix = bytearray((count * count + 7) // 8)
+    bit = 0
+    for a in range(count):
+        for b in range(a, count):
+            if data[bit >> 3] & (1 << (bit & 7)):
+                ab, ba = a*count + b, b*count + a
+                matrix[ab >> 3] |= 1 << (ab & 7)
+                matrix[ba >> 3] |= 1 << (ba & 7)
+            bit += 1
+    return matrix
+
+
+def convert_map(slot, parts, walls, flats, warnings):
+    def translate(table, kind, code):
+        if code not in table:
+            warnings.add(f"{slot}: disabled unknown {kind} special {code}")
+        return table.get(code, 0)
+
+    vertices = records(parts, "VERTEXES", ">hh")
+    lines = records(parts, "LINEDEFS", ">4H")
+    flags = records(parts, "LDFLAGS", ">HBB")
+    sides = records(parts, "SIDEDEFS", "<HBBH")
+    textures = records(parts, "SIDETEX", "BBB")
+    sectors = records(parts, "SECTORS", "<hh5Bx")
+    things = records(parts, "THINGS", "<hhHHH")
+    if not any(t[3] & 4095 == 1 for t in things):
+        raise ValueError("missing player start")
+    if len(flags) != len(lines):
+        raise ValueError("LINEDEFS and LDFLAGS have different record counts")
+    # The console stores legacy difficulty bits on two player starts. In
+    # SRB2 bit 1 would instead place the player upside down on the ceiling.
+    thing_data = bytearray()
+    for x, y, angle, kind, options in things:
+        if 1 <= (kind & 4095) <= 32:
+            options &= ~7
+            if slot == "XT":
+                # SRB2 places the title camera at the start's exact Z.
+                options = 32 << 4
+        thing_data += pack("<hhHHH", x, y, angle, kind, options)
+
+    linedefs = bytearray()
+    actions = {}
+    for (a, b, front, back), (bits, code, tag) in zip(lines, flags):
+        if max(a, b) >= len(vertices) or front >= len(sides) or (back != 65535 and back >= len(sides)):
+            raise ValueError("linedef references absent vertex or side")
+        # Discard renderer culling flags, restore two-sided bit from geometry.
+        bits &= 0x65B
+        if back != 65535:
+            bits |= 4
+        if code == 215:
+            # Provide a private sidedef so a shared texture is not overwritten.
+            actions[len(sides)] = b"X32DROP"
+            sides.append(sides[front])
+            front = len(sides) - 1
+        linedefs += pack("<7H", a, b, bits, translate(LINE_TYPES, "line", code), tag, front, back)
+
+    sidedefs = bytearray()
+    for i, (sector, index, low_y, xy) in enumerate(sides):
+        if sector >= len(sectors) or index >= len(textures):
+            raise ValueError("invalid sidedef sector or texture tuple")
+        top, mid, bottom = textures[index]
+        x, y = signed12(xy), signed12((xy >> 12) << 8 | low_y)
+        names = (actions[i], b"-", b"-") if i in actions else (walls[top], walls[bottom], walls[mid])
+        sidedefs += pack("<hh8s8s8sH", x, y, *names, sector)
+
+    sector_data = bytearray()
+    for floor, ceiling, f, c, light, code, tag in sectors:
+        sector_data += pack("<hh8s8sHHH", floor, ceiling, flats[f], flats[c], light,
+                            translate(SECTOR_TYPES, "sector", code), tag)
+
+    segs, subs, nodes = bsp(parts, vertices, lines)
+    # Empty BLOCKMAP asks SRB2 to build a fresh collision grid on load.
+    return pwad({
+        "MAP" + slot: b"", "THINGS": thing_data, "LINEDEFS": linedefs,
+        "SIDEDEFS": sidedefs, "VERTEXES": b"".join(pack("<hh", *p) for p in vertices),
+        "SEGS": segs, "SSECTORS": subs, "NODES": nodes, "SECTORS": sector_data,
+        "REJECT": expand_reject(parts["REJECT"].read(), len(sectors)), "BLOCKMAP": b"",
+    })
