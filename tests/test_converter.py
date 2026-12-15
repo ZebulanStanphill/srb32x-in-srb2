@@ -1,0 +1,128 @@
+import os
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+import zipfile
+
+from srb32x.__main__ import build, SLOTS, write_pk3
+from srb32x.art import patch, player_frame
+from srb32x.audio import standard_vgm
+from srb32x.geometry import convert_map, expand_reject, signed12
+from srb32x.source import decompress, directory, load, Lump
+
+
+def read_pwad(data):
+    kind, count, pos = struct.unpack_from("<4sII", data)
+    assert kind == b"PWAD" and pos + count*16 == len(data)
+    return {key.rstrip(b"\0").decode(): data[offset:offset+size]
+            for offset, size, key in struct.iter_unpack("<II8s", data[pos:])}
+
+
+class CodecTests(unittest.TestCase):
+    def test_rom_header_and_bounds(self):
+        image = b"IWAD" + bytes(20) + struct.pack(">4sIIII8s", b"IWAD", 1, 12, 28, 3, b"TEST") + b"xyz"
+        self.assertEqual(directory(image)[0].read(), b"xyz")
+        with self.assertRaises(ValueError):
+            directory(image[:-1])
+
+    def test_lzexe(self):
+        # One literal followed by a distance-one short copy and end marker.
+        self.assertEqual(decompress(b"\x41\0A\xff\0\0\0", 3), b"AAA")
+        with self.assertRaises(ValueError):
+            decompress(b"\x41\0A\xff\0\0\0", 4)
+        with self.assertRaises(ValueError):
+            decompress(b"\0\0\xff")
+        with self.assertRaises(ValueError):
+            decompress(b"\x01")
+
+    def test_patch_and_mirror(self):
+        header = struct.pack(">HHhhHBBHB", 1, 3, -1, 2, 10, 1, 2, 0, 255)
+        rows, origin = patch(header, b"ab")
+        self.assertEqual((rows, origin), ([b"\0", b"a", b"b"], (-1, 2)))
+        self.assertEqual(player_frame("PLAYD2H8"), "WALKA2E8")
+        self.assertEqual(player_frame("PLAYa1"), "EDGEA1")
+        with self.assertRaises(ValueError):
+            patch(header, b"a")
+
+    def test_vgm_percussion_and_loop(self):
+        data = bytearray(128)
+        data[:4] = b"Vgm "
+        struct.pack_into("<I", data, 52, 76)
+        struct.pack_into("<I", data, 28, 128-28)
+        data += bytes([0x95, 1, 1, 64, 128, 0x77, 0x66])
+        struct.pack_into("<I", data, 4, len(data)-4)
+        result = standard_vgm(data, {1: [256, -256]})
+        self.assertEqual(result[128:137], b"\x67\x66\0\x02\0\0\0\x81\x7f")
+        self.assertEqual(result[28+struct.unpack_from("<I", result, 28)[0]], 0xe0)
+        self.assertTrue(result.endswith(b"\x84\x84\x66"))
+
+    def test_reject_matrix(self):
+        # Upper triangle for three sectors, only sectors zero and two occluded.
+        self.assertEqual(expand_reject(b"\x04", 3), b"\x44\x00")
+        with self.assertRaises(ValueError):
+            expand_reject(b"\x00", 4)
+
+    def test_map_expansion(self):
+        self.assertEqual(signed12(0xfff), -1)
+        data = {
+            "VERTEXES": struct.pack(">hhhh", 0, -8, 32, 24),
+            "LINEDEFS": struct.pack(">4H", 0, 1, 0, 0),
+            "LDFLAGS": struct.pack(">HBB", 32, 232, 4),
+            "SIDEDEFS": struct.pack("<HBBH", 0, 0, 254, 0xffff),
+            "SIDETEX": bytes([1, 2, 3]),
+            "SECTORS": struct.pack("<hh5Bx", -16, 160, 1, 255, 192, 1, 4),
+            "THINGS": struct.pack("<hhHHH", 1, 2, 90, 1, 7),
+            "SEGS": struct.pack(">8H", 0, 1, 0, 0, 1, 0, 5, 0),
+            "SSECTORS": struct.pack(">6H", 0, 0, 1, 0, 2, 0),
+            "NODES": struct.pack(">4h4H", 0, -8, 32, 32, 32768, 32769, 0, 0),
+            "REJECT": b"\0",
+        }
+        parts = {k: Lump(k, len(v), False, memoryview(v)) for k, v in data.items()}
+        lumps = read_pwad(convert_map("X2", parts, {1:b"T", 2:b"M", 3:b"B"},
+                                      {1:b"F", 255:b"F_SKY1"}, set()))
+        self.assertEqual(struct.unpack("<7H", lumps["LINEDEFS"]), (0, 1, 4, 302, 4, 0, 0))
+        self.assertEqual(struct.unpack_from("<hh", lumps["SIDEDEFS"]), (-1, -2))
+        self.assertEqual(lumps["SIDEDEFS"][4:28:8], b"TBM")
+        self.assertEqual(lumps["THINGS"][-2:], b"\0\0")
+        self.assertEqual(struct.unpack_from("<H", lumps["SECTORS"], 22)[0], 0x2000)
+        self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
+        self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
+        self.assertEqual(struct.unpack_from("<HH", lumps["SEGS"], 20), (1, 2))
+
+    def test_pk3_order(self):
+        files = {"Maps/A": b"", "Textures/B": b"", "Maps/C": b"",
+                 "Skins/32X/S_SKIN": b"", "Skins/32X/DEADA0": b""}
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)/"out.pk3"
+            write_pk3(files, output)
+            with zipfile.ZipFile(output) as z:
+                self.assertEqual(z.namelist()[:2], ["Maps/A", "Maps/C"])
+                self.assertEqual(z.namelist()[2], "Skins/32X/S_SKIN")
+
+
+@unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
+class DemoTests(unittest.TestCase):
+    def test_complete_demo(self):
+        files, warnings = build(load(Path(os.environ["SRB32X_INPUT"])))
+        self.assertEqual(len([n for n in files if n.startswith("Music/")]), 16)
+        self.assertIn("Skins/32X/STNDA1.png", files)
+        soc = files["SOC/32X.soc"].decode()
+        self.assertIn("NextLevel = X7", soc.split("Level X6\n")[1].split("\n\n")[0])
+        self.assertIn("LevelName = Castle Eggman", soc)
+        self.assertEqual(soc.count("SpecialStageSpheres"), 6)
+        self.assertEqual(soc.count("SpecialStageTime"), 6)
+        for slot in SLOTS.values():
+            m = read_pwad(files[f"Maps/MAP{slot}.wad"])
+            self.assertEqual(next(iter(m)), "MAP"+slot)
+            self.assertEqual(len(m["SSECTORS"])//4, 1+len(m["NODES"])//28)
+            sectors = len(m["SECTORS"]) // 26
+            self.assertEqual(len(m["REJECT"]), (sectors*sectors+7)//8)
+            things = list(struct.iter_unpack("<hhHHH", m["THINGS"]))
+            self.assertTrue(any(t[3] == 1 and not (t[4] & 2) for t in things))
+            if slot.startswith("Y"):
+                goal = int(soc.split("Level "+slot+"\n")[1].split("SpecialStageSpheres = ")[1].split()[0])
+                self.assertGreaterEqual(sum(t[3] & 4095 == 1706 for t in things), goal)
+            if slot in ("X1", "X2", "X4", "X5", "X7"):
+                self.assertIn(8192, {s[0] for s in struct.iter_unpack("<22xH2x", m["SECTORS"])})
+        self.assertFalse(any("sector" in w for w in warnings))
