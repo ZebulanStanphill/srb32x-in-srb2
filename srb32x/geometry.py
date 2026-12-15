@@ -119,7 +119,11 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None):
     # SRB2 bit 1 would instead place the player upside down on the ceiling.
     thing_data = bytearray()
     for x, y, angle, kind, options in things:
-        if 1 <= (kind & 4095) <= 32:
+        # v0.2a skips these leftover GFZ2 objects. SRB2 would spawn spikes.
+        thing_type = kind & 4095
+        if slot == "X2" and thing_type == 523:
+            continue
+        if 1 <= thing_type <= 32:
             options &= ~7
             if slot == "XT":
                 # SRB2 places the title camera at the start's exact Z.

@@ -128,7 +128,9 @@ class CodecTests(unittest.TestCase):
             "SIDEDEFS": struct.pack("<HBBH", 0, 0, 254, 0xffff),
             "SIDETEX": bytes([1, 2, 3]),
             "SECTORS": struct.pack("<hh5Bx", -16, 160, 1, 255, 192, 1, 4),
-            "THINGS": struct.pack("<hhHHH", 1, 2, 90, 1, 7),
+            "THINGS": (struct.pack("<hhHHH", 1, 2, 90, 1, 7)
+                       + struct.pack("<hhHHH", 4, 5, 0, 523 | 0x1000, 0)
+                       + struct.pack("<hhHHH", 6, 7, 0, 300, 1)),
             "SEGS": struct.pack(">8H", 0, 1, 0, 0, 1, 0, 5, 0),
             "SSECTORS": struct.pack(">6H", 0, 0, 1, 0, 2, 0),
             "NODES": struct.pack(">4h4H", 0, -8, 32, 32, 32768, 32769, 0, 0),
@@ -140,7 +142,8 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(struct.unpack("<7H", lumps["LINEDEFS"]), (0, 1, 4, 302, 4, 0, 0))
         self.assertEqual(struct.unpack_from("<hh", lumps["SIDEDEFS"]), (-1, -2))
         self.assertEqual(lumps["SIDEDEFS"][4:28:8], b"TBM")
-        self.assertEqual(lumps["THINGS"][-2:], b"\0\0")
+        self.assertEqual(list(struct.iter_unpack("<hhHHH", lumps["THINGS"])),
+                         [(1, 2, 90, 1, 0), (6, 7, 0, 300, 1)])
         self.assertEqual(struct.unpack_from("<H", lumps["SECTORS"], 22)[0], 0x2000)
         self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
         self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
@@ -153,6 +156,7 @@ class CodecTests(unittest.TestCase):
             warnings = set()
             converted = convert_map(slot, parts, {1:b"T", 2:b"M", 3:b"B"},
                                     {1:b"F", 255:b"F_SKY1"}, warnings)
+            self.assertEqual(read_pwad(converted)["THINGS"][10:], data["THINGS"][10:])
             line = read_pwad(converted)["LINEDEFS"]
             self.assertEqual(struct.unpack("<7H", line), (0, 1, 0x45, 0, 64, 0, 0))
             expected = set() if known else {f"{slot}: disabled unknown line special {code}"}
@@ -344,6 +348,10 @@ class DemoTests(unittest.TestCase):
                 self.assertIn(b"#40A0FFM", m["SIDEDEFS"])
             things = list(struct.iter_unpack("<hhHHH", m["THINGS"]))
             self.assertTrue(any(t[3] == 1 and not (t[4] & 2) for t in things))
+            if slot == "X2":
+                source_things = list(struct.iter_unpack("<hhHHH", stages["MAP02"]["THINGS"].read()))
+                self.assertEqual(len(source_things) - len(things), 165)
+                self.assertFalse(any(t[3] & 4095 == 523 for t in things))
             if slot.startswith("Y"):
                 goal = int(soc.split("Level "+slot+"\n")[1].split("SpecialStageSpheres = ")[1].split()[0])
                 self.assertGreaterEqual(sum(t[3] & 4095 == 1706 for t in things), goal)

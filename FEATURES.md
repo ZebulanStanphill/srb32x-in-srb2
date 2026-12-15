@@ -109,6 +109,7 @@ The seven campaign maps contain 344 enemy and boss placements. The pack uses sep
 
 ## Intentional omissions
 
+- **Greenflower Act 2 spikes.** MAP02 contains 165 placements of object type 523. The [32X loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L517-L555) skips types missing from the [cartridge object table](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c). [SRB2 recognizes 523 as a spike](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/info.c#L8061-L8063), so the converter omits these placements from MAPX2. They are map objects, independent of the [inactive linedef specials](#inactive-linedef-specials).
 - **Separate gas-pedal input.** The skin uses SRB2’s existing movement, Jump and Spin controls.
 - **Hardware rendering tricks.** The pack does not reproduce independent vertical parallax for each sky plane, live scanline palette changes or the cartridge’s dynamic floor visibility system. It uses the composed skies and SRB2 water volumes described above.
 - **Gameplay systems left to SRB2.** SRB2 handles world collision, moving platforms, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
@@ -142,7 +143,6 @@ The [32X map format](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d
 
 ## Known gaps and verification
 
-- **Greenflower Act 2 spikes.** MAP02 contains 165 placements of object type 523. The [32X loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L517-L555) skips types missing from the [cartridge object table](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c). [SRB2 recognizes 523 as a spike](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/info.c#L8061-L8063) and spawns all 165 in MAPX2. These placements are independent of the inactive linedef specials.
 - **Possible differences.** Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 - **Shared resources.** Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
 - **Test coverage.** The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
