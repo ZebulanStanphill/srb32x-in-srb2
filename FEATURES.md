@@ -2,6 +2,15 @@
 
 This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. It describes what the current converter builds. See the [README](README.md) for setup and [test instructions](README.md#tests).
 
+<details>
+<summary>To agents</summary>
+
+**Keeping this list current**
+
+Update the relevant section in the same change as a new feature or behavior change. Record the reason for deliberate differences. Keep unresolved issues under known gaps until a fix or a design decision settles them.
+
+</details>
+
 [Ported features](#ported-features) · [Intentional changes](#intentional-changes) · [Intentional omissions](#intentional-omissions) · [Known gaps and verification](#known-gaps-and-verification)
 
 ## Ported features
@@ -137,12 +146,3 @@ The [32X map format](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d
 - **Possible differences.** Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 - **Shared resources.** Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
 - **Test coverage.** The [gameplay checks](README.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
-
-<details>
-<summary>To agents</summary>
-
-**Keeping this list current**
-
-Update the relevant section in the same change as a new feature or behavior change. Record the reason for deliberate differences. Keep unresolved issues under known gaps until a fix or a design decision settles them.
-
-</details>
