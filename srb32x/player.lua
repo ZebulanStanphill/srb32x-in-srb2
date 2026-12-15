@@ -446,6 +446,14 @@ addHook("PlayerThink", function(p)
         mo.x32carried = nil
         if p.cmd.buttons & BT_JUMP and active(p,mo) and not P_IsObjectOnGround(mo) then
             curl(p,mo)
+            if gamemap == spstage_start+6 then
+                -- SRB2 doubles every component of the chain's displacement.
+                -- The 32X doubles only Y and Z. The chain already moves at
+                -- host rate, so convert Z back for the cartridge gravity step.
+                p.rmomx = $/2
+                mo.x32jump = {v=mo.momz*TICRATE/HZ, expected=mo.momz,
+                    left=TICRATE, remainder=0, cut=true}
+            end
         end
     end
     if not active(p, mo) or p.homing or mo.standingslope then
