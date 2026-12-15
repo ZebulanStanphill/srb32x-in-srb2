@@ -1,13 +1,13 @@
 # SRB32X in SRB2 · Features and differences
 
-This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. It describes what the current converter builds. See the [README](README.md) for setup and [test instructions](README.md#tests).
+This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. See the [README](README.md) for setup and [test instructions](README.md#tests).
 
 <details>
 <summary>To agents</summary>
 
 **Keeping this list current**
 
-Update the relevant section in the same change as a new feature or behavior change. Record the reason for deliberate differences. Keep unresolved issues under known gaps until a fix or a design decision settles them.
+Update the relevant section in the same change as a new feature or behavior change. Describe what the pack does and why it differs from SRB32X. Leave converter history in Git. Keep unresolved issues under known gaps until a fix or a design decision settles them.
 
 </details>
 
@@ -127,7 +127,7 @@ The seven campaign maps contain 344 enemy and boss placements. The pack uses sep
 
 ### Inactive linedef specials
 
-Nine former conversion warnings covered **55 lines**. These records come from the original PC maps. SRB32X v0.2a keeps the geometry but has no handler for these actions. The converter preserves the lines and tags and writes action zero. Restoring the PC behavior would add forces, sounds and moving or breakable geometry absent from the cartridge.
+Techno Hill 2 and Castle Eggman 1 retain nine PC map actions across **55 lines**. SRB32X v0.2a has no handlers for these actions. The converter preserves the lines and tags and sets each action to zero. Restoring the PC behavior would add forces, sounds and moving or breakable geometry absent from the cartridge.
 
 | Map | 32X byte | Lines | SRB2 action | Purpose in the PC map |
 | --- | ---: | ---: | ---: | --- |
@@ -141,19 +141,19 @@ Nine former conversion warnings covered **55 lines**. These records come from th
 | Techno Hill 2 | 227 | 8 | 483 | Override a polyobject’s current movement with a 256-unit move. |
 | Castle Eggman 1 | 252 | 1 | 252 | Create a block in sector tag 64 that shatters when hit from below. This is separate from the 32X roll-through walls using 254. |
 
-The comparison also caught **16 Techno Hill 2 lines with byte 140**. They match PC wall transparency action 908 (10% opacity). The old converter treated 140 as a one-way platform. No sector in this map has their tag, 255. These lines now also use action zero.
+Another **16 lines in Techno Hill 2** use byte 140, which corresponds to PC wall transparency action 908 (10% opacity). No sector in the map has their tag, 255. The converter sets these actions to zero as well.
 
 #### How to check the mapping
 
 The [32X map format](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/doomdata.h#L47-L52) gives the special one byte. For these leftover actions, the PC number modulo 256 gives the stored value. For example, 414 becomes 158. **This rule only identifies these remnants.** The port also assigns new numbers to working actions such as the camera focus trigger.
 
-- Compare the supplied ROM’s MAP05 to MAP05 in SRB2 2.2.15’s `zones.pk3`. Of the 54 flagged lines, 49 match both endpoints after adding one of three offsets to the PC coordinates, `(8192, 2048)`, `(8512, 3776)` or `(10720, 1408)`. Four more match after rotating and moving a control sector with `(x, y) → (y + 12672, −x − 3232)`. The remaining current, zero-based line 4840, has one moved endpoint. Its length, texture offsets and shared tag with the ceiling scroll and downward current support the identification.
+- Compare the supplied ROM’s MAP05 to MAP05 in SRB2 2.2.15’s `zones.pk3`. Of the 54 Techno Hill 2 lines in the table, 49 match both endpoints after adding one of three offsets to the PC coordinates, `(8192, 2048)`, `(8512, 3776)` or `(10720, 1408)`. Four more match after rotating and moving a control sector with `(x, y) → (y + 12672, −x − 3232)`. The remaining current, zero-based line 4840, has one moved endpoint. Its length, texture offsets and shared tag with the ceiling scroll and downward current support the identification.
 - Castle Eggman MAP10 line 2609 matches Forest Fortress MAP32 line 2611 in endpoints, flags, action and tag. The [SRB2 binary map loader](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_setup.c#L5051-L5094) interprets its flag `0x40` as requiring a hit from below.
 - Check what the cartridge actually runs in the v0.2a [level setup](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L1674-L1847), [trigger handlers](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L473-L662) and [wall collision code](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_slide.c#L194-L241). The converter recognizes these inactive IDs only on the audited maps. Unrecognized IDs still produce warnings.
 
 #### Other unused actions in the source maps
 
-Of the 19,646 linedefs across all 14 maps, 658 have a nonzero special. In addition to the **71** actions cleared above, **66** have no effect on the 32X for the following reasons. The converter keeps its existing mappings for these 66 lines.
+Of the 19,646 linedefs across all 14 maps, 658 have a nonzero special. In addition to the **71** actions cleared above, **66** have no effect on the 32X for the following reasons. The converter applies the standard mappings to these 66 lines.
 
 - **61 lack a target sector.** The [32X sector lookup](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L389-L396) finds no matching tag for these solid floors (100), water volumes (120), crumbling platforms (170 and 179), scrolling floors (250) and conveyors (251).
 - **Four Techno Hill 2 triggers have no caller.** No [executor call](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_spec.c#L621-L750) supplies tag 255 to these repeatable triggers (230). Their control sectors contain only the inactive sound and polyobject actions listed above.

@@ -70,7 +70,7 @@ See [enemies and bosses](FEATURES.md#enemies-and-bosses) for the behavior of eac
 
 ## Automatic OpenGL sky colors
 
-The main pack includes the sky shader. Load only `build/SCL_SRB32X.pk3`, even if you have the earlier color test add-on. Techno Hill’s enhanced gradients activate automatically in OpenGL with **Shaders** and **Sky dome** on, **Nearest** filtering, and **Palette rendering** off. The pack leaves your preferences alone. Palette rendering affects the entire game.
+The pack includes the sky shader. Techno Hill’s enhanced gradients activate automatically in OpenGL with **Shaders** and **Sky dome** on, **Nearest** filtering, and **Palette rendering** off. The pack leaves your preferences alone. Palette rendering affects the entire game.
 
 The shader recognizes the two Techno Hill skies, including the one reused in Special Stage 2. It reconstructs the gradient from the cartridge’s scanline tables and leaves the clouds and scenery in place. Software, palette rendering, disabled custom shaders and unrecognized or blended textures keep the standard sky. Other add-ons can replace the same sky shader.
 
