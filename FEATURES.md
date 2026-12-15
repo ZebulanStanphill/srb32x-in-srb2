@@ -128,13 +128,13 @@ Touch either half of the diagonal wall at (6887, 3075) to see “Go away! Dave�
 
 ### Enemies and bosses
 
-The seven campaign maps contain 344 enemy and boss placements. The pack uses separate sprite slots for their 32X frames and combines each boss’s pilot and vehicle artwork at their original offsets.
+All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz behavior routines](srb32x/enemies.lua). Each boss’s pilot and vehicle sprites retain their cartridge offsets.
 
-| Area | Ported behavior |
+| Area | Examples of 32X behavior |
 | --- | --- |
-| Greenflower | Blue and red Crawlas walk at different rates. Fish jump out of the water. The Eggmobile closes to laser range and fires three successive center beams at three hits remaining. |
-| Techno Hill | Gold and red Buzzes pursue at different speeds. Spring Shells walk and launch Sonic. Detons beep faster as they approach. Turrets fire bursts. Egg Slimer circles the axis, sprays goop and switches to pogo attacks. |
-| Castle Eggman | Robo-Hoods jump or fire arcing arrows. Castlebot Facestabbers back up and charge. Egg Guards patrol behind shields and chase after losing them. |
+| Greenflower | With three hits left, the Eggmobile fires three center beams in succession. |
+| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. Turrets fire up to 14 shots per burst, eight 32X ticks apart. |
+| Castle Eggman | A charging Castlebot Facestabber blocks attacks within 45° of straight ahead. Its sides and back remain vulnerable. |
 
 ### Graphics, sound and presentation
 
