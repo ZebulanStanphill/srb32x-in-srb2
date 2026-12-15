@@ -4,7 +4,7 @@
 local F = FRACUNIT
 freeslot("sfx_s3kc5")
 local function campaign()
-    return gamemap >= spstage_start and gamemap < spstage_start+7
+    return gamestate == GS_LEVEL and gamemap >= spstage_start and gamemap < spstage_start+7
 end
 
 -- Skip one engine update per seven without accumulating timing drift.

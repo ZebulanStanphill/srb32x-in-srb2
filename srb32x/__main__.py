@@ -9,6 +9,7 @@ import zipfile
 
 from . import art
 from .audio import audio, music_id
+from .demo import replays
 from .geometry import convert_map, records
 from .source import load, maps, metadata
 
@@ -22,6 +23,9 @@ SLOTS = {**{name: f"X{i}" for i, name in enumerate(COURSE, 1)},
 MAINCFG = """MainCfg
 GameData = srb32x.dat
 ExtraLifeTics = 116
+NumDemos = 3
+DemoDelayTime = 0
+DemoIdleTime = 630
 TitleMap = XT
 TitleScrollXSpeed = 26
 TitlePicsMode = User
@@ -111,6 +115,7 @@ def build(lumps):
     files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
     files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS]).encode()
+    files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     audio(lumps, files)
     # S_SKIN must precede its animation lumps and follow the global sprites.

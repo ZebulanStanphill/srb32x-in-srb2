@@ -3,7 +3,7 @@
 local F = FRACUNIT
 local walls, outer, button, trap, rise, pressed
 local function campaign()
-    return gamemap >= spstage_start and gamemap < spstage_start+7
+    return gamestate == GS_LEVEL and gamemap >= spstage_start and gamemap < spstage_start+7
 end
 
 addHook("MapLoad",function()
@@ -20,7 +20,7 @@ addHook("MapLoad",function()
 end)
 
 addHook("MobjLineCollide",function(mo,line)
-    if not walls or not mo.player or not (mo.player.pflags & PF_SPINNING) then return end
+    if gamestate != GS_LEVEL or not walls or not mo.player or not (mo.player.pflags & PF_SPINNING) then return end
     local wall = walls[#line]
     if not wall then return end
     local sec, height = sectors[wall[1]],wall[3]*F
@@ -91,6 +91,7 @@ local function animation(kind, name, period, seq, selectFrame)
         return
     end
     addHook("MobjThinker",function(mo)
+        if gamestate != GS_LEVEL then return end
         if not campaign() and not (gamemap >= sstage_start and gamemap < sstage_start+6) then return end
         if mo.health <= 0 then return end
         local t = leveltime*30/TICRATE

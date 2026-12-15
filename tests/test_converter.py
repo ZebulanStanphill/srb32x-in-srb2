@@ -9,6 +9,7 @@ import zlib
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import gradient, overlay, patch, player_frame, sky, sky_mix
 from srb32x.audio import percussion, split_music
+from srb32x.demo import inputs
 from srb32x.geometry import convert_map, expand_reject, signed12
 from srb32x.source import decompress, directory, load, Lump
 
@@ -21,6 +22,14 @@ def read_pwad(data):
 
 
 class CodecTests(unittest.TestCase):
+    def test_demo_button_runs(self):
+        header = b"IDMO\0\x04" + struct.pack(">H", 261)
+        data = header + bytes([1, 255, 4, 17, 2, 128])
+        self.assertEqual(inputs(data), ("MAP04", bytes([1]*259 + [17]*2)))
+        for bad in (b"", data[:-1], data[:-2], data+b"\0", header+b"\1\xff\x0a\x80"):
+            with self.assertRaises(ValueError):
+                inputs(bad)
+
     def test_rom_header_and_bounds(self):
         image = b"IWAD" + bytes(20) + struct.pack(">4sIIII8s", b"IWAD", 1, 12, 28, 3, b"TEST") + b"xyz"
         self.assertEqual(directory(image)[0].read(), b"xyz")
@@ -208,6 +217,14 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(files["Skins/32X/S_SKIN"], (source / "S_SKIN").read_bytes())
         soc = files["SOC/32X.soc"].decode()
         skin = files["Skins/32X/S_SKIN"].decode().splitlines()
+        self.assertIn("NumDemos = 3", soc)
+        for i, slot in enumerate(("X1", "X4", "Y1"), 1):
+            demo = files[f"DEMO_{i:03}"]
+            self.assertTrue(demo.startswith(b"\xf0SRB2Replay\x0f"))
+            self.assertEqual(struct.unpack_from("<4sH", demo, 32),
+                             (b"PLAY", 100 + (ord(slot[0])-65)*36 + int(slot[1])))
+            self.assertEqual(demo[-1], 128)
+            self.assertEqual(demo[-7351:-1:7], bytes([15])*1050)
         self.assertIn("DisplayName = 32X Sonic", soc)
         self.assertIn("realname = 32X_Sonic", skin)
         self.assertIn("hudname = 32X_Sonic", skin)
