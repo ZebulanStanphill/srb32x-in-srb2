@@ -7,7 +7,11 @@ local function check(ok, label)
         print("32X FAIL "..label)
     end
 end
-addHook("PlayerCmd",function(p,cmd)
+-- Apply each command once per simulation tic, even if several share a draw.
+addHook("PreThinkFrame",function()
+    if not consoleplayer then return end
+    local cmd = consoleplayer.cmd
+    cmd.buttons = 0
     if leveltime == 14 or leveltime == 30 or leveltime == 65 then cmd.buttons = $|BT_JUMP end
 end)
 addHook("ThinkFrame",function()

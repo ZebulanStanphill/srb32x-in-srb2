@@ -11,7 +11,12 @@ local function check(ok, label)
     end
 end
 
-addHook("PlayerCmd", function(p, cmd)
+-- Apply each command once per simulation tic, even if several share a draw.
+addHook("PreThinkFrame",function()
+    if not consoleplayer then return end
+    local cmd = consoleplayer.cmd
+    cmd.buttons = 0
+    cmd.forwardmove = 0
     local t = leveltime
     if (t >= 3 and t < 60) or t == 70 or (t >= 115 and t < 215)
     or (t >= 224 and t < 260) then
