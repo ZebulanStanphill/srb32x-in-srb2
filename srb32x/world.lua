@@ -138,7 +138,7 @@ animation(MT_GFZFLOWER2,"XWR2",nil,nil,function(mo,t)
     if t < 76 then return 9 end
     return 8-(t-76)/2
 end)
-animation(MT_GFZFLOWER3,"XWR3",4,{0,1,2,3,1,4,0,-1,-2,-3,-1,-4})
+animation(MT_GFZFLOWER3,"XWR3",4,{0,1,2,3,1,4,FF_HORIZONTALFLIP,-1,-2,-3,-1,-4})
 animation(MT_BERRYBUSH,"XUS1")
 animation(MT_BUSH,"XUS2")
 animation(MT_THZFLOWER1,"XHZP",4,{0,1,2,3,4,5,6,7})
@@ -171,8 +171,8 @@ animation(MT_STARPOST,"XTPT",nil,nil,function(mo,t)
     if mo.state == mo.info.spawnstate then return 0 end
     if not mo.x32post then mo.x32post = t end
     local age = t-mo.x32post
-    if age < 24 then return ({1,2,3,4,5,6,-5,-4,-3,-2,-1,0})[age%12+1] end
-    return ({7,8,9,8})[age%4+1]
+    if age < 23 then return ({1,2,3,4,5,6,-5,-4,-3,-2,-1,0})[age%12+1] end
+    return ({7,8,9,8})[(age-23)%4+1]
 end)
 
 -- Use the original two-tick static and four-tick monitor display.
