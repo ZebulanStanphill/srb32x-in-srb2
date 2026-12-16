@@ -2,7 +2,7 @@
 -- thing IDs, player contacts, world collision, scoring and level exits.
 -- Only the converted campaign uses these thinkers and sprite slots.
 local F = FRACUNIT
-freeslot("sfx_s3kc5")
+freeslot("sfx_s3kc5","sfx_x324a","sfx_x32b6")
 local function campaign()
     return gamestate == GS_LEVEL and gamemap >= spstage_start and gamemap < spstage_start+7
 end
@@ -222,7 +222,7 @@ local function hood(mo, s)
     s.cooldown = max(0,$-1)
     if not s.cooldown and d < 3072*F then
         s.cooldown, s.aiming, s.frame, s.wait = 30,true,2,30
-        S_StartSound(mo,sfx_s3k4a)
+        S_StartSound(mo,sfx_x324a)
     end
 end
 
@@ -275,7 +275,7 @@ local function stabber(mo,s)
         if not s.rev then
             s.phase, s.speed = "charge",3
             mo.angle = facing(mo,mo.target)
-            S_StartSound(mo,sfx_s3kb6)
+            S_StartSound(mo,sfx_x32b6)
         else
             P_TryMove(mo,mo.x-2*cos(mo.angle),mo.y-2*sin(mo.angle),false)
         end

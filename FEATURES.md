@@ -155,7 +155,7 @@ With rolling demos enabled, 18 seconds of inactivity starts the three 30-second 
 
 #### Audio
 
-The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. Music uses the source loop points and supports resuming after jingles.
+The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. 32X Sonic has his own jump, roll, dash, skid, homing, gasp and damage sounds. Other characters keep their own sounds. Shared objects such as springs and rings use cartridge sounds for everyone. Music uses the source loop points and supports resuming after jingles.
 
 #### Credits
 

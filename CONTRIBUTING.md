@@ -45,7 +45,7 @@ The converter preserves the 256- and 320-pixel sky scroll widths. For [moving sk
 
 ### Audio
 
-Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. The converter mixes them into stereo Ogg Vorbis tracks at 44.1 kHz. It stores the source loop points in samples in both `LOOPPOINT` and `LOOPSTART`. Optional Opus tracks target 112 kb/s and use milliseconds for SRB2’s `LOOPMS` tag and 48 kHz sample offsets for `LOOPSTART`.
+Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM bank. A pair of test tones calibrates Game Music Emu to the VGM clock. The converter keeps the drum bank at 22.05 kHz and mixes the two streams with 4 dB of fixed headroom before encoding stereo Ogg Vorbis at 44.1 kHz. It stores the source loop points in samples in both `LOOPPOINT` and `LOOPSTART`. Optional Opus tracks target 112 kb/s and use milliseconds for SRB2’s `LOOPMS` tag and 48 kHz sample offsets for `LOOPSTART`.
 
 SRB2’s **Jingle** setting plays the 1-up music track. **Sound** uses a Vorbis effect with either music codec. In SRB2 2.2.15 playback tests, macOS and Ubuntu 24.04 (SDL_mixer 2.8.0) played Opus music and effects. The [Windows release](https://github.com/STJr/SRB2/releases/tag/SRB2_release_2.2.15) under Wine 11 rejected Opus music and played a silent Opus effect. Vorbis passed both Windows release tests under Wine. Native Windows playback remains unverified.
 
