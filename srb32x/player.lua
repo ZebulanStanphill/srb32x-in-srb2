@@ -216,6 +216,54 @@ local function curl(p, mo)
     mo.height = P_GetPlayerSpinHeight(p)
 end
 
+-- The cartridge stops steering as soon as a multi-hit target takes
+-- damage, even on the final hit. Leave the attack spent and keep the
+-- engine's reflected velocity. Otherwise next tic's failed lock turns
+-- into an upright, harmless spring launch.
+addHook("MobjDamage",function(target,mo,source,damage,kind)
+    if kind or not (mo and mo == source and mo.player and mo.skin == "sonic32x")
+    or target.info.spawnhealth <= 1 or not (target.flags & (MF_BOSS|MF_ENEMY)) then return end
+    local p = mo.player
+    if not (p.homing and p.pflags & PF_JUMPED and p.pflags & PF_THOKKED) then return end
+    p.homing,mo.tracer = 0,nil
+    mo.x32jump = {recoil=true,cut=true,left=TICRATE,remainder=0}
+end)
+
+addHook("TouchSpecial",function(shield,mo)
+    if mo.skin != "sonic32x" then return end
+    -- The engine reverses Z on either face, but only cancels a front lock.
+    mo.momz = $/2
+    mo.player.homing = 0
+end,MT_EGGSHIELD)
+
+-- Skip SRB2's piercing stomp and ground fire. An ordinary attacking
+-- jump already reflects full downward speed on enemies and monitors.
+local function elemental(p)
+    return (p.powers[pw_shield] & SH_NOSTACK) == SH_ELEMENTAL and not p.powers[pw_super]
+end
+addHook("ShieldSpecial",function(p)
+    if p.mo.skin == "sonic32x" and elemental(p) then return true end
+end)
+
+-- A fresh Spin cancels homing without refunding it. Elemental can
+-- stomp again after a rebound, even with the homing attack spent.
+addHook("JumpSpinSpecial",function(p)
+    local mo = p.mo
+    if mo.skin != "sonic32x" or p.pflags & PF_SPINDOWN then return end
+    if p.homing or mo.x32lock then
+        p.homing,mo.tracer,mo.x32lock = 0,nil,nil
+        S_StartSound(mo,sfx_x32ngs)
+    end
+    if not elemental(p) then return end
+    if mo.x32jump and mo.x32jump.slam and mo.momz < 0 then return true end
+    p.pflags = ($ & ~(PF_SPINNING|PF_STARTJUMP|PF_NOJUMPDAMAGE))|PF_THOKKED
+    mo.momx,mo.momy = 0,0
+    P_SetObjectMomZ(mo,-28*FRACUNIT*HZ/TICRATE,false)
+    mo.x32jump = {slam=true,cut=true,left=TICRATE,remainder=0}
+    S_StartSound(mo,sfx_x3243)
+    return true
+end)
+
 -- SRB32X treats both grab-chain sizes as spinning carries. Grab only
 -- on descent, then let the engine move the player with the chain.
 local function grab(chain, mo)
@@ -345,7 +393,7 @@ local function vertical(p, mo)
     local j = mo.x32jump
     local wasGrounded = mo.x32ground
     mo.x32ground = P_IsObjectOnGround(mo) and not mo.momz
-    if mo.x32ground or (p.pflags & PF_THOKKED) then
+    if mo.x32ground or (p.pflags & PF_THOKKED and not (j and (j.recoil or j.slam))) then
         mo.x32jump = nil
         return
     end
@@ -368,6 +416,12 @@ local function vertical(p, mo)
         mo.x32jump = j
     elseif not j then
         return
+    elseif j.slam and mo.momz > 0 then
+        j.slam,j.recoil,j.left,j.remainder = nil,true,TICRATE,0
+        j.v = mo.momz*TICRATE/HZ
+    elseif (j.slam or j.recoil) and j.expected == nil then
+        -- Contacts can run on either side of this tic's vertical movement.
+        j.v = mo.momz*TICRATE/HZ
     elseif j.launch != nil and mo.momz == j.launch then
         j.launch = nil -- spring fired after movement, first step still pending
         return

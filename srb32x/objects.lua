@@ -23,7 +23,8 @@ local function shield(mo,entry)
     local frame = age(mo)%entry[2]
     if mo.type == MT_FORCE_ORB and not (p.powers[pw_shield] & SH_FORCEHP) then
         frame = $+4
-    elseif mo.type == MT_ELEMENTAL_ORB and p.pflags & PF_SHIELDABILITY
+    elseif mo.type == MT_ELEMENTAL_ORB
+    and (p.pflags & PF_SHIELDABILITY or owner.x32jump and owner.x32jump.slam)
     and owner.momz*P_MobjFlip(owner) < 0 then
         frame = 4
     end

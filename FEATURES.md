@@ -51,7 +51,9 @@ A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. W
 
 #### Homing
 
-A missed lock leaves the air move available. Destroying a target gives Sonic a curled rebound and another chance to home in.
+A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.
+
+Hitting either Eggman boss or a Facestabber sends him back in a damaging curl. He keeps his 31-unit rolling height and has to land before homing again, even on the final hit. Either side of an Egg Guard shield cancels the lock and reverses half his vertical speed.
 
 #### Clearance
 
@@ -135,7 +137,7 @@ Walls, floors, sprites and effects use the low-resolution cartridge artwork. The
 
 #### Shields and effects
 
-The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. Elemental uses its own descending frame. The shields retain SRB2’s abilities. Elemental’s damaging fire uses the cartridge torch so its hitbox stays visible.
+The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. With the Elemental Shield, 32X Sonic dives at 28 units per cartridge tick and rebounds at full impact speed off enemies and monitors. Press **Spin** again during the rebound for another stomp. Hitting bare ground ends the dive without a hop or fire burst. Other characters keep SRB2’s piercing stomp. The cartridge torch marks damaging fire where SRB2 still produces it.
 
 Ring pickups and water splashes use nine frames each. Invincibility sparkles use all 32 frames. Starposts spin for 23 ticks before flashing. Defeated robots release a Flicky from halfway up the body. The four species use their cartridge speeds, jumps and animation cycles and turn toward the rescuer when they land. 32X Sonic leaves an afterimage when homing and no trail when spinning.
 
@@ -198,7 +200,7 @@ The pack does not reproduce live scanline palette changes or the cartridge’s d
 
 ### Gameplay systems left to SRB2
 
-SRB2 handles world collision, platforms that move both planes together, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states and level exits.
+SRB2 handles world collision, platforms that move both planes together, ordinary homing target selection and visibility checks, pickups, checkpoint activation, rewards, damage, most shield contacts, projectile impacts, laser collision, pogo states and level exits.
 
 ### A bundled copy of the SRB2 credits
 

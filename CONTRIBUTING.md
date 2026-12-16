@@ -72,7 +72,7 @@ Run the offscreen suite with a local SRB2 2.2.15 executable and a freshly built 
 
 ```sh
 python3 tools/check_game.py /path/to/srb2 --logs build/checks
-python3 tools/check_game.py /path/to/srb2 --only poses sign animated actorcycles bosses demos
+python3 tools/check_game.py /path/to/srb2 --only poses sign animated actorcycles bosses rebound rebound-stock demos
 ```
 
 The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. The title and credits checks exercise the scripts inside the supplied pack. The demos check runs the natural title cycle until all three recordings have played. Allow about three minutes for that case alone.
@@ -155,6 +155,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Test | What to check |
 | --- | --- |
 | Movement, curl and chain | Jumps, a 150-unit ledge, chained attacks, springs, both sizes of grab chain and low clearance |
+| Rebound | Both Eggman bosses, the Facestabber’s first and last hits, both guard shield faces, Spin cancellation, landing and relocking, repeated Elemental stomps on a Crawla and a monitor, and a bare landing. Run `rebound-stock` to check regular Sonic’s piercing stomp. |
 | Poses | 400 samples across standing, foot taps, charging, rolling, jumping, walking and running |
 | Title | Opening ring, both palette ramps, 64 logo colors, all hand and tail frames, fist movement and blinks with skipped draws |
 | Title music | A live title entry checks that the song waits through the wipe and reaches the drum hit on time. The title test also simulates delayed, missing and stale playback positions. |

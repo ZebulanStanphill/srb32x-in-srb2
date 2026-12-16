@@ -52,6 +52,9 @@ def cases():
             f"{marker} MAP{m} {t}" for m in maps for t in ((8, 90) if name == "enemies" else ("",))]
     yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 245)], [
         "cycles MAPX1", "cycles MAPX5", "cycles MAPX7"]
+    yield "rebound-stock", [("X1", 22)], ["stock rebound failures = 0"]
+    yield "rebound", [("X1", 180), ("X3", 35), ("X6", 35), ("X7", 22)], [
+        f"rebound MAP{m} failures = 0" for m in ("X1", "X3", "X6", "X7")]
     yield "bosses", [("X3", 595), ("X6", 595)], [
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]
