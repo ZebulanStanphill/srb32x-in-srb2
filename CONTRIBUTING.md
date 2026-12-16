@@ -68,13 +68,26 @@ The first command runs synthetic codec, geometry, and PK3 ordering tests. The se
 
 ### Running SRB2 checks
 
+Run the offscreen suite with a local SRB2 2.2.15 executable and a freshly built pack.
+
+```sh
+python3 tools/check_game.py /path/to/srb2 --logs build/checks
+python3 tools/check_game.py /path/to/srb2 --only poses sign animated actorcycles bosses demos
+```
+
+The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. The title and credits checks exercise the scripts inside the supplied pack. The demos check runs the natural title cycle until all three recordings have played. Allow about three minutes for that case alone.
+
+The default pack is `build/SCL_SRB32X.pk3`. Use `--pack` for another build, `--data` for the directory containing the base game data, or `--help` for test names. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. The runner uses its sibling Resources directory. The OpenGL comparison below is separate.
+
+#### Individual checks
+
 Run each gameplay test in a fresh SRB2 2.2.15 single-player session. Use absolute file paths if starting outside the project directory. Use Automatic mode for the Greenflower underwater camera check.
 
 To jump directly to a map while testing, enable cheats in a disposable session and enter e.g. `map MAPX7` or `map MAPY0` in the console. Cheats disable saving for that session.
 
 ### Credits
 
-The credits test captures the HUD drawing calls for all 64 combinations, both flash frames, and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
+The credits test checks all 1,928 card ticks, all 64 emerald combinations, both flash frames and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
 
 ```sh
 cat tests/credits.lua srb32x/credits.lua > build/testcredits.lua
@@ -126,7 +139,7 @@ srb2 -file build/SCL_SRB32X.pk3 tests/steam.lua +cheats on +skin sonic32x +map M
 srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic +map MAPX1 +wait 22 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic32x +map MAPX1 +wait 22 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/objects.lua +cheats on +skin sonic32x +map MAPX1 +wait 125 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/sign.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/sign.lua +cheats on +skin sonic32x +map MAPX1 +wait 88 +map MAPX2 +wait 88 +map MAPX4 +wait 88 +map MAPX5 +wait 88 +map MAPX7 +wait 88 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/lifts.lua +cheats on +skin sonic32x +map MAPX2 +wait 475 +map MAPX4 +wait 475 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/greenflower.lua +cheats on +skin sonic32x +map MAPX1 +wait 195 +map MAPX2 +wait 195 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/secrets.lua +cheats on +skin sonic32x +map MAPX1 +wait 30 +map MAPX2 +wait 52 +map MAPXC +wait 12 +map MAPX1 +wait 235 +quit
@@ -142,12 +155,18 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Test | What to check |
 | --- | --- |
 | Movement, curl and chain | Jumps, a 150-unit ledge, chained attacks, springs, both sizes of grab chain and low clearance |
+| Poses | 400 samples across standing, foot taps, charging, rolling, jumping, walking and running |
+| Title | Opening ring, both palette ramps, 64 logo colors, all hand and tail frames, fist movement and blinks with skipped draws |
+| Demos | All 3,150 playback ticks, including player position, direction, pose, visibility, camera heading and each return to the title |
+| Animated | Frame order, duration and mirroring through the longest flower cycle, monitor flicker, torches and pickups |
+| Actor cycles | Enemy attack, recovery, shield break, the selected archer’s shot through impact, the complete turret burst and destruction |
+| Spheres | All six timers on dry ground, at the surface and underwater, the last sphere and jingle, and surplus tokens after emerald six |
 | Handling | Acceleration, stopping distance, reversing, turning, rolling and landing against the cartridge rules |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
 | Steam | Vent period and the 410-unit launch in Techno Hill |
 | Sounds | Enable sound effects. Check seven character slots and the underwater countdown with both characters. |
 | Objects | Shield cycles, Force strength and stop, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
-| Sign | All seven spin steps, a 150-unit arc and the final face after landing |
+| Sign | The real exit sectors on all five signpost maps, every pose of the 150-unit arc and the final face after landing |
 | Lifts | Check all six lifts in Greenflower Act 2 and Techno Hill Act 1, the rider position and the fixed ceilings. Techno Hill’s lifts travel farther on the first trip. |
 | Greenflower | Breakable wall, scenery, underwater token ledge, lake and all three diagonal springs with directional input held |
 | Secrets | All three walls and the Act 1 gate before and after credits. Expect `32X secrets failures = 0` on arrival in Castle Eggman with no token detour. |

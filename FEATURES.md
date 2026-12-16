@@ -123,21 +123,21 @@ All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz beh
 
 | Area | Examples of 32X behavior |
 | --- | --- |
-| Greenflower | With three hits left, the Eggmobile fires three center beams in succession. |
-| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. Turrets fire up to 14 shots per burst, eight 32X ticks apart. Egg Slimer becomes vulnerable again when his 24-tick pain animation ends during the orbit. |
-| Castle Eggman | A charging Castlebot Facestabber blocks attacks within 45° of straight ahead. Its sides and back remain vulnerable. |
+| Greenflower | With three hits left, the Eggmobile fires three center beams in succession. His laugh holds the first pose for 30 ticks, changes for two ticks and returns for two more. Both bosses blink their exhaust on alternate ticks. |
+| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. The turret fires up to 14 shots per burst, eight ticks apart. The falling block triggers eight explosions around it. Egg Slimer recovers after 24 ticks in both the orbit and pogo phases. |
+| Castle Eggman | A charging Castlebot Facestabber blocks hits from anywhere in front of it. It checks the player’s position before movement. A narrower angle determines when it brakes and throws up dust. |
 
 ### Graphics, sound and presentation
 
 #### Level art
 
-Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon. Eight sky windows in Greenflower Act 2 and Techno Hill Act 2 use solid boundaries with the sky visible beyond them. Solid overhangs keep the room’s light level.
+Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon. Eight sky windows in Greenflower Act 2 and Techno Hill Act 2 use solid boundaries with the sky visible beyond them. Solid overhangs keep the room’s light level. Techno Hill displays alternate between two static patterns or between static and Eggman.
 
 #### Shields and effects
 
 The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. Elemental uses its own descending frame. The shields retain SRB2’s abilities. Elemental’s damaging fire uses the cartridge torch so its hitbox stays visible.
 
-The pack uses cartridge frames for monitor rewards, ring sparkles, springs, checkpoints and boss effects. Rescued animals come from the four species with cartridge art. 32X Sonic leaves an afterimage when homing and no trail when spinning.
+Ring pickups and water splashes use nine frames each. Invincibility sparkles use all 32 frames. Starposts spin for 23 ticks before flashing. Rescued animals come from the four species with cartridge art. 32X Sonic leaves an afterimage when homing and no trail when spinning.
 
 #### Vertical sky parallax
 
@@ -153,7 +153,7 @@ Cartridge graphics cover score, time, rings, lives, emeralds, special-stage indi
 
 #### Title
 
-The winged ring and orange 32X logo fade in on black before the flash reveals the characters and rotating landscape. The five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
+The winged ring and orange 32X logo fade in on black before the flash reveals the characters and rotating landscape. The five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The gestures keep time even when the renderer skips frames. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
 
 #### Demos
 
@@ -165,7 +165,7 @@ The pack includes 16 music tracks and jingles with FM, PSG and sampled percussio
 
 #### Credits
 
-Eight timed cards use the cartridge artwork, fonts, music and fades. The last card flashes earned emeralds and dims missing ones. It shows “TRY AGAIN” until all six are collected, then “GOT THEM ALL”.
+Eight timed cards use the cartridge artwork, fonts, music and distinct entry and exit fades. The last fade holds on black until SRB2 starts its own credits. The last card flashes earned emeralds and dims missing ones. It shows “TRY AGAIN” until all six are collected, then “GOT THEM ALL”.
 
 ## Intentional changes
 
@@ -179,7 +179,7 @@ Eight timed cards use the cartridge artwork, fonts, music and fades. The last ca
 | Camera | Only 32X Sonic in Automatic mode gets the 32X chase view. Manual mode and other characters keep SRB2’s camera. The hook also leaves first person, 2D sections, NiGHTS mode, spectators and scripted cutaways alone. Each split-screen view is handled separately. The camera starts from SRB2’s spawn view and uses its collision handling. Saved preferences stay unchanged. |
 | Timing | Movement samples the cartridge’s 30 Hz rules at SRB2’s 35 Hz. Enemy routines run 30 updates per second. The player can start moving without waiting through the cartridge’s full level intro. |
 | Title demos | To limit drift, the converted controller recordings use captured player and camera tracks. Only attract playback corrects position, orientation and animation and suppresses incidental damage. Normal gameplay gets no replay assistance. SRB2 resumes its usual intro cycle after the third demo. |
-| Rendering | The [SRB2 sky renderer](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/r_plane.c#L637-L668) samples one texture. The pack switches between compositions of shared patches as the camera crosses each pixel boundary. At 90° field of view, a quarter turn scrolls 256 source pixels in Greenflower and 320 in Techno Hill. SRB2 curves the sky where the cartridge scrolls flat layers, so landmarks near the edges can shift. Both split-screen views use the primary camera’s sky. Heights outside the outdoor sector range use the nearest available composition. Techno Hill falls back to ordered dithering when the OpenGL color effect is inactive. Pool colormaps approximate the cartridge’s palette shifts. SRB2 keeps its own menus and HUD layout. |
+| Rendering | The [SRB2 sky renderer](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/r_plane.c#L637-L668) samples one texture. The pack switches between compositions of shared patches as the camera crosses each pixel boundary. At 90° field of view, a quarter turn scrolls 256 source pixels in Greenflower and 320 in Techno Hill. SRB2 curves the sky where the cartridge scrolls flat layers, so landmarks near the edges can shift. Both split-screen views use the primary camera’s sky. Animated walls and flats use five SRB2 ticks per frame, the closest whole-tick match to four cartridge ticks. Heights outside the outdoor sector range use the nearest available composition. Techno Hill falls back to ordered dithering when the OpenGL color effect is inactive. Pool colormaps approximate the cartridge’s palette shifts. SRB2 keeps its own menus and HUD layout. |
 | Audio | The 16 tracks and jingles use seekable stereo Vorbis at 44.1 kHz by default. [Optional Opus music](README.md#rebuild) runs at 48 kHz. Both builds use Vorbis for the 1-up **Sound** setting and PCM for other effects. |
 
 ## Intentional omissions
@@ -296,4 +296,4 @@ Some graphics, effects and music also replace SRB2 resources outside the convert
 
 ### Test coverage
 
-The [gameplay checks](CONTRIBUTING.md#tests) exercise individual setpieces, camera modes and encounters. The [credits check](tests/credits.lua) covers every six-emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
+The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) checks complete animation cycles, all five sign exits, both bosses, camera modes and setpieces. It follows all three title demos tick by tick and checks for a return to the title after each one. Each special-stage test supplies all but the last sphere and verifies the final pickup, timer, award and music. The credits test covers every card and emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
