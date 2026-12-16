@@ -19,9 +19,11 @@ end)
 
 hud.add(function(v)
     if not active() then return end
-    local time = leveltime*30/TICRATE
-    local page = min(8,1+time/duration)
-    local left = duration-1-time%duration
+    -- Keep the last card black during the handoff to the native credits.
+    local time = min(8*duration-1,leveltime*30/TICRATE)
+    local page = 1+time/duration
+    local elapsed = time%duration
+    local left = duration-1-elapsed
     v.drawFill(0,0,320,200,31)
     local gems = emeralds & 63
     v.draw(0,0,v.cachePatch("X32CR"..(page == 8 and gems == 63 and 9 or page)))
@@ -32,6 +34,8 @@ hud.add(function(v)
             v.draw(68+32*i,60,v.cachePatch("X32E"..(i+1)..light))
         end
     end
-    local edge = min(left,duration-1-left)
-    if edge < 12 then v.fadeScreen(31,10-2*(edge/3)) end
+    -- F_Ticker uses palette rows 10 through 6 on entry, then 7 through
+    -- 10 on exit. The lightest shade only occurs on the way in.
+    if elapsed <= 12 then v.fadeScreen(31,2+2*((12-elapsed)/3))
+    elseif left < 12 then v.fadeScreen(31,10-2*(left/3)) end
 end,"game")
