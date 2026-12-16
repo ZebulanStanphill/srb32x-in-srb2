@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import random
 import re
+import struct
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -72,7 +74,7 @@ def cases():
     yield "springlock", [("X1", 140)], ["springlock failures = 0"]
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
-    yield "savedata", [], ["savedata title MAPXT"]
+    yield "savedata", [], []
     yield "bosses", [("X3", 595), ("X6", 595)], [
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]
@@ -98,6 +100,8 @@ addHook("IntermissionThinker",tick)
 
 def run(args, name, maps, markers, home):
     kind = name.split("-")[0]
+    if kind == "savedata":
+        return run_saves(args, home)
     script = ROOT / "tests" / (kind+".lua")
     if kind == "demos":
         with zipfile.ZipFile(args.pack) as archive:
@@ -130,14 +134,7 @@ def run(args, name, maps, markers, home):
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
                 "progress", "springlock"):
         files.reverse()
-    cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(random.randrange(16000, 32000)),
-           "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
-           "-nosplash", "-skipintro", "+fpscap", "35", "+skin",
-           "sonic" if name.endswith("-stock") else "sonic32x"]
-    if kind == "savedata":
-        cmd += ["+wait", "40"]
-    else:
-        cmd += ["+cheats", "on"]
+    cmd = ["+skin", "sonic" if name.endswith("-stock") else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "drown", "drownmusic",
                     "dash"):
@@ -152,20 +149,113 @@ def run(args, name, maps, markers, home):
         cmd += ["+map", "MAP"+maps[0][0]]
     else:
         cmd += ["+quit"]
+    log, code = launch(args, name, home, files, cmd)
+    return check_output(log, markers, code)
+
+
+def launch(args, name, home, files, options, env=()):
+    cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(random.randrange(16000, 32000)),
+           "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
+           "-nosplash", "-skipintro", "+fpscap", "35", *options]
     env = dict(os.environ, HOME=str(home), SDL_MAC_BACKGROUND_APP="1",
-               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", **dict(env))
     result = subprocess.run(cmd, cwd=args.data, env=env, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=360)
     log = result.stdout.decode(errors="replace")
     if args.logs:
         (args.logs / (name+".log")).write_text(log)
-    errors = check_output(log, markers, result.returncode)
-    if kind == "savedata":
-        data = home / "srb2"
-        if not (data / "srb32x.dat").is_file():
-            errors.append("no srb32x.dat game data")
-        if (data / "gamedata.dat").exists():
-            errors.append("wrote the stock gamedata.dat")
+    return log, result.returncode
+
+
+def build_keys(home):
+    """Compile tools/keys.c into a library that types menu keys (see the file)."""
+    source = ROOT / "tools" / "keys.c"
+    if sys.platform == "darwin":
+        lib, variable = home / "keys.dylib", "DYLD_INSERT_LIBRARIES"
+        cmd = ["clang", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib"]
+    elif sys.platform.startswith("linux"):
+        lib, variable = home / "keys.so", "LD_PRELOAD"
+        cmd = ["cc", "-shared", "-fPIC", "-pthread"]
+    else:
+        raise SystemExit("the savedata case needs macOS or Linux")
+    subprocess.run([*cmd, "-O2", "-o", lib, source, "-ldl"], check=True)
+    return {variable: str(lib), "SRB32X_KEYS": str(home / "srb2" / "luafiles" / "keys.txt")}
+
+
+def map_name(number):
+    if number < 100:
+        return f"MAP{number:02d}"
+    high, low = divmod(number-100, 36)
+    return "MAP" + chr(ord("A")+high) + "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[low]
+
+
+def read_save(path):
+    """Decode the single-player save written by p_saveg.c P_SaveGame."""
+    data, pos = path.read_bytes(), 16
+    if not data.startswith(b"version "):
+        raise ValueError("no version header")
+
+    def string(size):
+        nonlocal pos
+        end = data.find(b"\0", pos, pos+size)
+        text = data[pos:end if end >= 0 else pos+size].decode()
+        pos += len(text) + (end >= 0)
+        return text
+    number, emeralds = struct.unpack_from("<hH", data, pos)
+    pos += 4
+    folder = string(64)
+    pos += 2  # NEWSKINSAVES marker
+    skin, _bot = string(16), string(16)
+    _gameovers, lives, score = struct.unpack_from("<BbI", data, pos)
+    return dict(map=map_name(number & 8191), emeralds=emeralds-357, folder=folder,
+                skin=skin, lives=lives, score=score)
+
+
+def run_saves(args, home):
+    """Start a new game in save slot 3 through the real menus, then load it."""
+    env = build_keys(home)
+    data = home / "srb2"
+    pattern = re.compile(r"32X savedata (\w+) (MAP\w+)(?: \w+)? lives (-?\d+) score (\d+) emeralds (\d+)$")
+    errors, saves = [], []
+    for phase, markers in (
+        ("new", ["savedata new MAPX1 sonic32x", "savedata saved MAPX1", "savedata saved MAPY0",
+                 "savedata reached MAPX2", "savedata failures = 0"]),
+        ("load", ["savedata loaded MAPX2 sonic32x", "savedata saved MAPX2",
+                  "savedata reached MAPX3", "savedata failures = 0"]),
+    ):
+        script = home / f"savedata-{phase}.lua"
+        script.write_text(f'local phase = "{phase}"\n' + (ROOT/"tests"/"savedata.lua").read_text())
+        log, code = launch(args, "savedata-"+phase, home, [args.pack, script],
+                           ["+tutorialprompt", "off", "-nosound"], env)
+        errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
+        lines = {(m[1], m[2]): dict(lives=int(m[3]), score=int(m[4]), emeralds=int(m[5]))
+                 for m in map(pattern.match, log.splitlines()) if m}
+        files = sorted(p.name for p in data.glob("*") if p.suffix in (".dat", ".ssg"))
+        if files != ["srb32x.dat", "srb32x3.ssg"]:
+            errors.append(f"{phase}: expected srb32x.dat and srb32x3.ssg, found {files}")
+            break
+        save = read_save(data / "srb32x3.ssg")
+        saves.append(save)
+        if save["folder"] != "srb32x" or save["skin"] != "sonic32x" or save["emeralds"] != 1:
+            errors.append(f"{phase}: save {save}")
+        if phase == "new":
+            # Each clear saves Act 2 as the next act, the special stage
+            # with its emerald. The tally's 50,000 can add a life.
+            first = lines.get(("saved", "MAPX1"), {})
+            if first.get("lives", 0) < 6 or first.get("score", 0) < 4560 or first.get("emeralds") != 0:
+                errors.append(f"new: Greenflower 1 cleared with {first}")
+            expected = dict(map="MAPX2", **lines.get(("saved", "MAPY0"), {}))
+        else:
+            loaded = lines.get(("loaded", "MAPX2"))
+            old = {k: saves[0][k] for k in ("lives", "score", "emeralds")}
+            if loaded != old:
+                errors.append(f"load: resumed with {loaded}, saved {old}")
+            expected = dict(map="MAPX3", **lines.get(("saved", "MAPX2"), {}))
+            if expected.get("lives", 0) <= old["lives"] or expected.get("score", 0) <= old["score"]:
+                errors.append(f"load: Greenflower 2 cleared with {expected}")
+        actual = {k: save[k] for k in expected}
+        if actual != expected:
+            errors.append(f"{phase}: save records {actual}, expected {expected}")
     return errors
 
 

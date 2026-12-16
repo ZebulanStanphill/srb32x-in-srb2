@@ -140,9 +140,13 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `springlock` | before | Holding Forward into a real diagonal spring is ignored for 30 cartridge ticks |
 | `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement), and spilled rings bounce without friction |
 | `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage and the return to the next act |
-| `savedata` | none | The title map loads after a session and the add-on writes `srb32x.dat` rather than `gamedata.dat` |
+| `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
 
-Save slots cannot be tested offscreen because neither Lua nor the command line can pick a slot.
+#### Save slots
+
+Only SRB2’s menus can pick a save slot, so the `savedata` case types menu keys into the unmodified engine. The runner compiles [`tools/keys.c`](tools/keys.c) with the system C compiler into the case’s temporary directory and loads it with `DYLD_INSERT_LIBRARIES` on macOS or `LD_PRELOAD` on Linux. Once the title screen is up, the test script writes key names to `luafiles/keys.txt` with `io.openlocal`. The library types them through the engine’s own `SDL_PushEvent`, so they reach the menus like a real keyboard, even with the dummy video driver. The engine must allow library injection and expose `SDL_PushEvent`, as the unsigned SRB2 2.2.15 macOS app does. Neither session uses cheats or `+map`. Cheats stop SRB2 from saving, and `+map` starts a game without a save slot.
+
+The first session starts a new game in slot 3 as 32X Sonic, collects the Greenflower 1 token, exits, clears the special stage and quits in Act 2. The second session loads slot 3 in the same home directory, checks that Act 2 resumes with the saved lives, score and emerald, then clears it and quits in Act 3. After each session the runner decodes `srb32x3.ssg` and checks the next act, emeralds, lives, score, character and the `srb32x` save name. It also checks that the home directory holds only that save and `srb32x.dat`, with no `gamedata.dat`. A pack without `SaveGame` in its level headers, or with a missing or different `GameData` name, fails the case.
 
 ### World checks
 
