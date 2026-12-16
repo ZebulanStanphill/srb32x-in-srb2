@@ -163,7 +163,9 @@ def render(gme, data, drums, codec, tempo):
         # Leave one dB for codec overshoot without changing transient dynamics.
         cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                "-f", "f32le", "-ar", "22050", "-ac", "2", "-i", str(pwm), "-filter_complex",
-               "amix=inputs=2:duration=first:normalize=0,volume=-4dB",
+               # Pin the mixer to the chip clock. FFmpeg can otherwise
+               # negotiate the lower PWM rate for both streams.
+               "[1:a]aresample=44100[pwm];[0:a][pwm]amix=inputs=2:duration=first:normalize=0,volume=-4dB",
                "-fflags", "+bitexact"]
         if codec == "vorbis":
             cmd += ["-c:a", "libvorbis", "-q:a", "5"]
