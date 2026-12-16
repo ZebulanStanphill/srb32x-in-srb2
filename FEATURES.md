@@ -103,7 +103,7 @@ Both arenas raise a capsule and yellow button after the boss dies. Landing on th
 
 #### Items and scenery
 
-Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign. The sign spins through seven frames at 30 Hz and stops on Sonic’s face when it lands.
+Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign. The sign starts spinning as soon as the player crosses the exit sector. It cycles through seven frames at 30 Hz, rises 150 units and lands on Sonic’s face.
 
 ### Greenflower secrets
 

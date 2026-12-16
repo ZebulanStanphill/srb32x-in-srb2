@@ -193,8 +193,7 @@ end
 -- replace our billboard with the native post after every thinker.
 freeslot("SPR_XIGN")
 local spin = {1,2,FF_HORIZONTALFLIP|1,3,1,2,FF_HORIZONTALFLIP|1}
-addHook("MobjThinker",function(mo)
-    if not campaign() then return end
+local function sign(mo)
     local board = mo.tracer
     if board and board.valid then
         board.flags2 = $|MF2_DONTDRAW
@@ -203,16 +202,18 @@ addHook("MobjThinker",function(mo)
     mo.sprite = SPR_XIGN
     if mo.state == S_SIGN or mo.state == S_SIGNSTOP then
         mo.frame = mo.state == S_SIGNSTOP and 3 or 0
-        return true
+        return
     end
-    -- P_ZMovement launches at 12 units and subtracts half a unit
-    -- every 30 Hz step. The single-piece sign stops on first contact.
-    if mo.x32spin == nil then
-        mo.x32spin,mo.momz = 0,12*F
+    -- Exit sectors can fire after the sign's thinker. Start on that very
+    -- frame and advance the artwork and launch arc on the same clock.
+    if mo.x32start == nil then
+        mo.x32start,mo.momz,mo.frame = leveltime,12*F,spin[1]
         S_StopSoundByID(mo,mo.info.painsound)
+        return
     end
-    mo.frame = spin[mo.x32spin%7+1]
-    if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return true end
+    local age = leveltime-mo.x32start
+    local step = age*30/TICRATE
+    if step == (age-1)*30/TICRATE then return end
     mo.z = $+mo.momz
     mo.momz = $-F/2
     if mo.z <= mo.floorz then
@@ -220,16 +221,20 @@ addHook("MobjThinker",function(mo)
         mo.state = S_SIGNSTOP
         mo.sprite,mo.frame = SPR_XIGN,3
         S_StartSound(mo,mo.info.deathsound)
-    else
-        mo.x32spin = $+1
-        if mo.x32spin%7 == 0 then
-            mo.angle = $+FixedAngle(5*F)
-            for side=-1,1,2 do
-                P_SpawnMobjFromMobj(mo,side*FixedMul(mo.radius,cos(mo.angle)),
-                    side*FixedMul(mo.radius,sin(mo.angle)),mo.height,MT_SPARK)
-            end
+        return
+    end
+    mo.frame = spin[step%7+1]
+    if step%7 == 0 then
+        mo.angle = $+FixedAngle(5*F)
+        for side=-1,1,2 do
+            P_SpawnMobjFromMobj(mo,side*FixedMul(mo.radius,cos(mo.angle)),
+                side*FixedMul(mo.radius,sin(mo.angle)),mo.height,MT_SPARK)
         end
     end
+end
+addHook("MobjThinker",function(mo)
+    if not campaign() then return end
+    afterThink[mo] = sign
     return true
 end,MT_SIGN)
 
