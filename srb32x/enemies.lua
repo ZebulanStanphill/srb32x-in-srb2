@@ -230,18 +230,18 @@ end
 -- contact and reflection code, including recoil via extravalue1.
 local function guard(mo, s)
     if not live(mo.tracer) and not s.angry then
-        s.angry, s.frame, s.wait = true,5,30
+        s.angry, s.frame, s.wait, s.step = true,5,30,0
         mo.flags = $|MF_SPECIAL|MF_SHOOTABLE
         mo.threshold = 42
     end
     if s.wait then return end
-    if not live(mo.target) and not look(mo,nil,s.angry) then
-        s.wait = 3
+    if not live(mo.target) and not look(mo,nil,s.angry) and not s.angry then
+        s.frame, s.wait, s.step = 0,3,0
         return
     end
     local mul = (mo.flags2 & MF2_AMBUSH) and 2 or 1
     if s.angry then
-        chase(mo,7*mul)
+        if live(mo.target) then chase(mo,7*mul) end
         s.frame = 6+s.step%4
     else
         local speed = mo.extravalue1*mul*F
@@ -282,15 +282,33 @@ local function stabber(mo,s)
     elseif s.phase == "charge" or s.phase == "stop" then
         s.frame = 2
         if s.phase == "charge" then
-            s.speed = min(26,$+1)
-        elseif s.age%3 == 0 then
-            s.speed = $-2
-        end
-        if s.speed <= 0 or not P_TryMove(mo,mo.x+s.speed*cos(mo.angle),
-            mo.y+s.speed*sin(mo.angle),false) then
-            if s.phase == "charge" then
-                s.phase = "stop"
+            -- A_FaceStabHurl checks the target cone before each step.
+            -- It keeps the original heading and brakes once the target
+            -- has moved outside the cone or the charge hits a wall.
+            -- Hurl adds six 32nds to the difference before comparing
+            -- it with 45 degrees. Divide first to avoid angle overflow.
+            local diff = abs((facing(mo,mo.target)-mo.angle)/32)
+            if diff < ANGLE_45/38 then
+                s.speed = min(26,$+1)
+                if not P_TryMove(mo,mo.x+s.speed*cos(mo.angle),mo.y+s.speed*sin(mo.angle),false) then
+                    s.phase = "stop"
+                end
             else
+                s.phase = "stop"
+            end
+            if s.phase == "stop" then s.brake = 0 end
+        end
+        if s.phase == "stop" then
+            s.brake = $+1
+            if s.brake%3 == 0 then
+                s.speed = $-2
+                if P_IsObjectOnGround(mo) then
+                    local dust = P_SpawnMobjFromMobj(mo,-16*cos(mo.angle),-16*sin(mo.angle),0,MT_DUST)
+                    dust.momz = P_RandomRange(1,4)*F
+                end
+            end
+            if s.speed <= 0 or not P_TryMove(mo,mo.x+s.speed*cos(mo.angle),
+                mo.y+s.speed*sin(mo.angle),false) then
                 s.phase, s.frame, mo.reactiontime = nil,0,0
             end
         end
@@ -305,15 +323,16 @@ local function stabber(mo,s)
     if (s.phase == "rev" or s.phase == "charge") and s.age%2 then
         local height = s.phase == "charge" and 72 or 36
         local jet = P_SpawnMobjFromMobj(mo,-36*cos(mo.angle),-36*sin(mo.angle),height*F,MT_THOK)
-        jet.sprite,jet.frame,jet.tics = SPR_JETF,FF_FULLBRIGHT,1
+        jet.sprite,jet.frame,jet.tics = SPR_JETF,FF_FULLBRIGHT,2
     end
 end
 
--- The cartridge tests the charging enemy's facing, without a separate
--- full-size spear object. A side or rear attack can still hurt it.
+-- Contacts use the player's pre-movement position and the full
+-- forward half-plane, independently of the narrower charge cone.
 addHook("PlayerCanDamage",function(p,mo)
     if mo and mo.valid and mo.type == MT_FACESTABBER and mo.x32
-    and mo.x32.phase == "charge" and cos(facing(mo,p.mo)-mo.angle) > cos(ANGLE_45) then
+    and mo.x32.phase == "charge" and p.mo
+    and cos(R_PointToAngle2(mo.x,mo.y,p.mo.x-p.mo.momx,p.mo.y-p.mo.momy)-mo.angle) > 0 then
         return false
     end
 end)
@@ -433,9 +452,34 @@ local function bossFrame(mo)
     local frame = min(mo.frame & FF_FRAMEMASK, first and 21 or 6)
     mo.frame = ($ & ~FF_FRAMEMASK) | frame
 end
+local function contactFrame(mo)
+    if mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2 then
+        bossFrame(mo)
+    elseif mo.type == MT_FACESTABBER and mo.sprite == SPR_CBFS then
+        -- Pain and the alternating two-tic death poses use frame A.
+        -- Leave the invisible poses and final explosion alone.
+        mo.sprite,mo.frame = SPR_XBFS,0
+    elseif mo.type == MT_EGGSHIELD and mo.state == S_EGGSHIELDBREAK then
+        mo.sprite,mo.tics = SPR_XSHI,min(mo.tics,15)
+        mo.flags2 = $ & ~MF2_DONTDRAW
+    elseif mo.type == MT_SPRINGSHELL and mo.health > 0 and mo.sprite == SPR_SSHL then
+        mo.sprite,mo.frame = SPR_XSHL,mo.x32 and mo.x32.frame or 0
+    elseif mo.state == S_ARROWBONK or mo.state == S_TURRETLASEREXPLODE2 then
+        -- Arrows vanish on impact. Turret shots have a single impact pose.
+        P_RemoveMobj(mo)
+    elseif mo.type == MT_TURRET and mo.state == S_TURRETSHOCK1 then
+        -- The cartridge's falling block destroys the turret immediately
+        -- and throws a ring of explosions around the impact.
+        for i=0,7 do
+            local a = i*ANGLE_45
+            P_SpawnMobjFromMobj(mo,112*cos(a),112*sin(a),0,MT_EXPLODE)
+        end
+        P_SetMobjStateNF(mo,S_XPLD1)
+    end
+end
 addHook("PostThinkFrame",function()
     for i,mo in ipairs(pending) do
-        if mo.valid then bossFrame(mo) end
+        if mo.valid then contactFrame(mo) end
         pending[i] = nil
     end
 end)
@@ -444,12 +488,18 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
     freeslot("SPR_"..sprite)
     local art = _G["SPR_"..sprite]
     local boss = kind == MT_EGGMOBILE or kind == MT_EGGMOBILE2
+    local contact = boss or kind == MT_EGGSHIELD or kind == MT_FACESTABBER
+        or kind == MT_SPRINGSHELL or kind == MT_TURRET
     addHook("MobjThinker",function(mo)
         if not campaign() then return end
-        if boss then pending[#pending+1] = mo
-        elseif not mo.x32 and mo.health > 0 then mo.sprite,mo.frame = art,0 end
+        if contact then pending[#pending+1] = mo end
+        if not boss and not mo.x32 and mo.health > 0 then mo.sprite,mo.frame = art,0 end
         if pause() then return true end
-        if mo.health <= 0 then return end
+        if mo.health <= 0 then
+            -- All six BOM1 frames last two 32X tics.
+            if mo.sprite == SPR_BOM1 then mo.tics = min($,2) end
+            return
+        end
         if not mo.x32 then
             mo.x32 = {age=0, frame=0, step=0, hp=mo.health, cooldown=delay,
                 wait=delay and P_RandomRange(1,delay) or 0,
@@ -482,9 +532,17 @@ enemy(MT_EGGSHIELD, "XSHI", function(mo) A_EggShield(mo) end,0)
 enemy(MT_EGGMOBILE, "XGGM", mobile,45)
 enemy(MT_EGGMOBILE2, "XGGN", nil,8)
 
+addHook("MobjThinker",function(mo)
+    if not campaign() or mo.state < S_XPLD1 or mo.state > S_XPLD6 then return end
+    mo.tics = min($,2)
+    if pause() then return true end
+end,MT_EXPLODE)
+
 -- Related projectiles also move at the cartridge rate.
 for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_GOOP,MT_EGGMOBILE_FIRE}) do
     addHook("MobjThinker",function(mo)
-        if campaign() and pause() then return true end
+        if not campaign() then return end
+        if mo.type == MT_ARROW or mo.type == MT_TURRETLASER then pending[#pending+1] = mo end
+        if pause() then return true end
     end,kind)
 end
