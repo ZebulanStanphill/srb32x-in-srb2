@@ -551,6 +551,60 @@ addHook("PlayerThink", function(p)
     end
 end)
 
+-- Keep SRB2's player states for physics and actions. Its animation clock
+-- uses different speed bands and slows the early part of a spindash.
+local poses = {
+    [S_PLAY_STND]=SPR2_STND, [S_PLAY_WAIT]=SPR2_STND,
+    [S_PLAY_WALK]=SPR2_WALK, [S_PLAY_RUN]=SPR2_WALK,
+    [S_PLAY_JUMP]=SPR2_ROLL, [S_PLAY_ROLL]=SPR2_ROLL,
+    [S_PLAY_SPINDASH]=SPR2_SPIN, [S_PLAY_FALL]=SPR2_FALL, [S_PLAY_EDGE]=SPR2_EDGE
+}
+local lengths = {
+    [SPR2_STND]=1, [SPR2_WAIT]=2, [SPR2_WALK]=8, [SPR2_RUN]=4,
+    [SPR2_ROLL]=5, [SPR2_SPIN]=4, [SPR2_FALL]=2, [SPR2_EDGE]=2
+}
+
+local function nextPose(p,mo,sprite)
+    local speed = p.speed*TICRATE/HZ
+    local unit = mo.scale
+    if sprite == SPR2_STND or sprite == SPR2_WAIT then return SPR2_WAIT,8 end
+    if sprite == SPR2_FALL then
+        local fall = abs(mo.momz)*TICRATE/HZ
+        return sprite,fall < 20*unit and 3 or (fall < 30*unit and 2 or 1)
+    end
+    if sprite == SPR2_ROLL then return sprite,speed > 13*unit and 1 or 2 end
+    if sprite == SPR2_SPIN then return sprite,1 end
+    if sprite == SPR2_EDGE then return sprite,12 end
+    if speed >= 25*unit then return SPR2_RUN,speed > 44*unit and 1 or 2 end
+    if sprite == SPR2_RUN then return SPR2_WALK,4 end
+    return SPR2_WALK,speed > 20*unit and 1 or (speed > 10*unit and 2 or (speed > 4*unit and 3 or 4))
+end
+
+addHook("PostThinkFrame",function()
+    for p in players.iterate do
+        local mo = p.mo
+        if not mo or not mo.valid or mo.skin != "sonic32x" then continue end
+        local group = poses[mo.state]
+        if group == nil or not leveltime or mo.sprite != SPR_PLAY or p.powers[pw_super] then
+            mo.x32pose = nil
+            continue
+        end
+        local a = mo.x32pose
+        if not a or a.group != group then
+            a = {group=group,sprite=group,frame=0,start=leveltime,
+                 due=states[mo.state].tics}
+            if group == SPR2_SPIN then a.due = 1 end
+            mo.x32pose = a
+        elseif (leveltime-a.start)*HZ/TICRATE >= a.due then
+            local sprite,hold = nextPose(p,mo,a.sprite)
+            a.frame = sprite == a.sprite and (a.frame+1)%lengths[sprite] or 0
+            a.sprite,a.due = sprite,a.due+hold
+        end
+        mo.sprite2 = a.sprite
+        mo.frame = (mo.frame & ~FF_FRAMEMASK)|a.frame
+    end
+end)
+
 -- The 32X timer spends one extra tic when submerged. The host deducts
 -- five extra even at the surface, before ThinkFrame, and can end the stage.
 local function sphereStage()

@@ -35,7 +35,7 @@ All 14 maps from the demo are included. Seven are campaign acts, six are special
 
 #### Appearance
 
-32X Sonic uses the cartridge’s player frames, including waiting, running, rolling, charging, springing, falling, riding, taking damage and drowning. The life icon comes from the cartridge face graphic.
+32X Sonic uses the cartridge’s player frames, including waiting, running, rolling, charging, springing, falling, riding, taking damage and drowning. He starts tapping his foot after 3½ seconds. Walking, running, rolling and falling change cadence at the cartridge speed thresholds. The four-frame spindash runs at full speed from the start of the charge. The life icon comes from the cartridge face graphic.
 
 #### Gas pedal
 
