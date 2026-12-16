@@ -6,6 +6,11 @@ local function campaign()
     return gamestate == GS_LEVEL and gamemap >= spstage_start and gamemap < spstage_start+7
 end
 
+-- P_SetupLevel runs two tics of thinkers before MapLoad, so forget the
+-- old level's capsule when a reload or a map change starts.
+addHook("MapChange",function()
+    outer,button,trap,rise,pressed = nil,nil,nil,nil,nil
+end)
 addHook("MapLoad",function()
     walls = breakables[G_BuildMapName(gamemap)]
     outer,button,trap,rise,pressed = nil,nil,nil,nil,nil

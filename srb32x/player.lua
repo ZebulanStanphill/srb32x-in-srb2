@@ -634,27 +634,52 @@ local function skid(p, mo)
     mo.x32skid = t
 end
 
--- P_DoPlayerPain hops 6.9 units per 30 Hz tick (4 underwater) and throws
--- Sonic back six units against his own motion, not away from the hazard.
+-- P_DoPlayerPain (p_inter.c:598-616) lifts Sonic one fixed-point bit and
+-- hops 6.9 units per 30 Hz tick (4 underwater), then p_user.c:368-382
+-- P_PlayerZMovement moves and pulls him down half a unit (a sixth under
+-- water) each tick. It throws him back six units against his own motion,
+-- not away from the hazard.
 addHook("MobjDamage",function(mo)
     if mo.skin != "sonic32x" then return end
     mo.x32hurt = (mo.momx or mo.momy) and R_PointToAngle2(0,0,mo.momx,mo.momy) or mo.angle
+    mo.x32hurtz, mo.x32hurtwater = mo.z, mo.eflags & MFE_UNDERWATER
 end,MT_PLAYER)
+
+-- Start the hop at the end of the tic of the hit. A contact during
+-- Sonic's own move has already carried him a whole tic at SRB2's launch.
+-- Put him where the 30 Hz hop is 30/35 of a tick in instead. A hit after
+-- his move, from an enemy's own thinker, starts the hop with the next tic.
+addHook("PostThinkFrame",function()
+    for p in players.iterate do
+        local mo = p.mo
+        if not (mo and mo.valid) or mo.x32hurtz == nil then continue end
+        local z = mo.x32hurtz
+        mo.x32hurtz = nil
+        if mo.skin != "sonic32x" or mo.x32hurt == nil or not P_PlayerInPain(p)
+        or mo.scale != FRACUNIT or mo.eflags & MFE_VERTICALFLIP
+        or mo.flags2 & MF2_TWOD or twodlevel then continue end
+        local v = mo.x32hurtwater and 4*FRACUNIT or 452198
+        local j = {v=v,left=TICRATE,remainder=0,cut=true}
+        if mo.z > z+1 then
+            j.left, j.remainder = TICRATE-HZ, v*HZ%TICRATE
+            mo.z = z+1+v*HZ/TICRATE
+        end
+        j.expected, j.thrust = mo.momz, mo.x32hurt
+        mo.x32pain = j
+    end
+end)
 
 local function hurt(p, mo)
     local j = mo.x32pain
-    if not P_PlayerInPain(p) or mo.scale != FRACUNIT or mo.eflags & MFE_VERTICALFLIP
-    or mo.flags2 & MF2_TWOD or twodlevel or (j and j.done) then return end
-    if not j then
-        if mo.x32hurt == nil then return end
-        -- SRB2 has already moved one tic with its own launch.
-        j = {v=(mo.eflags & MFE_UNDERWATER) and 4*FRACUNIT or 452198,
-            left=TICRATE-HZ,remainder=0,cut=true}
-        mo.x32pain = j
-        P_InstaThrust(mo,mo.x32hurt,-6*FRACUNIT*HZ/TICRATE)
-    elseif mo.momz != j.expected then
+    if not j or j.done or not P_PlayerInPain(p) then return end
+    if mo.momz != j.expected then
         j.done = true
         return
+    end
+    -- Throw him back after P_MovePlayer, which would trim the speed.
+    if j.thrust != nil then
+        P_InstaThrust(mo,j.thrust,-6*FRACUNIT*HZ/TICRATE)
+        j.thrust = nil
     end
     advanceVertical(mo,j,P_GetMobjGravity(mo))
 end

@@ -60,6 +60,24 @@ local function spilled(count,seconds)
     end
 end
 
+-- p_inter.c:598-616 P_DoPlayerPain lifts Sonic one fixed-point bit and
+-- sets 6.9 units of upward momentum. p_user.c:368-382 P_PlayerZMovement
+-- moves by it and then takes half a unit off, every 30 Hz tick, until he
+-- reaches the floor. Sample that path after the given number of 35ths of
+-- a cartridge tick (each SRB2 tic is 30 of them), from the start of the
+-- tic of the hit, and give the apex too.
+local PAIN, GRAVITY = 452198, F/2
+local function hop(units)
+    local z,v = 1,PAIN
+    for i=1,units/35 do
+        z,v = $+v,$-GRAVITY
+        if z <= 0 then return 0 end
+    end
+    return max(0,z+v*(units%35)/35)
+end
+local apex,rising = 1,PAIN
+while rising > 0 do apex,rising = $+rising,$-GRAVITY end
+
 -- Returns true on the tick the hit lands.
 local function onHit(p,mo,t)
     if hit or not P_PlayerInPain(p) then return false end
@@ -97,17 +115,26 @@ addHook("ThinkFrame",function()
             spilled(10,8)
         end
         peak = max(peak,mo.z)
+        -- Follow the whole cartridge hop from the first tic after the hit.
+        -- The tic that straddles the apex shows the apex itself.
+        local units = (t-hit+1)*HZ
+        local want = hop(units)
+        local apexUnits = 35*((PAIN+GRAVITY-1)/GRAVITY)
+        if not landed and not (units-HZ < apexUnits and units > apexUnits) then
+            check(abs(mo.z-want) <= 2,"hop height "..(t-hit).." tics after the hit "
+                ..mo.z.." expected "..want)
+        end
         if P_PlayerInPain(p) then
             -- Flashing holds until the pain state ends (p_mobj.c:200-204).
             check(p.powers[pw_flashing] == flashingtics,"flashing during hop")
         elseif not landed then
             landed = t
-            -- 6.9 units per 30 Hz tick, 0.5 gravity: 14 rising steps total
-            -- 51.1 units and 29 cartridge ticks (33.8 tics) to land. SRB2's
-            -- own hop lands after 28 tics. The engine's first tic allows ~1 unit.
-            local rise = 14*452198-32768*13*14/2
-            check(peak >= rise and peak <= rise+5*F/4,"hop apex "..peak)
-            check(landed-hit >= 32 and landed-hit <= 35,"hop airtime "..(landed-hit))
+            -- 14 rising steps total 51.1 units, and he lands 29 cartridge
+            -- ticks after the hit, in the first tic the path reaches the floor.
+            check(abs(peak-apex) <= 2,"hop apex "..peak.." expected "..apex)
+            local down = hit
+            while hop((down-hit+1)*HZ) > 0 do down = $+1 end
+            check(landed == down,"hop airtime "..(landed-hit).." expected "..(down-hit))
             check(P_IsObjectOnGround(mo) and p.powers[pw_flashing] == flashingtics-1,
                 "flashing counts down after landing")
             local ring = P_SpawnMobj(mo.x,mo.y,mo.z,MT_RING)

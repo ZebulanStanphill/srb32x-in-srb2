@@ -136,7 +136,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 
 | Case | Load | What it checks |
 | --- | --- | --- |
-| `damage` | before | Walking into a Crawla: ring loss, knock-back against Sonic’s motion, the 30 Hz pain hop, three seconds of flashing, harmless contact while flashing, ring lifetimes after repeated hits, the Force shield’s two hits and the Armageddon blast when hit |
+| `damage` | before | Walking into a Crawla: ring loss, knock-back against Sonic’s motion, the pain hop’s height on every tic and its landing tic against the cartridge arc, three seconds of flashing, harmless contact while flashing, ring lifetimes after repeated hits, the Force shield’s two hits and the Armageddon blast when hit |
 | `death` | before | A starpost, a 0-ring hit, a crushing ceiling (a low one only forces a roll), a Castle Eggman pit, respawns, lives and rings |
 | `drown`, `drownmusic` | after, sound | Air on entry, the countdown numbers, drowning and its sound. `drownmusic` checks that the drowning music starts with 12 seconds of air left and carries on when SRB2 starts it again at 11. |
 | `lives` | before | Extra lives at 100 and 200 rings and from a 1-up monitor broken by a homing attack |
@@ -156,13 +156,14 @@ The first session starts a new game in slot 3 as 32X Sonic, collects the Greenfl
 
 ### World checks
 
-These cases load after the pack and compare map behavior with a simulation of the cartridge code.
+These cases load after the pack and compare map and object behavior with a simulation of the cartridge code.
 
 | Case | What it checks |
 | --- | --- |
 | `belts` | Techno Hill conveyors carry Sonic at the cartridge speed of twice the line’s length per cartridge tick, carry nothing else, leave no momentum behind and stop carrying in the air |
 | `movers` | A Techno Hill 2 crusher, a moving floor and a moving FOF step for step against `p_floor.c` and `p_ceilng.c`, including their easing and delays |
 | `lightning` | Castle Eggman 1 strikes: the sector brightness, the close and distant sky flash sequences and the return to the normal sky |
+| `physics` | Objects the cartridge moves itself. In the Greenflower pool: small and extra-large bubbles rising and drifting tick by tick, a bubble leaving at the surface, eight medium bubbles splitting into signed small ones and the spawner’s 14-tick rhythm. In Greenflower Act 3: the Eggmobile’s two wreck pods for 30 ticks. In Techno Hill Act 3: Egg Slimer’s pinch phase from the pain tick through the stop, the first spray, every bounce branch and step, eight goops per fall, the goop flight and landing, removal on touch with and without the pickup lockout, no tank wreckage and no goop after his defeat. In Castle Eggman Act 1: a shattered guard shield’s flight and 15-tick lifetime |
 
 ### Switching renderers
 
@@ -229,7 +230,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
 | Steam | Vent period, every frame of the 29-tick steam cycle and the 410-unit launch in Techno Hill |
 | Sounds | Enable sound effects. Check seven character slots and the underwater countdown with both characters. |
-| Objects | Shield cycles frame by frame from the first frame, Force strength and stop, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
+| Objects | Shield cycles frame by frame from the first frame, Force strength and stop, Force waiting for its first frame before the one-hit frames, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
 | Sign | The real exit sectors on all five signpost maps, every pose of the 150-unit arc and the final face after landing |
 | Lifts | Check all six lifts in Greenflower Act 2 and Techno Hill Act 1, the rider position and the fixed ceilings. Techno Hill’s lifts travel farther on the first trip. |
 | Greenflower | Breakable wall, scenery, underwater token ledge, lake and all three diagonal springs with directional input held |

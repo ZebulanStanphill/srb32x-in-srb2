@@ -51,7 +51,7 @@ A spindash starts facing the camera. **Left** and **Right** turn the charge by 2
 
 A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. Water changes the jump arc, and the boost on leaving the water carries through the rest of the jump. This matters at the underwater token ledge in Greenflower Act 2. Bouncing off an enemy or monitor keeps the cartridge arc.
 
-Damage throws Sonic six units per tick against his own motion, not away from the hazard, in a 6.9-unit hop (four underwater).
+Damage throws Sonic six units per tick against his own motion, not away from the hazard, in a 6.9-unit hop (four underwater). The hop [loses half a unit of speed per tick from its first tick](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L598-L616) and peaks about 51 units up.
 
 #### Homing
 
@@ -125,12 +125,12 @@ Touch either half of the diagonal wall at (6887, 3075) to see “Go away! Dave�
 
 ### Enemies and bosses
 
-All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz behavior routines](srb32x/enemies.lua). Each boss’s pilot and vehicle sprites retain their cartridge offsets. A chain of enemies in one jump tops out at 1,000 points. A Deton’s blast uses the cartridge’s explosion and sounds. The cartridge [moves every object except the players by twice its momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L417-L476) each tick, so Buzz Bombers, Detons, turret lasers, Robo-Hood arrows and jumps, Egg Slimer’s goop, fleeing bosses, spilled rings and Flickies cover that distance too. Spilled rings never slow down, even when they bounce. Turret lasers climb at twice their aim, as [the cartridge’s missiles do](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L815-L817).
+All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz behavior routines](srb32x/enemies.lua). Each boss’s pilot and vehicle sprites retain their cartridge offsets. A chain of enemies in one jump tops out at 1,000 points. A Deton’s blast uses the cartridge’s explosion and sounds. The cartridge [moves every object except the players by twice its momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L417-L476) each tick, so Buzz Bombers, Detons, turret lasers, Robo-Hood arrows and jumps, Egg Slimer’s goop, fleeing bosses, spilled rings and Flickies cover that distance too. Air bubbles, the Eggmobile’s two wreck pods and a shattered Egg Guard shield move that way as well, and the pods, the shield and the goop fall at the cartridge’s gravity. Bubbles [rise 1/32 faster each tick and drift half a unit at random](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L1151-L1169), and a medium bubble [splits into four small ones on the floor](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L505-L523). Spawners [try every 14 ticks and pick an extra-large bubble in the first eight ticks of every three seconds](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L1648-L1680). The [pods](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L937-L958) last 30 ticks without blinking, and the [shield](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L370-L384) flies 15 ticks. Spilled rings never slow down, even when they bounce. Turret lasers climb at twice their aim, as [the cartridge’s missiles do](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L815-L817).
 
 | Area | Examples of 32X behavior |
 | --- | --- |
 | Greenflower | With three hits left, the Eggmobile fires three center beams in succession. His laugh holds the first pose for 30 ticks, changes for two ticks and returns for two more. Both bosses blink their exhaust on alternate ticks. |
-| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. The turret fires up to 14 shots per burst, eight ticks apart. The falling block triggers eight explosions around it. Egg Slimer recovers after 24 ticks in both the orbit and pogo phases. |
+| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. The turret fires up to 14 shots per burst, eight ticks apart. The falling block triggers eight explosions around it. Egg Slimer recovers after 24 ticks in both the orbit and pogo phases. With three hits left he [pogoes](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L678-L745): he bounces 11.25 units up to land on a player within 512 units. Otherwise he bounces 9 units up and wanders toward the player with 16 units of momentum, or away while the player has more than a second of flashing left. On the [first fall after each bounce](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L1494-L1530) he sprays eight goops, which stop where they land and last 255 ticks. Touching goop removes it, even during most of the flashing after a hit, and [his defeat clears it all](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L553-L559). He leaves no tank wreckage. |
 | Castle Eggman | A charging Castlebot Facestabber blocks hits from anywhere in front of it. It checks the player’s position before movement. A narrower angle determines when it brakes and throws up dust. |
 
 ### Graphics, sound and presentation
@@ -141,7 +141,7 @@ Walls, floors, sprites and effects use the low-resolution cartridge artwork. The
 
 #### Shields and effects
 
-The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. 32X Sonic uses the cartridge’s shield actions, all with **Spin** while curled. Whirlwind gives one uncurled 12-unit jump and does nothing on a second **Jump**. Force stops horizontal motion but not a fall. Armageddon detonates even after a homing attack. Attraction has no dash. With the Elemental Shield, 32X Sonic dives at 28 units per cartridge tick and rebounds at full impact speed off enemies and monitors. Press **Spin** again during the rebound for another stomp. Hitting bare ground ends the dive without a hop or fire burst. Rolling leaves no fire trail. Other characters keep SRB2’s shield actions. The cartridge torch marks their damaging fire.
+The five shields cycle through cartridge frames behind the character. After Force loses a hit, its orb [switches to the one-hit frames when its cycle next returns to the first frame](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L885-L888). It flashes when it stops the player. 32X Sonic uses the cartridge’s shield actions, all with **Spin** while curled. Whirlwind gives one uncurled 12-unit jump and does nothing on a second **Jump**. Force stops horizontal motion but not a fall. Armageddon detonates even after a homing attack. Attraction has no dash. With the Elemental Shield, 32X Sonic dives at 28 units per cartridge tick and rebounds at full impact speed off enemies and monitors. Press **Spin** again during the rebound for another stomp. Hitting bare ground ends the dive without a hop or fire burst. Rolling leaves no fire trail. Other characters keep SRB2’s shield actions. The cartridge torch marks their damaging fire.
 
 Ring pickups and water splashes use nine frames each. Invincibility sparkles use all 32 frames. Starposts spin for 23 ticks before flashing. Defeated robots release a Flicky from halfway up the body. The four species use their cartridge speeds, jumps and animation cycles and turn toward the rescuer when they land. 32X Sonic leaves an afterimage when homing and no trail when spinning.
 
@@ -206,7 +206,7 @@ The pack does not reproduce live scanline palette changes or the cartridge’s d
 
 ### Gameplay systems left to SRB2
 
-SRB2 handles world collision, platforms that move both planes together, ordinary homing target selection and visibility checks, pickups, checkpoint activation, rewards, damage, most shield contacts, projectile impacts, laser collision, pogo states and level exits.
+SRB2 handles world collision, platforms that move both planes together, ordinary homing target selection and visibility checks, pickups, checkpoint activation, rewards, damage, most shield contacts, projectile impacts, laser collision and level exits.
 
 ### A bundled copy of the SRB2 credits
 
@@ -302,7 +302,6 @@ These differences are known:
 
 - SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
 - Conveyors check the sectors under the player’s center and four corners. The cartridge checks every sector the player touches. A wall blocks a carry along one axis at a time.
-- SRB2 moves air bubbles, boss debris, a shattered Egg Guard shield and the goop from Egg Slimer’s last pogo phase with its own speeds. On the cartridge they move twice their momentum each tick, like other objects.
 - Moving floors, 3D floors and crushers step on cartridge ticks, so they skip one SRB2 tick in seven, as the Greenflower and Techno Hill lifts do. A moving 3D floor that cannot fit a player stops. The cartridge crushes the player instead.
 
 ### Renderer switches
