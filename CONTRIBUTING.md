@@ -161,7 +161,7 @@ These cases load after the pack and compare map and object behavior with a simul
 | Case | What it checks |
 | --- | --- |
 | `belts` | Techno Hill conveyors carry Sonic at the cartridge speed of twice the line’s length per cartridge tick, carry nothing else, leave no momentum behind and stop carrying in the air |
-| `movers` | A Techno Hill 2 crusher, a moving floor and a moving FOF step for step against `p_floor.c` and `p_ceilng.c`, including their easing and delays |
+| `movers` | A Techno Hill 2 crusher, two moving floors and a moving FOF step for step against `p_floor.c` and `p_ceilng.c`, including their easing and delays. Sonic stands in the crusher, on the FOF and on a floor under a lowered ceiling. He must die on the first step that leaves him less than 48 units while the plane keeps its schedule. |
 | `lightning` | Castle Eggman 1 strikes: the sector brightness, the close and distant sky flash sequences and the return to the normal sky |
 | `physics` | Objects the cartridge moves itself. In the Greenflower pool: small and extra-large bubbles rising and drifting tick by tick, a bubble leaving at the surface, eight medium bubbles splitting into signed small ones and the spawner’s 14-tick rhythm. In Greenflower Act 3: the Eggmobile’s two wreck pods for 30 ticks. In Techno Hill Act 3: Egg Slimer’s pinch phase from the pain tick through the stop, the first spray, every bounce branch and step, eight goops per fall, the goop flight and landing, removal on touch with and without the pickup lockout, no tank wreckage and no goop after his defeat. In Castle Eggman Act 1: a shattered guard shield’s flight and 15-tick lifetime |
 

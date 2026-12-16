@@ -67,8 +67,28 @@ addHook("MapLoad",function()
 end)
 addHook("NetVars",function(net) mover = net(mover) end)
 
+-- Nothing stops these planes on the cartridge. P_ChangeSector only flags
+-- the players (p_change.c:155-213), whose next think reclips them
+-- (p_user.c:1796-1797) and kills any that no longer fit, rings or not
+-- (p_change.c:83-101, p_inter.c:706-707). SRB2 also keeps moving these
+-- planes and crushes a player who does not fit, but player.lua's
+-- ShouldDamage hook turns that crush into a roll for 32X Sonic whenever
+-- a roll would fit. The cartridge only rolls a player in a gap that no
+-- plane has just closed (p_user.c:1489-1505).
+local function clearances()
+    local list = {}
+    for p in players.iterate do
+        local mo = p.mo
+        if mo and mo.valid and mo.health > 0 then
+            list[#list+1] = {mo, mo.height, mo.ceilingz-mo.floorz}
+        end
+    end
+    return list
+end
+
 addHook("ThinkFrame",function()
-    if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
+    if not mover[1] or leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
+    local before = clearances()
     for _,m in ipairs(mover) do
         local sec = m.sector
         if m.up then
@@ -90,6 +110,13 @@ addHook("ThinkFrame",function()
             m.dest = m.dest == m.front[key] and m.back[key] or m.front[key]
             m.direction = m.dest < here and -1 or 1
             m.timer = m.delay
+        end
+    end
+    for _,c in ipairs(before) do
+        local mo, height, gap = unpack(c)
+        local now = mo.valid and mo.health > 0 and mo.ceilingz-mo.floorz
+        if now and now < height and now < gap then
+            P_DamageMobj(mo,nil,nil,1,DMG_CRUSHED)
         end
     end
 end)

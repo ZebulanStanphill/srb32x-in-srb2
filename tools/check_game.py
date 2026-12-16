@@ -31,7 +31,8 @@ def cases():
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
     yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)]
     yield "belts", [("X4", 200), ("X5", 200)], ["belts MAPX4 failures = 0", "belts MAPX5 failures = 0"]
-    yield "movers", [("X5", 700)], ["movers steps 590 failures = 0"]
+    yield "movers", [("X5", 700)] + [("X5", 300)]*3, [
+        "movers steps 590 failures = 0"] + [f"movers crush {kind} " for kind in (61, 53, 54)]
     yield "lightning", [("X7", 1400)], ["lightning "]
     yield "secrets", [("X1", 30), ("X2", 52), ("XC", 12), ("X1", 235)], ["secrets failures = 0"]
     yield "credits", [("XC", 15)], ["emerald masks passed"]
