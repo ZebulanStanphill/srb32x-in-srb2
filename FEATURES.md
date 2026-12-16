@@ -97,11 +97,11 @@ The Act 2 three-spring relay uses the cartridge launch arcs. Four lifts use the 
 
 #### Techno Hill
 
-The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height. Conveyors carry twice their control line’s length per cartridge tick. The Act 3 walls scroll by their control sectors’ floor and ceiling heights.
+The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height. [Conveyors](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L82-L141) carry players twice their control line’s length per cartridge tick, at full speed at once. They carry nothing else, stop carrying in the air and [leave no momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1897-L1899) once you step off. Act 2’s moving floors, 3D floors and crushers use the cartridge’s [floor](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_floor.c#L180-L330) and [ceiling](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_ceilng.c#L17-L130) thinkers at 30 Hz, including the slowdown near each end. The Act 3 walls scroll by their control sectors’ floor and ceiling heights.
 
 #### Castle Eggman
 
-The original rotation axes drive 56 swinging hazards, 143 links and eight grab points. Lightning strikes at the cartridge’s random rate. Close strikes light the outdoor sectors fully and distant ones halfway, each with its own thunder, without SRB2’s rain. Three walls scroll by their control sector’s height.
+The original rotation axes drive 56 swinging hazards, 143 links and eight grab points. [Lightning](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_tick.c#L204-L263) strikes at the cartridge’s random rate. Close strikes light the outdoor sectors fully and distant ones halfway, each with its own thunder, without SRB2’s rain. For three ticks, each strike also brightens the sky gradient, in [the cartridge’s steps](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marshw.c#L947-L985). Close strikes turn the Genesis sky planes out of shadow at the same time. Three walls scroll by their control sector’s height.
 
 #### Boss exits
 
@@ -137,7 +137,7 @@ All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz beh
 
 #### Level art
 
-Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon. Eight sky windows in Greenflower Act 2 and Techno Hill Act 2 use solid boundaries with the sky visible beyond them. Solid overhangs keep the room’s light level. Techno Hill displays alternate between two static patterns or between static and Eggman.
+Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. Castle Eggman and Special Stage 3 [select shadow mode](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/src-md/crt0.s#L1808-L1810) from their sky data, so their Genesis planes show at half brightness, as on the cartridge. The title has its own horizon. Eight sky windows in Greenflower Act 2 and Techno Hill Act 2 use solid boundaries with the sky visible beyond them. Solid overhangs keep the room’s light level. Techno Hill displays alternate between two static patterns or between static and Eggman.
 
 #### Shields and effects
 
@@ -299,13 +299,12 @@ Collision timing, random enemy choices, boss sequences, audio mixing and lightin
 These differences are known:
 
 - SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
-- Conveyors take about half a second to reach speed and settle 4% below the cartridge speed. The cartridge carries at full speed at once.
-- Lightning does not brighten the sky layers.
-- Moving floors and crushers in Techno Hill Act 2 run about 17% fast.
+- Conveyors check the sectors under the player’s center and four corners. The cartridge checks every sector the player touches. A wall blocks a carry along one axis at a time.
+- Moving floors, 3D floors and crushers step on cartridge ticks, so they skip one SRB2 tick in seven, as the Greenflower and Techno Hill lifts do. A moving 3D floor that cannot fit a player stops. The cartridge crushes the player instead.
 
 ### Renderer switches
 
-SRB2 can pause on the first switch to OpenGL, especially while it builds the palette lookup table. The title, Greenflower and Special Stages 1 and 3 use preconverted sky patches so the renderer can skip decoding a full panorama from PNG. Each renderer also builds moving skies as the camera reaches new heights, which can cause brief stutters even after the switch. The converter skips the parts of each layer that are always hidden. Castle Eggman and Special Stages 4 and 5 reuse the identical halves of their panoramas.
+SRB2 can pause on the first switch to OpenGL, especially while it builds the palette lookup table. The title, Greenflower and Special Stages 1 and 3 use preconverted sky patches so the renderer can skip decoding a full panorama from PNG. Each renderer also builds moving skies as the camera reaches new heights, which can cause brief stutters even after the switch. The converter skips the parts of each layer that are always hidden. Castle Eggman and Special Stages 4 and 5 reuse the identical halves of their panoramas. Castle Eggman adds four lightning compositions for each height. SRB2 builds each one the first time a strike shows it.
 
 ### Shared resources
 

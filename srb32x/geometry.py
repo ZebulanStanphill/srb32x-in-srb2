@@ -8,7 +8,7 @@ LINE_TYPES = {
     # The 32X overhang retains the receiving sector's light.
     100: 101, 101: 0, 105: 105, 120: 120, 160: 160, 170: 170,
     178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
-    221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 0, 250: 510, 251: 530,
+    221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 0, 250: 510, 251: 510,
     254: 0,  # Slide collision handled by world.lua, not an SRB2 bustable FOF.
 }
 # The v0.2a maps retain the low byte of some PC actions that the cartridge
@@ -23,6 +23,7 @@ INACTIVE_LINES = {
 # Its 6 kills on floor contact without SRB2's camera tilt. The cartridge
 # ignores 7 and 13, which SRB2 reads as a death pit and a ramp sector.
 # Special Stage 6 surrounds most of its spheres with a type 7 floor.
+FOF_LINES = {100, 105, 160, 170, 178, 179, 190}
 AMBUSH = 8
 FLOATING_ITEMS = {300, 312, 1706}  # ring, token, blue sphere
 HORIZONTAL_SPRINGS = {558, 559}
@@ -122,7 +123,7 @@ def active_things(slot, parts):
 
 
 def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None,
-                scrollers=None):
+                scrollers=None, conveyors=None, movers=None):
     def translate(table, kind, code):
         if code not in table:
             warnings.add(f"{slot}: disabled unknown {kind} special {code}")
@@ -192,7 +193,13 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         ceiling = max(sectors[n][1] for n in neighbors)
         sectors[sky] = (floor, ceiling, *sectors[sky][2:])
 
+    # P_SpawnSpecials gives these sectors' tagged targets a 3D floor. Its
+    # top is the control sector's ceiling, drawn with the floor offsets.
+    claimed = set()
+    fof_controls = {sides[front][0] for (_, _, front, _), (_, code, _) in zip(lines, flags)
+                    if code in FOF_LINES}
     for i, ((a, b, front, back), (bits, code, tag)) in enumerate(zip(lines, flags)):
+        special = None
         # Discard renderer culling flags, restore two-sided bit from geometry.
         bits &= 0x65B
         horizon = back == 65535 and sides[front][0] in windows and not code
@@ -228,6 +235,44 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                    else max((h for h in heights if h < old), default=old))
             if new != old:
                 breakables.append(f"[{i}]={{{sector},{plane},{new}}}")
+        if code in (53, 54, 55, 61, 62) and movers is not None:
+            # SRB2 runs these at its own 35 Hz rate, 17% faster than the
+            # cartridge. lifts.lua runs the cartridge thinkers instead.
+            dx, dy = (abs(u-v) for u, v in zip(vertices[b], vertices[a]))
+            targets = [n for n, sec in enumerate(sectors) if sec[-1] == tag]
+            _, _, low_y, xy = sides[front]
+            if code >= 61:
+                # EV_DoCeiling skips sectors that already have a thinker.
+                # Speeds use quarter units per tick.
+                if bits & 512:  # ML_MIDTEXTUREBLOCK
+                    up = down = dx
+                else:
+                    up = int(math.hypot(dx, dy)) >> 1
+                    down = up >> 2
+                for n in targets:
+                    if n in claimed:
+                        continue
+                    top = sectors[n][1]
+                    if code == 62:
+                        top = max((sectors[m][1] for m in adjacent[n]), default=top)
+                    movers.append(f"{{{n},{code},{up << 14},{down << 14},{sectors[n][0]+1},{top}}}")
+                    claimed.add(n)
+            else:
+                if back == 65535:
+                    raise ValueError(f"{slot}: mover line {i} has no back sector")
+                # EV_DoFloorTag takes P_AproxDistance/4 as the full speed,
+                # the front sector as the first destination and the back
+                # as the other. Delays use the 12-bit texture offsets.
+                speed = (((dx+dy) << 16) - (min(dx, dy) << 15)) >> 2
+                delay, timer = signed12(xy), signed12((xy >> 12) << 8 | low_y)
+                for plane in {53: (0, 1), 54: (0,), 55: (1,)}[code]:
+                    for n in targets:
+                        movers.append(f"{{{n},{plane},{sides[front][0]},{sides[back][0]},"
+                                      f"{speed},{delay},{timer}}}")
+                claimed.update(targets)
+            code = 0
+        if code == 60:
+            claimed.update(n for n, sec in enumerate(sectors) if sec[-1] == tag)
         if code == 60 and bits & 16 and platforms is not None:
             # EV_DoFloor selects the nearest higher/lower neighbors of the
             # control sector, falling back to the control floor itself.
@@ -262,23 +307,36 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             code = 0
         if code in (250, 251) and tag:
             # T_ScrollFlat moves the flat by the line's dx/dy texels each
-            # 30 Hz tick. Flats are doubled, and P_InnerCheckConveyor carries
-            # at twice dx/dy units. SRB2 scrolls (speed/32) units per tick
-            # along the line, taking speed from the offset with ML_EFFECT6.
-            length = math.hypot(*(u-v for u, v in zip(vertices[b], vertices[a])))
-            speed = round(32*2*length*30/35)
+            # 30 Hz tick. Flats are doubled. SRB2 scrolls (speed/32) units per
+            # tick along the line, taking speed from the offset with ML_EFFECT6.
+            dx, dy = (u-v for u, v in zip(vertices[b], vertices[a]))
+            speed = round(32*2*math.hypot(dx, dy)*30/35)
             if not -2048 <= speed < 2048:
                 raise ValueError(f"{slot}: line {i} scrolls too fast")
             sector, index, low_y, xy = sides[front]
             sides.append((sector, index, low_y, (xy & ~4095) | (speed & 4095)))
             front = len(sides) - 1
             bits |= 8192  # ML_EFFECT6
+            targets = [n for n, sec in enumerate(sectors) if sec[-1] == tag]
+            controls = sum(n in fof_controls for n in targets)
+            if controls not in (0, len(targets)):
+                raise ValueError(f"{slot}: line {i} scrolls both 3D floors and plain floors")
+            # Scroll a 3D floor's top and bottom. SRB2's own carry would
+            # also move other objects and ramp up through friction, so
+            # world.lua carries players as P_InnerCheckConveyor does.
+            if code == 251 and conveyors is not None:
+                # A later line's T_ScrollFlat claims the sector's belt.
+                for n in targets:
+                    conveyors[n] = (2*dx, 2*dy)
+            special = 516 if controls else 510
         if code in (215, 221):
             # Provide a private sidedef so a shared texture is not overwritten.
             actions[len(sides)] = (b"X32DROP" if code == 215 else b"X32FOCUS", b"-", b"-")
             sides.append(sides[front])
             front = len(sides) - 1
         action = 0 if code in inactive else translate(LINE_TYPES, "line", code)
+        if special is not None:
+            action = special
         if horizon:
             action = 41
         linedefs += pack("<7H", a, b, bits, action, tag, front, back)

@@ -26,7 +26,8 @@ Edit the sources below and rebuild the pack to test your changes.
 | Castle Eggman chain paths and behavior | [geometry.py](srb32x/geometry.py) and [chains.lua](srb32x/chains.lua) |
 | Enemies | [enemies.lua](srb32x/enemies.lua) |
 | Shield layers, pickups and effects | [objects.lua](srb32x/objects.lua) |
-| Rising floors | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
+| Rising floors, moving floors and crushers | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
+| Conveyors and lightning | [world.lua](srb32x/world.lua), [geometry.py](srb32x/geometry.py) and [skies.py](srb32x/skies.py) |
 | Level objects and title animation | [world.lua](srb32x/world.lua) |
 
 ## Regenerating title demos
@@ -51,7 +52,7 @@ The converter flattens the fixed skies into native SRB2 patches. It aligns the s
 
 ### Moving skies
 
-The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. The converter checks every offset, including the map defaults, before trimming rows hidden behind opaque foreground. It uses a 512-pixel texture when both halves of every layer match. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
+The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. The converter checks every offset, including the map defaults, before trimming rows hidden behind opaque foreground. It uses a 512-pixel texture when both halves of every layer match. Maps with lightning get four more sets: the two distant and two close brightness steps, each applied to the gradient, with the Genesis planes lifted out of shadow for close strikes. Unchanged layers share their patches. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
 
 ### Audio
 

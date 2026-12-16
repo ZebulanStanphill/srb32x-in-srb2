@@ -140,6 +140,45 @@ addHook("ThinkFrame",function()
     end
 end)
 
+-- p_user.c P_CheckConveyors carries only players, and only with no
+-- vertical momentum. It checks each touching sector and then the center:
+-- a belt floor at the player's height, or a belt 3D floor's top. The
+-- last match adds twice the line's dx/dy per 30 Hz tick for one move,
+-- and P_PlayerThink removes it again, so no belt speed carries over.
+-- SRB2's own carry would also move other objects and ramp up slowly.
+local function belt(map, sec, z, found)
+    for rover in sec.ffloors() do
+        local v = map[#rover.sector]
+        if v and rover.topheight == z then found = v end
+    end
+    local v = map[#sec]
+    if v and sec.floorheight == z then found = v end
+    return found
+end
+addHook("PreThinkFrame",function()
+    if gamestate != GS_LEVEL then return end
+    local map = conveyors[G_BuildMapName(gamemap)]
+    if not map then return end
+    for p in players.iterate do
+        local mo = p.mo
+        if p.spectator or not (mo and mo.valid and mo.health) or mo.momz then continue end
+        local r, found = mo.radius
+        for i = 0,3 do
+            local x,y = mo.x+(i&1 and r or -r),mo.y+(i&2 and r or -r)
+            found = belt(map,R_PointInSubsector(x,y).sector,mo.z,found)
+        end
+        found = belt(map,mo.subsector.sector,mo.z,found)
+        if not found then continue end
+        local dx,dy = found[1]*F*30/TICRATE,found[2]*F*30/TICRATE
+        if not P_TryMove(mo,mo.x+dx,mo.y+dy,true) then
+            -- Slide along a wall, as the cartridge's momentum would.
+            if not (dx and P_TryMove(mo,mo.x+dx,mo.y,true)) and dy then
+                P_TryMove(mo,mo.x,mo.y+dy,true)
+            end
+        end
+    end
+end)
+
 -- SRB2 skips MapLoad for clients joining from a net save. Send the
 -- capsule and wall state with the save. The wall list is static.
 addHook("NetVars",function(net)
@@ -149,11 +188,15 @@ end)
 
 -- p_tick.c weather 1: random close and distant strikes brighten every
 -- sky sector, then T_LightningFade dims them by 6 per tick. SRB2's
--- storm would also add rain and its own thunder. The cartridge's
--- copper sky flash has no SRB2 equivalent.
+-- storm would also add rain and its own thunder. For three ticks of each
+-- strike, skies.lua shows one of the converter's flash skies: 1 and 2 are
+-- the distant brightness steps, 3 and 4 the close ones without shadow.
 local storm
+local function flash(n) rawset(_G,"x32skyflash",n) end
+addHook("MapChange",function() flash(nil) end)
 addHook("MapLoad",function()
     storm = nil
+    flash(nil)
     local info = mapheaderinfo[gamemap]
     if not (info and info.x32lightning) then return end
     storm = {count=0,fading=false,skies={}}
@@ -163,7 +206,10 @@ addHook("MapLoad",function()
         end
     end
 end)
-addHook("NetVars",function(net) storm = net(storm) end)
+addHook("NetVars",function(net)
+    storm = net(storm)
+    flash(storm and storm.flash)
+end)
 addHook("ThinkFrame",function()
     if not storm or gamestate != GS_LEVEL then return end
     if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
@@ -183,6 +229,10 @@ addHook("ThinkFrame",function()
         if not close and count == 1 then S_StartSound(nil,sfx_litng2) end
         storm.count = $-1
     end
+    -- Brightness steps 0, 1 and 2 of p_tick.c's table. Step 3 is zero.
+    local step = 8-count
+    storm.flash = count > 5 and (close and 3 or 1)+(step == 1 and 1 or 0) or nil
+    flash(storm.flash)
     if not storm.fading then return end
     local lit = false
     for _,sky in ipairs(storm.skies) do

@@ -167,18 +167,22 @@ texture XW129 range XW130 tics 5
     return walls, flats
 
 
-def gradient(data):
+def gradient(data, brightness=0):
     """Expand the cartridge's scanline color table, including its hold times."""
+    def level(v):
+        # marshw.c brightens each 5-bit channel toward 31 for lightning.
+        return (v + (31-v)*brightness//31)*255//31
+
     result = []
     for i in range(data[7]):
         r, g, b, dr, dg, db, steps, hold = unpack_from(">BBBhhhBB", data, 9+11*i)
         for step in range(steps+1):
-            color = bytes((((v*256 + step*d) >> 11) & 31)*255//31
+            color = bytes(level(((v*256 + step*d) >> 11) & 31)
                           for v, d in ((r, dr), (g, dg), (b, db)))
             result.extend([color]*(hold+1))
     # The last BGR555 entry fills the unused tail of the scanline table.
     tail, = unpack_from(">H", data, 9+11*data[7])
-    color = bytes(((tail >> shift) & 31)*255//31 for shift in (0, 5, 10))
+    color = bytes(level((tail >> shift) & 31) for shift in (0, 5, 10))
     result.extend([color]*((data[2]+1)*4-len(result)))
     return result
 
@@ -218,8 +222,12 @@ def sky_mix(target, palette):
     return a, b, count
 
 
-def sky_layers(lumps, name, palette, info):
-    """Yield (vertical rate, top row at eye Z zero, RGB rows) back to front."""
+def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
+    """Yield (vertical rate, top row at eye Z zero, RGB rows) back to front.
+
+    Lightning brightens the copper gradient and can lift the Genesis
+    planes out of shadow. By default, use the mode in the sky's VDP byte.
+    """
     def decode(suffix):
         raw = lumps[name+suffix].read()
         return decompress(raw[2:], int.from_bytes(raw[:2], "big"))
@@ -234,10 +242,12 @@ def sky_layers(lumps, name, palette, info):
     h40 = md and md[2] & 0x81
     columns = [((x + 128) * 5 // 4 if h40 else x + 128) % 1024 for x in range(1024)]
     if md:
+        if shadow is None:
+            shadow = bool(md[2] & 8)
         copper = lumps[name+"C1"].read()
         base, = unpack_from(">H", copper, 4)
         ramp = []
-        for y, color in enumerate(gradient(copper), origin-base):
+        for y, color in enumerate(gradient(copper, brightness), origin-base):
             if name in ("SKY21", "SKY22"):
                 a, b, n = sky_mix(color, tuple(colors[1:]))
                 ramp.append([b if t < n else a for t in BAYER[y % 4]] * 256)
@@ -248,6 +258,11 @@ def sky_layers(lumps, name, palette, info):
         tiles = decode("TIL")
         md_colors = [bytes(((word >> shift) & 7)*255//7 for shift in (1, 5, 9))
                      for word, in iter_unpack(">H", lumps[name+"P1"].read())]
+        # VDP register 12 bit 3 selects shadow/highlight mode. The cartridge
+        # loads it from the MD lump. It halves every low-priority tile pixel,
+        # the reason Castle Eggman's comment calls the shadowed sky "normal".
+        dark = [bytes(((word >> shift) & 7)*255//14 for shift in (1, 5, 9))
+                for word, in iter_unpack(">H", lumps[name+"P1"].read())]
         for i, layer in enumerate(("B", "A")):
             plane = decode(layer)
             start, lower = unpack_from(">HH", md, 4+4*i)
@@ -271,7 +286,8 @@ def sky_layers(lumps, name, palette, info):
                         k = 7-j if attr & 2048 else j
                         pixel = (tiles[pos+k//2] >> (4 if k%2 == 0 else 0)) & 15
                         if pixel:
-                            row[tx*8+j] = md_colors[((attr >> 9) & 16)+pixel]
+                            shade = dark if shadow and not attr & 0x8000 else md_colors
+                            row[tx*8+j] = shade[((attr >> 9) & 16)+pixel]
                 rows.append([row[x % len(row)] for x in columns])
             # In v0.2a only THZ1's back plane splits. Its faster lower
             # section starts at the break (src-md/crt0.s, HINT setup).
@@ -366,8 +382,17 @@ def player_frame(name):
     return result
 
 
+def catalog(lumps):
+    """Names in the ROM's texture catalog, including slots without art."""
+    table = next(l.read() for l in lumps if l.name == "TEXTURE1")
+    count, = unpack_from("<I", table)
+    return {table[o:o+8].rstrip(b"\0").decode("ascii")
+            for o in (unpack_from("<I", table, 4+i*4)[0] for i in range(count))}
+
+
 def sprites(lumps, files, palette, patches):
-    textures = {l.name for l in group(lumps, "T")}
+    # ASPECW2 sits among the sprites, but its catalog slot is unused.
+    textures = {l.name for l in group(lumps, "T")} | catalog(lumps)
     for name, pair in patches.items():
         if name.startswith("PLAY"):
             rows, origin = patch(*pair)

@@ -1,5 +1,6 @@
 """Build a deterministic SRB2 2.2 add-on from a local SRB32X v0.2a archive."""
 import argparse
+import os
 from pathlib import Path
 import re
 import struct
@@ -7,7 +8,7 @@ import sys
 import zipfile
 
 from . import art
-from .audio import audio, music_id
+from .audio import audio, check_tools, music_id
 from .credits import cards
 from .demo import replays
 from .geometry import chain_paths, convert_map
@@ -115,10 +116,18 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     secrets = []
     platforms = []
     scrolling = []
+    belts = []
+    moving = []
     for name, slot in SLOTS.items():
-        breaks, contacts, lifts, scrollers = [], [], [], []
+        breaks, contacts, lifts, scrollers, carriers, movers = [], [], [], [], {}, []
         files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings,
-                                                   breaks, contacts, lifts, scrollers)
+                                                   breaks, contacts, lifts, scrollers, carriers,
+                                                   movers)
+        if carriers:
+            belts.append(f"MAP{slot}={{" + ",".join(
+                f"[{n}]={{{x},{y}}}" for n, (x, y) in sorted(carriers.items())) + "}")
+        if movers:
+            moving.append(f"MAP{slot}={{" + ",".join(movers) + "}")
         if scrollers:
             scrolling.append(f"MAP{slot}={{" + ",".join(map(str, scrollers)) + "}")
         if lifts:
@@ -130,11 +139,13 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
             triggers.append(f"MAP{slot}={{" + ",".join(breaks) + "}")
     data = "local breakables = {\n" + ",\n".join(triggers) + "\n}\n"
     data += "local wallscrollers = {\n" + ",\n".join(scrolling) + "\n}\n"
+    data += "local conveyors = {\n" + ",\n".join(belts) + "\n}\n"
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     files["Lua/objects.lua"] = (HERE/"objects.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"
     files["Lua/secrets.lua"] = data.encode() + (HERE/"secrets.lua").read_bytes()
     data = "local platforms = {\n" + ",\n".join(platforms) + "\n}\n"
+    data += "local movers = {\n" + ",\n".join(moving) + "\n}\n"
     files["Lua/lifts.lua"] = data.encode() + (HERE/"lifts.lua").read_bytes()
     paths = chain_paths(stages["MAP10"])
     data = "local paths = {\n" + "".join(
@@ -163,6 +174,16 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
 
 def write_pk3(files, output):
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Never leave a partial pack at the destination.
+    temp = output.with_name(f".{output.name}.{os.getpid()}.tmp")
+    try:
+        _write_zip(files, temp)
+        os.replace(temp, output)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _write_zip(files, output):
     with zipfile.ZipFile(output, "w") as z:
         # SRB2 scans only the first contiguous range for each PK3 folder.
         for path, data in sorted(files.items(), key=lambda entry: entry[0].rsplit("/", 1)[0]):
@@ -188,6 +209,7 @@ def main():
             return
         if args.output.resolve() == args.source.resolve() or args.output.suffix.lower() != ".pk3":
             parser.error("choose a separate .pk3 output file")
+        check_tools(args.music_codec)
         files, warnings = build(lumps, args.music_codec)
         write_pk3(files, args.output)
         for warning in sorted(warnings):
@@ -195,6 +217,13 @@ def main():
         print(f"Built {args.output} ({len(files)} files, {len(SLOTS)} source maps + credits)")
     except (OSError, ValueError, KeyError, IndexError, struct.error, zipfile.BadZipFile) as exc:
         parser.error(f"conversion failed: {exc}")
+    except Exception as exc:
+        # An unexpected ROM layout, or a converter bug. Keep the traceback
+        # available for reports without showing it to everyone.
+        if os.getenv("SRB32X_DEBUG"):
+            raise
+        parser.error(f"conversion failed ({exc.__class__.__name__}: {exc}); "
+                     "set SRB32X_DEBUG=1 for details")
 
 
 if __name__ == "__main__":

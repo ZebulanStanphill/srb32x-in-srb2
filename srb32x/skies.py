@@ -81,7 +81,13 @@ def _trim_layers(planes, heights):
         del rows[max(0, end):]
 
 
-def _layers(files, name, layers, nearest, heights):
+# p_tick.c P_Weather brightens the copper gradient for four ticks of
+# each strike: distant 9, 19, 9, 0 and close 15, 31, 15, 0 (of 31). A
+# close strike also turns off shadow mode for its first three ticks.
+FLASHES = ((9, None), (19, None), (15, False), (31, False))
+
+
+def _layers(files, name, layers, nearest, heights, seen):
     planes = []
     for layer, (rate, top, rgb) in enumerate(layers):
         step = 1 << (16-rate)
@@ -105,8 +111,13 @@ def _layers(files, name, layers, nearest, heights):
             part = rows[start:start+254]
             if all(row == b'\xff'*1024 for row in part):
                 continue
-            key = f"X{name[3:]}L{layer}{start//254}"
-            files[f"Patches/{key}"] = _patch([row[:width] for row in part])
+            # Lightning variants share each unchanged layer.
+            data = _patch([row[:width] for row in part])
+            key = seen.get(data)
+            if not key:
+                key = f"X{name}L{layer}{start//254}"
+                seen[data] = key
+                files[f"Patches/{key}"] = data
             patches.append((key, top+start, step))
     return width, patches
 
@@ -143,22 +154,35 @@ def build_skies(lookup, palette, files, stages, info, slots):
             z = int(median(s[0] for s in sectors))+81 if sectors else 0
             defaults.setdefault(sky_id(m, info[m]), z)
         heights = [band*step for band in range(first, last+1)]
-        width, patches = _layers(files, name, layers, nearest, heights+list(defaults.values()))
+        seen = {}
+        width, patches = _layers(files, name[3:], layers, nearest,
+                                 heights+list(defaults.values()), seen)
 
-        def texture(number, z):
+        def texture(number, z, patches):
             body = " ".join(f"Patch {key}, 0, {y+z//div}" for key, y, div in patches)
             textures.append(f"Texture SKY{number}, {width}, 1024 {{ {body} }}")
 
         # Store just the offsets. SRB2 builds the full textures on demand.
         for i, z in enumerate(heights):
-            texture(next_id+i, z)
+            texture(next_id+i, z, patches)
         for number, z in defaults.items():
-            texture(number, z)
+            texture(number, z, patches)
+        bands = last-first+1
+        flash = ""
+        if any(info[m].get("weather") == "1" for m in maps):
+            flash = f",{next_id+bands}"
+            for v, (brightness, shadow) in enumerate(FLASHES, 1):
+                variant = sky_layers(lookup, name, palette, fields, brightness, shadow)
+                _, lit = _layers(files, f"{name[3:]}F{v}", list(variant), nearest,
+                                 heights+list(defaults.values()), seen)
+                for i, z in enumerate(heights):
+                    texture(next_id+v*bands+i, z, lit)
         for m, sectors in outdoor.items():
             number = sky_id(m, info[m])
             if sectors:
-                plans.append(f"MAP{slots[m]}={{{number},{next_id},{step},{first},{last}}}")
-        next_id += last-first+1
+                extra = flash if info[m].get("weather") == "1" else ""
+                plans.append(f"MAP{slots[m]}={{{number},{next_id},{step},{first},{last}{extra}}}")
+        next_id += bands*(1+len(FLASHES) if flash else 1)
 
     files["TEXTURES"] = ("\n".join(textures)+"\n").encode()
     data = "local skies = {\n    " + ",\n    ".join(plans) + "\n}\n"

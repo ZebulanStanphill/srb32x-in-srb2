@@ -8,6 +8,9 @@ addHook("MapLoad",function()
 end)
 
 addHook("PostThinkFrame",function()
+    -- Castle Eggman can strike at any time. tests/lightning.lua checks the
+    -- flash skies, so keep this test on the height bands.
+    rawset(_G,"x32skyflash",nil)
     if gamestate != GS_LEVEL or leveltime < 4 then return end
     local map,t = G_BuildMapName(gamemap),leveltime-4
     local step = (rates[map] or 32)*F

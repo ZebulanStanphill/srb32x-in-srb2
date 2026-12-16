@@ -76,6 +76,20 @@ def split_music(data):
     return bytes(music), ticks, loop, events
 
 
+def check_tools(music_codec):
+    """Fail before the slow steps if an audio dependency is missing."""
+    try:
+        proc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True,
+                              text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError("FFmpeg is required: install it and put ffmpeg on PATH") from None
+    # Effects always use Vorbis. See audio() below.
+    for encoder in {"libvorbis", "lib"+music_codec}:
+        if f" {encoder} " not in proc.stdout:
+            raise ValueError(f"this FFmpeg build lacks the {encoder} encoder")
+    load_gme()
+
+
 def load_gme():
     """Use an installed Game Music Emu or a local build of its VGM module."""
     name = os.getenv("SRB32X_GME") or ctypes.util.find_library("gme")

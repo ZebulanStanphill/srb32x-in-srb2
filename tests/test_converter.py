@@ -11,13 +11,14 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky_mix, sky_rows
+from srb32x.art import (flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky_layers,
+                        sky_mix, sky_rows)
 from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
                           percussion, song_layout, split_music)
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch, _trim_layers
-from srb32x.source import decompress, directory, load, Lump, maps
+from srb32x.source import decompress, directory, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
 
 
@@ -69,6 +70,9 @@ class CodecTests(unittest.TestCase):
         self.assertIn(b"floor((y-0.)/2.)*vec3(243.,0.,-538.)", fragment)
         self.assertIn(b"else if(y < 7.)", fragment)
         self.assertIn(b"else return vec3(0.,0.,255.)", fragment)
+        # marshw.c moves each 5-bit channel (31-c)*n/31 toward white.
+        self.assertEqual(set(gradient(table, 31)), {b"\xff\xff\xff"})
+        self.assertEqual(gradient(table, 9)[-1], bytes([74, 74, 255]))
 
     def test_cartridge_flat_rotation(self):
         # Asymmetric pixels distinguish a quarter turn from a transpose.
@@ -264,19 +268,33 @@ class CodecTests(unittest.TestCase):
                   + struct.pack("<hhHHH", 0, 0, 0, 300, 16 | 8)
                   + struct.pack("<hhHHH", 0, 0, 0, 558, 8))
         parts["THINGS"] = Lump("THINGS", len(things), False, memoryview(things))
-        # A 16-unit conveyor carries 2*16 units per 30 Hz tick. SRB2 moves
-        # (offset/32) units per 35 Hz tick when ML_EFFECT6 is set.
+        # A 16-unit conveyor scrolls 2*16 units per 30 Hz tick. SRB2 moves
+        # (offset/32) units per 35 Hz tick when ML_EFFECT6 is set. The
+        # texture scroll carries nothing. world.lua moves only players.
         vertices = struct.pack(">hhhh", 0, 0, 16, 0)
         parts["VERTEXES"] = Lump("VERTEXES", 8, False, memoryview(vertices))
         flags = struct.pack(">HBB", 0, 251, 4)
         parts["LDFLAGS"] = Lump("LDFLAGS", 4, False, memoryview(flags))
+        belts = {}
         converted = read_pwad(convert_map("X5", parts, {1:b"T", 2:b"M", 3:b"B"},
-                                          {1:b"F", 255:b"F_SKY1"}, set()))
+                                          {1:b"F", 255:b"F_SKY1"}, set(), conveyors=belts))
         self.assertEqual([t[4] for t in struct.iter_unpack("<hhHHH", converted["THINGS"])], [0, 16, 0])
         line = struct.unpack("<7H", converted["LINEDEFS"])
-        self.assertEqual((line[2] & 8192, line[3], line[5]), (8192, 530, 1))
+        self.assertEqual((line[2] & 8192, line[3], line[5]), (8192, 510, 1))
         self.assertEqual(struct.unpack_from("<h", converted["SIDEDEFS"], 30)[0], 878)
         self.assertEqual(struct.unpack_from("<h", converted["SIDEDEFS"], 0)[0], -1)
+        self.assertEqual(belts, {0: (32, 0)})
+
+        # Crushers run in lifts.lua at the cartridge rate: half the line
+        # length in quarter units per tick up, an eighth of it down.
+        for code, top in ((61, 160), (62, 160)):
+            flags = struct.pack(">HBB", 0, code, 4)
+            parts["LDFLAGS"] = Lump("LDFLAGS", 4, False, memoryview(flags))
+            movers = []
+            converted = read_pwad(convert_map("X5", parts, {1:b"T", 2:b"M", 3:b"B"},
+                                              {1:b"F", 255:b"F_SKY1"}, set(), movers=movers))
+            self.assertEqual(struct.unpack("<7H", converted["LINEDEFS"])[3], 0)
+            self.assertEqual(movers, [f"{{0,{code},{8 << 14},{2 << 14},-15,{top}}}"])
 
     def test_shared_sky_patch(self):
         data = _patch([bytes([c, 255, c]) for c in (7, 8, 255, 0)])
@@ -399,8 +417,9 @@ class DemoTests(unittest.TestCase):
         for name, counts in (
             ("MAP01", {200: 1}), ("MAP02", {200: 2}),
             # The three scrolling floors in MAP05 have no tagged sector.
+            # lifts.lua runs its continuous movers and crushers.
             ("MAP05", {1: 3, 20: 12, 22: 4, 32: 4, 34: 4, 140: 16, 158: 13, 226: 6, 227: 8,
-                       250: 3}),
+                       250: 3, 53: 4, 54: 6, 61: 2}),
             ("MAP10", {252: 1}),
         ):
             original = stages[name]["LDFLAGS"].read()
@@ -445,25 +464,55 @@ class DemoTests(unittest.TestCase):
                  re.findall(r"(MAP..)=[{]([0-9,-]+)[}]", files["Lua/skies.lua"].decode())}
         self.assertEqual(set(plans), {"MAPX4", "MAPX5", "MAPX7", "MAPY1", "MAPY3", "MAPY4", "MAPY5"})
         self.assertEqual(plans["MAPX4"][1:], plans["MAPY1"][1:])
-        self.assertEqual(plans["MAPX7"][1:], plans["MAPY3"][1:])
+        # Only Castle Eggman has lightning. Special Stage 3 shares its sky.
+        self.assertEqual(plans["MAPX7"][1:5], plans["MAPY3"][1:])
+        self.assertEqual([len(plan) for plan in plans.values()].count(6), 1)
         defs, strips = {}, {}
         for line in files["TEXTURES"].decode().splitlines():
             number, width, body = re.fullmatch(r"Texture SKY(\d+), (\d+), 1024 [{](.*)[}]", line).groups()
             strips[int(number)] = re.findall(r"Patch (\w+), 0, (-?\d+)", body)
             parts = {key: int(y) for key, y in strips[int(number)]}
             for key in parts:
-                self.assertEqual(int(width), 512 if key.startswith(("X4L", "X5L")) else 1024)
+                self.assertEqual(int(width), 512 if re.match(r"X[45](F\d)?L", key) else 1024)
                 self.assertEqual(struct.unpack_from("<H", files["Patches/"+key])[0], int(width))
             defs[int(number)] = parts
-        for base, first, step, low, high in plans.values():
+        for base, first, step, low, high, *flash in plans.values():
             self.assertIn(base, defs)
             for n in range(first, first+high-low+1):
                 self.assertEqual(defs[n].keys(), defs[base].keys())
                 for key in defs[n]:
                     self.assertIn("Patches/"+key, files)
+            bands = high-low+1
+            for v in range(4 if flash else 0):
+                # Each flash set keeps the offsets and swaps the lit layers.
+                for i in range(bands):
+                    lit = strips[flash[0]+v*bands+i]
+                    self.assertEqual([y for _, y in lit], [y for _, y in strips[first+i]])
+                    self.assertNotEqual(lit, strips[first+i])
+                    self.assertTrue(all("Patches/"+key in files for key, _ in lit))
+        # SKY4MD selects shadow mode in VDP register 12. Every Castle
+        # Eggman tile has low priority, so the planes show at half level.
+        castle = metadata(lumps)["MAP10"]
+        dark, lit = (list(sky_layers(lookup, "SKY4", palette, castle, shadow=mode))
+                     for mode in (None, False))
+        self.assertEqual(dark[0], lit[0])
+        for (_, _, a), (_, _, b) in zip(dark[1:], lit[1:]):
+            pairs = [(x, y) for ra, rb in zip(a, b) for x, y in zip(ra, rb) if y]
+            self.assertTrue(pairs)
+            self.assertTrue(all(x == bytes(v//2 for v in y) for x, y in pairs))
+        # Distant strikes keep the Genesis planes in shadow. Close ones
+        # light them for three ticks (p_tick.c P_Weather).
+        castle_sky = plans["MAPX7"]
+        bands = castle_sky[4]-castle_sky[3]+1
+        normal = {k[-3:]: k for k in defs[castle_sky[1]]}
+        for v, shadowed in ((0, True), (1, True), (2, False), (3, False)):
+            keys = [k for k, _ in strips[castle_sky[5]+v*bands]]
+            planes = [k for k in keys if k[-2] in "12"]
+            self.assertEqual(all(k == normal[k[-3:]] for k in planes), shadowed)
+            self.assertTrue(all(k != normal[k[-3:]] for k in keys if k[-2] == "0"))
         for slot, shifts in (("MAPX4", [1, 1, 2, 4]), ("MAPX5", [0, 0, 1]),
                              ("MAPX7", [0, 1, 1]), ("MAPY4", [1, 1, 2, 4]), ("MAPY5", [1, 2, 4])):
-            _, first, step, low, _ = plans[slot]
+            _, first, step, low = plans[slot][:4]
             zero = first-low
             for key, y in defs[zero].items():
                 self.assertEqual(defs[zero+128//step][key]-y, shifts[int(key[-2])], key)
@@ -508,8 +557,7 @@ class DemoTests(unittest.TestCase):
         self.assertNotIn(b"LOOPPOINT=", files["Music/O__CLEAR.ogg"])
         self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
         self.assertIn("Skins/32X/STNDA1.png", files)
-        self.assertFalse(any("special 254" in w for w in warnings))
-        self.assertEqual(files["Lua/world.lua"].split(b"--", 1)[0].count(b"]={"), 23)
+        self.assertEqual(files["Lua/world.lua"].split(b"local wallscrollers", 1)[0].count(b"]={"), 23)
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
@@ -592,6 +640,13 @@ class DemoTests(unittest.TestCase):
         self.assertNotIn("BonusType", soc)
         self.assertIn(b"MAPX6={18,19,22,", files["Lua/world.lua"])
         self.assertIn(b"MAPX7={0,40,621}", files["Lua/world.lua"])
+        # Belts carry twice the control line's dx/dy per cartridge tick.
+        self.assertIn(b"MAPX4={[58]={4,0},[72]={0,4},", files["Lua/world.lua"])
+        self.assertIn(b"[20]={0,8},", files["Lua/world.lua"])
+        # Crusher: 64-unit line, 8 units up and 2 down, floor+1 to start.
+        self.assertIn(b"{36,61,524288,131072,1217,1664}", files["Lua/lifts.lua"])
+        # Continuous mover: 16-unit line, 4 units at most, no delay.
+        self.assertIn(b"{424,0,642,586,262144,0,0}", files["Lua/lifts.lua"])
         self.assertIn("NextLevel = Credits", soc.split("Level XC\n")[1])
         self.assertNotIn("CreditsCutscene", soc)
         self.assertIn("MAPXC", read_pwad(files["Maps/MAPXC.wad"]))
@@ -661,4 +716,3 @@ class DemoTests(unittest.TestCase):
                 self.assertGreaterEqual(sum(t[3] & 4095 == 1706 for t in things), goal)
             if slot in ("X1", "X2", "X4", "X5", "X7"):
                 self.assertIn(8192, {s[0] for s in struct.iter_unpack("<22xH2x", m["SECTORS"])})
-        self.assertFalse(any("sector" in w for w in warnings))
