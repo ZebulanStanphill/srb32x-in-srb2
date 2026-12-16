@@ -161,12 +161,18 @@ def render(gme, data, drums, codec, tempo):
         pwm.write_bytes(percussion(events, drums, ticks, loop))
         # The loudest combined peak in v0.2a is +3.03 dBFS (Castle Eggman).
         # Leave one dB for codec overshoot without changing transient dynamics.
+        # Keep the FM bandwidth even when the second input is 22.05 kHz.
+        mix = ("[1:a]aresample=44100[pwm];[0:a][pwm]"
+               "amix=inputs=2:duration=first:normalize=0,volume=-4dB")
+        if loop:
+            # Join the last ~3 ms to the samples immediately BEFORE the
+            # loop point. The beat, intro and total length stay in place.
+            n = min(128, loop, ticks-loop)
+            mix += (f",asplit[full][intro];[intro]atrim=start_sample={loop-n}:end_sample={loop},"
+                    f"asetpts=PTS-STARTPTS[lead];[full][lead]acrossfade=ns={n}")
         cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                "-f", "f32le", "-ar", "22050", "-ac", "2", "-i", str(pwm), "-filter_complex",
-               # Pin the mixer to the chip clock. FFmpeg can otherwise
-               # negotiate the lower PWM rate for both streams.
-               "[1:a]aresample=44100[pwm];[0:a][pwm]amix=inputs=2:duration=first:normalize=0,volume=-4dB",
-               "-fflags", "+bitexact"]
+               mix, "-fflags", "+bitexact"]
         if codec == "vorbis":
             cmd += ["-c:a", "libvorbis", "-q:a", "5"]
             if loop is not None:

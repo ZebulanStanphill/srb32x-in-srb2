@@ -12,7 +12,7 @@ import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky, sky_mix
-from srb32x.audio import audio, clock_ratio, decode_adpcm, load_gme, percussion, split_music
+from srb32x.audio import audio, clock_ratio, decode_adpcm, load_gme, music_id, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch
@@ -286,6 +286,26 @@ class CodecTests(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
 class DemoTests(unittest.TestCase):
+    def check_track_lengths(self, lumps, files, rate):
+        for lump in lumps:
+            if not lump.name.startswith("VGM_"):
+                continue
+            key = f"Music/O_{music_id(lump.name)}.ogg"
+            if key not in files:
+                continue
+            song = files[key]
+            _, ticks, loop, _ = split_music(decompress(lump.read()))
+            # The final Ogg page records the exact end sample. Opus counts
+            # its decoder delay there too. A blend must not shorten a loop.
+            end = struct.unpack_from("<Q", song, song.rindex(b"OggS")+6)[0]
+            if rate == 48000:
+                end -= struct.unpack_from("<H", song, 38)[0]
+            self.assertEqual(end, round(ticks*rate/44100), key)
+            if loop is None:
+                self.assertNotIn(b"LOOPSTART=", song)
+            else:
+                self.assertIn(f"LOOPSTART={round(loop*rate/44100)}".encode(), song)
+
     def test_music_clock(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         data = decompress(next(lump.read() for lump in lumps if lump.name == "VGM_GFZ1"))
@@ -301,6 +321,7 @@ class DemoTests(unittest.TestCase):
         files = {}
         audio([lump for lump in lumps if not lump.name.startswith("VGM_") or lump.name in tracks],
               files, "opus")
+        self.check_track_lengths(lumps, files, 48000)
         for key, ms, sample in (("32GFZ1", 3633, 174400), ("32GFZ2", 6200, 297600),
                                 ("32BOSS", 24950, 1197600), ("_1UP", 17, 800)):
             track = files[f"Music/O_{key}.ogg"]
@@ -395,6 +416,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", start, 4)[0], 68)
         songs = [data for name, data in files.items() if name.startswith("Music/")]
         self.assertEqual(len(songs), 16)
+        self.check_track_lengths(lumps, files, 44100)
         for song in songs:
             self.assertTrue(song.startswith(b"OggS"))
             self.assertEqual(song[28:35], b"\x01vorbis")
