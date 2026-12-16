@@ -1,6 +1,9 @@
 -- Append the title section of world.lua, starting at "-- The 32X title".
 -- Exercise the same HUD both at full cadence and with dropped draws.
 local leveltime, menuactive = 0,false
+local titleDraw,titleSong,titleStart,syncFlash = false,nil,0,false
+local musicPos = 0
+local function S_GetMusicPosition() return musicPos end
 local function CV_FindVar() return {value=1} end
 local patches,fade,color
 local view = {
@@ -28,6 +31,26 @@ local function checkTitle(draw)
             if vbl < 20 then assert(color == 31 and fade == 10-2*(vbl/4))
             elseif vbl >= 74 then assert(color == 0 and fade == 2*((vbl-70)/4))
             else assert(fade == 0) end
+        end
+        -- The music waits through the wipe. A slow mixer can still be
+        -- behind the map clock at the 1.517 s percussion cue.
+        titleSong = {}
+        render(50)
+        assert(patches.black and fade == 10)
+        titleSong,titleStart,syncFlash = nil,2,true
+        musicPos = 1448
+        render(55)
+        assert(patches.black and fade == 8)
+        musicPos = 1504
+        render(57)
+        assert(not patches.black and fade == 10)
+        musicPos = 0
+        render(63)
+        assert(not patches.black and fade == 8)
+        for _,pos in ipairs({0,8500}) do
+            titleStart,syncFlash,musicPos = 0,true,pos
+            render(53)
+            assert(not patches.black and fade == 10)
         end
         local small = 0
         for t=0,359 do

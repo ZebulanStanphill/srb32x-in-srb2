@@ -238,22 +238,66 @@ addHook("MobjThinker",function(mo)
     return true
 end,MT_SIGN)
 
--- The 32X title runs at 20 Hz. Its small hand/tail ticker skips every
--- third frame. Use cosmetic randomness so blinks never affect gameplay.
+-- SRB2 requests the title music before loading MAPXT and running the
+-- entrance wipe. Defer only that request. Menu music changes still work.
+local titleSong, titleDraw, syncFlash
+local titleStart = 0 -- The Addons menu can load this script mid-title.
+addHook("MusicChange",function(old,new,flags,loop)
+    if old == "" and new:upper() == "_TITLE" and not menuactive
+    and gamestate != GS_TITLESCREEN and titlemap and G_BuildMapName(titlemap) == "MAPXT" then
+        titleSong = {flags, loop}
+        return true
+    end
+end)
+addHook("MapLoad",function()
+    titleDraw,titleStart,syncFlash = false,0,false
+    if gamemap != titlemap then titleSong = nil end
+end)
+addHook("ThinkFrame",function()
+    if not titleDraw or not titleSong or gamestate != GS_TITLESCREEN then return end
+    local song = titleSong
+    titleSong = nil
+    titleStart,syncFlash = leveltime,true
+    S_ChangeMusic("_title",song[2],nil,song[1])
+end)
+
+-- The 32X title uses 90 vertical blanks before revealing the cast.
 local intro = (90*TICRATE+30)/60 -- DemoDelayTime, in SRB2 tics
+
+local function titleAge()
+    -- The first draw supplies the wipe image. Start both clocks on
+    -- the next simulation tick, after that image reaches the screen.
+    titleDraw = true
+    if titleSong then return 0 end
+    local age = leveltime-titleStart
+    if syncFlash and age >= TICRATE then
+        -- Sync during the still ring, once the mixer has filled its buffers.
+        -- Ignore missing or stale positions. After the flash the 20 Hz
+        -- animation continues even if menu music changes or the song ends.
+        local ms = S_GetMusicPosition()
+        local music = (ms*TICRATE+500)/1000
+        if ms and abs(music-age) <= TICRATE/4 then age = music end
+        if age >= intro then
+            titleStart,syncFlash = leveltime-age,false
+        end
+    end
+    return age
+end
+
+-- The hand and tails skip every third 20 Hz frame. Cosmetic randomness
+-- keeps the blinks independent of gameplay.
 local idleStart = intro
 local titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
 hud.add(function(v)
-    -- The title map restarts after each attract demo. Use its clock so
-    -- rendering fewer frames cannot stretch the opening palette flash.
-    local t = max(0,(leveltime-intro)*20/TICRATE)
+    local age = titleAge()
+    local t = max(0,(age-intro)*20/TICRATE)
     if t < titleTick then
         titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
         idleStart = intro
     end
-    if leveltime < intro then
+    if age < intro then
         -- I_DrawMenuFire measures the two palette ramps in 60 Hz VBlanks.
-        local elapsed = leveltime*60/TICRATE
+        local elapsed = age*60/TICRATE
         v.drawFill()
         v.draw(40,8,v.cachePatch("X32TITLE"))
         v.draw(40,8,v.cachePatch("X32RING"))

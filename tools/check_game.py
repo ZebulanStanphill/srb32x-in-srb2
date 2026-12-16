@@ -31,6 +31,7 @@ def cases():
     yield "secrets", [("X1", 30), ("X2", 52), ("XC", 12), ("X1", 235)], ["secrets failures = 0"]
     yield "credits", [("XC", 15)], ["emerald masks passed"]
     yield "title", [("XC", 15)], ["title animation passed"]
+    yield "titlemusic", [], ["title music passed"]
     yield "demos", [], [f"demo MAP{m} 1050" for m in ("X1", "X4", "Y1")]
     yield "spheres", [(m, 28) for m in SPECIAL], [f"spheres {i} failures = 0" for i in range(1, 7)]
     yield "music", [("X2", 235)], ["loop true jingle true resume true"]
@@ -82,8 +83,10 @@ def run(args, name, maps, markers, home):
            "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
            "-nosplash", "-skipintro", "+fpscap", "35", "+cheats", "on", "+skin",
            "sonic" if name.endswith("-stock") else "sonic32x"]
-    if kind not in ("music", "sounds", "bosses", "spheres"):
+    if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres"):
         cmd += ["-nosound"]
+    if kind == "titlemusic":
+        cmd += ["+wait", "105"]
     if kind == "demos":
         cmd += ["+rollingdemos", "on", "+wait", "5450"]
     if name.endswith("-manual"):

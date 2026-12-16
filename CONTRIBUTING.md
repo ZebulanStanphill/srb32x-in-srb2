@@ -157,6 +157,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Movement, curl and chain | Jumps, a 150-unit ledge, chained attacks, springs, both sizes of grab chain and low clearance |
 | Poses | 400 samples across standing, foot taps, charging, rolling, jumping, walking and running |
 | Title | Opening ring, both palette ramps, 64 logo colors, all hand and tail frames, fist movement and blinks with skipped draws |
+| Title music | A live title entry checks that the song waits through the wipe and reaches the drum hit on time. The title test also simulates delayed, missing and stale playback positions. |
 | Demos | All 3,150 playback ticks, including player position, direction, pose, visibility, camera heading and each return to the title |
 | Animated | Frame order, duration and mirroring through the longest flower cycle, monitor flicker, torches and pickups |
 | Actor cycles | Enemy attack, recovery, shield break, the selected archer’s shot through impact, the complete turret burst and destruction |
