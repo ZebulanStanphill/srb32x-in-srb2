@@ -511,7 +511,19 @@ class DemoTests(unittest.TestCase):
             self.assertNotIn(0, tints)
             self.assertEqual(set(water), {i for i, (tag,) in enumerate(tags) if tag in tints})
             self.assertFalse(any(line[3] in (121, 123) for line in lines))
+            if slot in ("X2", "X5"):
+                windows = {252} if slot == "X2" else {343, 436, 464, 708, 828, 838, 860}
+                horizons = {sides[r[5]][0] for r in lines if r[3] == 41}
+                self.assertEqual(horizons, windows)
+                for index in windows:
+                    low, high = struct.unpack_from("<hh", m["SECTORS"], index*26)
+                    self.assertLess(low, high)
+                for line in lines:
+                    if line[6] != 65535 and any(sides[i][0] in windows for i in line[5:]):
+                        self.assertTrue(line[2] & 1)
             if slot == "X5":
+                self.assertFalse(any(line[3] == 100 for line in lines))
+                self.assertEqual(sum(line[3] == 101 for line in lines), 63)
                 focus = []
                 for _, _, _, action, tag, side, _ in lines:
                     self.assertNotEqual(action, 422)

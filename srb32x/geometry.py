@@ -5,7 +5,8 @@ from struct import iter_unpack, pack, calcsize
 # 32X stores some SRB2 executor and scroller numbers in a single byte.
 LINE_TYPES = {
     0: 0, 9: 9, 48: 500, 53: 53, 54: 54, 55: 55, 60: 60, 61: 61, 62: 62,
-    100: 100, 101: 101, 105: 105, 120: 120, 160: 160, 170: 170,
+    # The 32X overhang retains the receiving sector's light.
+    100: 101, 101: 0, 105: 105, 120: 120, 160: 160, 170: 170,
     178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
     221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 504, 250: 510, 251: 530,
     254: 0,  # Slide collision handled by world.lua, not an SRB2 bustable FOF.
@@ -144,11 +145,46 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             a, b = sides[front][0], sides[back][0]
             adjacent[a].add(b)
             adjacent[b].add(a)
+    # The cartridge draws sky on closed, textureless window backs.
+    # SRB2 needs a real opening and a horizon at its far edge. Keep the
+    # original boundary solid, even for windows that meet the floor.
+    windows = {}
+    for _, _, front, back in lines:
+        if back == 65535:
+            continue
+        for face, far in ((front, back), (back, front)):
+            near, index = sides[face][:2]
+            sky = sides[far][0]
+            floor, ceiling, f, c = sectors[sky][:4]
+            if floor != ceiling or (f, c) != (255, 255) or sectors[near][3] == 255:
+                continue
+            if not textures[index][0]:
+                windows.setdefault(sky, set()).add(near)
+    for sky, neighbors in windows.items():
+        floor = min(sectors[n][0] for n in neighbors)
+        ceiling = max(sectors[n][1] for n in neighbors)
+        sectors[sky] = (floor, ceiling, *sectors[sky][2:])
+
     for i, ((a, b, front, back), (bits, code, tag)) in enumerate(zip(lines, flags)):
         # Discard renderer culling flags, restore two-sided bit from geometry.
         bits &= 0x65B
+        horizon = back == 65535 and sides[front][0] in windows and not code
         if back != 65535:
             bits |= 4
+            if sides[front][0] in windows or sides[back][0] in windows:
+                bits |= 1
+                # A THZ2 sky sector also backs two solid metal walls.
+                # Keep their covering texture over the full opening.
+                face = back if sides[front][0] in windows else front
+                top, mid, bottom = textures[sides[face][1]]
+                if top and top == bottom and not mid:
+                    actions[len(sides)] = (walls[top], walls[bottom], walls[top])
+                    if face == back:
+                        back = len(sides)
+                    else:
+                        front = len(sides)
+                    sides.append(sides[face])
+                    bits |= 1024  # ML_WRAPMIDTEX
         # Greenflower uses wall contact for secrets. SRB2 interprets
         # special 200 as a light block, so only export the line index.
         if code == 200 and slot in ("X1", "X2"):
@@ -194,6 +230,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             sides.append(sides[front])
             front = len(sides) - 1
         action = 0 if code in inactive else translate(LINE_TYPES, "line", code)
+        if horizon:
+            action = 41
         linedefs += pack("<7H", a, b, bits, action, tag, front, back)
 
     # SRB2 applies 606 to every sector with the specified tag. Never

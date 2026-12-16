@@ -131,7 +131,7 @@ All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz beh
 
 #### Level art
 
-Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon.
+Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon. Eight sky windows in Greenflower Act 2 and Techno Hill Act 2 use solid boundaries with the sky visible beyond them. Solid overhangs keep the room’s light level.
 
 #### Vertical sky parallax
 
