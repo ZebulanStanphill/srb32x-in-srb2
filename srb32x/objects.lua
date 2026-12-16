@@ -204,7 +204,8 @@ local function animal(mo)
         mo.momz = def.jump
         if mo.type == MT_FLICKY_02 then s.wait,mo.frame = 16,2 end
     end
-    if ground or mo.type != MT_FLICKY_02 then P_InstaThrust(mo,mo.angle,def.speed) end
+    -- p_base.c:421 moves the animal by twice its thrust each tick.
+    if ground or mo.type != MT_FLICKY_02 then P_InstaThrust(mo,mo.angle,2*def.speed) end
     s.life = $-1
     if not s.life then P_RemoveMobj(mo) end
 end
@@ -214,7 +215,8 @@ for kind in pairs(species) do
 end
 
 -- p_user.c P_PlayerRingBurst spills each ring in a random direction at
--- 1 unit per cartridge tick, or 1.5 past the sixteenth. Rings rise at 4
+-- 1 unit of momentum, or 1.5 past the sixteenth, which p_base.c:421
+-- moves twice each cartridge tick: 60 or 90 units a second. Rings rise at 4
 -- or 5, doubled for odd rings. Each hit before a placed ring is collected
 -- takes two seconds off the eight-second lifetime, down to two seconds,
 -- and rings blink on alternate ticks for their last three. Scale the
@@ -230,7 +232,10 @@ addHook("MobjDeath",function(mo,inflictor,source)
     if campaign() and source and source.valid and source.player then source.player.x32loss = 0 end
 end,MT_RING)
 addHook("MobjThinker",function(mo)
-    if not mo.x32spill or P_IsObjectOnGround(mo) then return end
+    if not mo.x32spill then return end
+    -- p_base.c:469 never slows a spilled ring, even on the floor.
+    mo.friction = FRACUNIT
+    if P_IsObjectOnGround(mo) then return end
     mo.momz = $-FixedMul(P_GetMobjGravity(mo),F-FixedMul(SLOW,SLOW))
 end,MT_FLINGRING)
 local function spill()
@@ -245,7 +250,7 @@ local function spill()
             local speed = i > 15 and 3*F/2 or F
             local lift = (i > 15 and 5 or 4)*F*((i&1) == 1 and 2 or 1)
             P_SetOrigin(mo,entry[2],entry[3],entry[4])
-            P_InstaThrust(mo,((P_RandomByte()<<5)&8191)<<19,FixedMul(FixedMul(speed,SLOW),mo.scale))
+            P_InstaThrust(mo,((P_RandomByte()<<5)&8191)<<19,FixedMul(FixedMul(2*speed,SLOW),mo.scale))
             mo.momz = FixedMul(FixedMul(lift,SLOW),mo.scale)*P_MobjFlip(mo)
             mo.fuse = (8-(p.x32loss or 0))*TICRATE
             mo.x32spill,flung[mo] = true,true

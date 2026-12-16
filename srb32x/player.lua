@@ -663,7 +663,10 @@ addHook("PlayerThink", function(p)
     local mo = p.mo
     if not (mo and mo.valid and mo.skin == "sonic32x") then return end
     -- The cartridge homes for 2*TICRATE*2 of its 30 Hz ticks.
-    if p.homing == 3*TICRATE then p.homing = 4*TICRATE end
+    -- SRB2 has already counted this tic down by the time the hook runs.
+    -- The stretched countdown passes 104 again; only stretch a new lock.
+    if p.homing == 3*TICRATE-1 and p.x32homing != 3*TICRATE then p.homing = 4*TICRATE-1 end
+    p.x32homing = p.homing
     if not (p.pflags & PF_STARTDASH) then p.mindash = skins[mo.skin].mindash end
     if p.powers[pw_carry] == CR_MACESPIN then
         mo.x32carried = true

@@ -55,7 +55,7 @@ Damage throws Sonic six units per tick against his own motion, not away from the
 
 #### Homing
 
-A lock lasts up to four seconds, and SRB2’s lock-on marker stays hidden. A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.
+A lock lasts up to [119 cartridge ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1110), just under four seconds, and SRB2’s lock-on marker stays hidden. A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.
 
 Hitting either Eggman boss or a Facestabber sends him back in a damaging curl. He keeps his 31-unit rolling height and has to land before homing again, even on the final hit. Either side of an Egg Guard shield cancels the lock and reverses half his vertical speed.
 
@@ -125,7 +125,7 @@ Touch either half of the diagonal wall at (6887, 3075) to see “Go away! Dave�
 
 ### Enemies and bosses
 
-All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz behavior routines](srb32x/enemies.lua). Each boss’s pilot and vehicle sprites retain their cartridge offsets. A chain of enemies in one jump tops out at 1,000 points. A Deton’s blast uses the cartridge’s explosion and sounds.
+All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz behavior routines](srb32x/enemies.lua). Each boss’s pilot and vehicle sprites retain their cartridge offsets. A chain of enemies in one jump tops out at 1,000 points. A Deton’s blast uses the cartridge’s explosion and sounds. The cartridge [moves every object except the players by twice its momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L417-L476) each tick, so Buzz Bombers, Detons, turret lasers, Robo-Hood arrows and jumps, Egg Slimer’s goop, fleeing bosses, spilled rings and Flickies cover that distance too. Spilled rings never slow down, even when they bounce. Turret lasers climb at twice their aim, as [the cartridge’s missiles do](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L815-L817).
 
 | Area | Examples of 32X behavior |
 | --- | --- |
@@ -167,7 +167,7 @@ With rolling demos enabled, 18 seconds of inactivity starts the three 30-second 
 
 #### Audio
 
-The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. 32X Sonic has his own jump, roll, dash, skid, homing, gasp and damage sounds. Other characters keep their own sounds. Shared objects such as springs and rings use cartridge sounds for everyone. Music keeps the source loops and resumes after jingles. Where drum hits ring past the loop end, the track plays on into a second pass and the loop starts later by the same amount, so the tails finish instead of cutting off. The final 2.9 milliseconds blend into the loop. The drowning and game-over jingles play once.
+The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. 32X Sonic has his own jump, roll, dash, skid, homing, gasp and damage sounds. Other characters keep their own sounds. Shared objects such as springs and rings use cartridge sounds for everyone. Music keeps the source loops and resumes after jingles. Where drum hits ring past the loop end, the track plays on into a second pass and the loop starts later by the same amount, so the tails finish instead of cutting off. The final 2.9 milliseconds blend into the loop. The drowning and game-over jingles play once. The drowning music starts with [12 seconds of air left](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1768-L1772), a second earlier than in SRB2.
 
 #### Credits
 
@@ -300,6 +300,7 @@ These differences are known:
 
 - SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
 - Conveyors check the sectors under the player’s center and four corners. The cartridge checks every sector the player touches. A wall blocks a carry along one axis at a time.
+- SRB2 moves air bubbles, boss debris, a shattered Egg Guard shield and the goop from Egg Slimer’s last pogo phase with its own speeds. On the cartridge they move twice their momentum each tick, like other objects.
 - Moving floors, 3D floors and crushers step on cartridge ticks, so they skip one SRB2 tick in seven, as the Greenflower and Techno Hill lifts do. A moving 3D floor that cannot fit a player stops. The cartridge crushes the player instead.
 
 ### Renderer switches
@@ -312,4 +313,4 @@ Some graphics, effects and music also replace SRB2 resources outside the convert
 
 ### Test coverage
 
-The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) checks complete animation cycles, all five sign exits, both bosses, camera modes and setpieces. It follows all three title demos tick by tick and checks for a return to the title after each one. Each special-stage test supplies all but the last sphere and verifies the final pickup, timer, award and music. The credits test covers every card and emerald combination. Some checks set object states or follow recorded routes, so they test presentation rather than behavior. Damage, death, drowning, extra lives, shield loss, token entry, the tally and saving have no automated checks. Full campaign completion on every route and multiplayer playthroughs remain unverified.
+The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) checks complete animation cycles, all five sign exits, both bosses, camera modes and setpieces. It follows all three title demos tick by tick and checks for a return to the title after each one. Each special-stage test supplies all but the last sphere and verifies the final pickup, timer, award and music. The credits test covers every card and emerald combination. Some checks set object states or follow recorded routes, so they test presentation rather than behavior. Behavior checks drive 32X Sonic with real input through damage, death, drowning, extra lives, shields, homing, the spindash, spring locks, object momentum, token entry, the tally and saving. Save slots cannot be picked offscreen, so only the add-on’s game data file is checked. Full campaign completion on every route and multiplayer playthroughs remain unverified.

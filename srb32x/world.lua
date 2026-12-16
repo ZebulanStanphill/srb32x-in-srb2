@@ -413,7 +413,33 @@ addHook("MusicChange",function(old,new,flags,loop)
         return true
     end
 end)
+-- SRB32X p_user.c:1768-1772 starts the drowning music with 12 seconds of
+-- air left; SRB2 waits until 11. By the time PlayerThink runs, SRB2 has
+-- checked 12*TICRATE+1 and counted it down. SRB2's own start a second
+-- later stops and replays the song, so carry on from where it was.
+local drownStart
+local function drowning(p)
+    local air = p.powers[pw_underwater]
+    return drownStart and air and air <= 12*TICRATE
+end
+addHook("PlayerThink",function(p)
+    if p != consoleplayer or not campaign() then return end
+    if p.powers[pw_underwater] == 12*TICRATE then
+        drownStart = leveltime
+        P_PlayJingle(p,JT_DROWN)
+    elseif not drowning(p) then
+        drownStart = nil
+    end
+end)
+addHook("MusicChange",function(old,new,flags,loop)
+    local p = consoleplayer
+    if new:upper() != "_DROWN" or not (p and campaign() and drowning(p))
+    or drownStart == leveltime then return end
+    return new,flags,loop,(leveltime-drownStart)*1000/TICRATE
+end)
+
 addHook("MapLoad",function()
+    drownStart = nil
     titleDraw,titleStart,syncFlash = false,0,false
     if gamemap != titlemap then titleSong = nil end
 end)

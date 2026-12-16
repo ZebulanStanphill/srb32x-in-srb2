@@ -54,9 +54,12 @@ addHook("ThinkFrame",function()
         -- Keep the target rising out of reach.
         P_MoveOrigin(target,target.x,target.y,target.z+40*F)
         if p.homing and t-locked < 5*TICRATE then return end
-        -- p_user.c:1120 homingTimer = 2*TICRATE*2, 120 cartridge ticks.
-        -- SRB2's CA_HOMINGTHOK lasts 3*TICRATE.
-        check(t-locked == 4*TICRATE,"lock lasted "..(t-locked).." tics, expected "..4*TICRATE)
+        -- p_user.c:1110 homingTimer = 2*TICRATE*2. P_PlayerThink counts it
+        -- down in the same tick (p_user.c:1816, then 1873), so the lock
+        -- covers 119 cartridge ticks: 138.8 SRB2 tics. SRB2's own lock
+        -- of 3*TICRATE covers 3*TICRATE-1 tics the same way.
+        local want = (119*TICRATE+15)/30
+        check(t-locked == want,"lock lasted "..(t-locked).." tics, expected "..want)
         print("32X lockon failures = "..failures)
         done = true
     end

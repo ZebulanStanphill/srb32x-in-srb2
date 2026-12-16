@@ -1,7 +1,8 @@
 -- Load after the pack on MAPX1 with +wait 150. SRB32X p_base.c P_XYMovement
 -- moves every non-player object by twice its momentum each 30 Hz tick:
 -- "xleft = xuse = (mo->momx*2) & ~7" (p_base.c:421). Players move in
--- p_move.c instead. Check spilled rings and freed Flickies against it.
+-- p_move.c instead. Check spilled rings, freed Flickies, a Buzz Bomber
+-- and a Deton against it.
 local F = FRACUNIT
 local HZ = 30
 local failures = 0
@@ -17,7 +18,7 @@ local function fx(v)
     return s..(v/F).."."..string.format("%03d",(v%F)*1000/F)
 end
 
-local rings,animals,bots = {},{},{}
+local rings,animals,bots,fliers = {},{},{},{}
 -- p_user.c:181-226: 1 unit for the first 16 rings and 1.5 after.
 -- info.c MT_FLICKY_01..12 speeds: 2, 2, 1.5 and 3.
 local speeds = {[MT_FLICKY_01]=2*F,[MT_FLICKY_02]=2*F,[MT_FLICKY_03]=3*F/2,[MT_FLICKY_12]=3*F}
@@ -41,6 +42,19 @@ addHook("ThinkFrame",function()
             local bot = P_SpawnMobjFromMobj(mo,o[1]*F,o[2]*F,0,MT_BLUECRAWLA)
             bots[#bots+1] = bot
             P_KillMobj(bot,mo,mo)
+        end
+    elseif t == 70 then
+        -- Once Sonic stands still after the hit, A_BuzzFly aims at 4 units
+        -- and A_DetonChase at 7.5 (p_enemy.c:524-526, 2276-2281). Half the
+        -- doubled horizontal step and the climb form that speed. On one
+        -- axis P_AproxDistance is exact. SRB2 explodes a Deton, a missile,
+        -- that touches the floor, so it starts in the air like map Detons.
+        P_SetOrigin(mo,-48*F,-272*F,0)
+        mo.momx,mo.momy,mo.momz = 0,0,0
+        for _,o in ipairs({{MT_GOLDBUZZ,0,200,0,4*F},{MT_DETON,-200,0,32,15*F/2}}) do
+            local e = P_SpawnMobj(mo.x+o[2]*F,mo.y+o[3]*F,mo.z+o[4]*F,o[1])
+            e.target,e.angle = mo,R_PointToAngle2(e.x,e.y,mo.x,mo.y)
+            fliers[#fliers+1] = {mo=e,speed=o[5]}
         end
     elseif t == 8 then
         -- Twenty rings spill sixteen slow and four fast rings.
@@ -72,6 +86,22 @@ addHook("ThinkFrame",function()
         end
         a.x,a.y = m.x,m.y
     end
+    for _,a in ipairs(fliers) do
+        local m = a.mo
+        if not m.valid or a.done then continue end
+        if a.x then
+            local d,dz = R_PointToDist2(a.x,a.y,m.x,m.y),m.z-a.z
+            if d > 0 then
+                local speed = R_PointToDist2(0,0,d/2,dz)
+                check(abs(speed-a.speed) <= F/64,"type "..m.type.." first step "..fx(d)
+                    .." across, "..fx(dz).." up: speed "..fx(speed)..", expected "..fx(a.speed))
+                a.done = true
+                P_RemoveMobj(m)
+                continue
+            end
+        end
+        a.x,a.y,a.z = m.x,m.y,m.z
+    end
     if t == 140 then
         local slow,fast,done = 0,0,0
         for _,r in ipairs(rings) do
@@ -81,6 +111,9 @@ addHook("ThinkFrame",function()
         check(#rings == 20,"spilled "..#rings.." rings, expected 20")
         if slow+fast == #rings then check(fast == 4,"fast rings "..fast..", expected 4") end
         check(#animals == 8 and done == 8,"Flickies "..#animals.." hopped "..done)
+        for _,a in ipairs(fliers) do
+            check(a.done,"a flier never moved")
+        end
         print("32X momentum failures = "..failures)
     end
 end)

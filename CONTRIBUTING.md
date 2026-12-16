@@ -132,17 +132,27 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | --- | --- | --- |
 | `damage` | before | Walking into a Crawla: ring loss, knock-back against Sonic’s motion, the 30 Hz pain hop, three seconds of flashing, harmless contact while flashing, ring lifetimes after repeated hits, the Force shield’s two hits and the Armageddon blast when hit |
 | `death` | before | A starpost, a 0-ring hit, a crushing ceiling (a low one only forces a roll), a Castle Eggman pit, respawns, lives and rings |
-| `drown`, `drownmusic` | after, sound | Air on entry, the countdown numbers, drowning and its sound. `drownmusic` checks that the drowning music starts with 12 seconds of air left. |
+| `drown`, `drownmusic` | after, sound | Air on entry, the countdown numbers, drowning and its sound. `drownmusic` checks that the drowning music starts with 12 seconds of air left and carries on when SRB2 starts it again at 11. |
 | `lives` | before | Extra lives at 100 and 200 rings and from a 1-up monitor broken by a homing attack |
 | `shields` | before | Shields from real monitors: Whirlwind’s single uncurled jump, Force stopping horizontal motion, the Elemental slam without horizontal speed or fire trail, Armageddon after a homing attack, and no Attraction ability |
-| `homing`, `lockon` | after | Spin cancelling a lock, a rolling score chain of 100, 200, 500 and 1000, the chain ending on landing or a new jump, hidden lock-on markers and the four-second homing time |
+| `homing`, `lockon` | after | Spin cancelling a lock, a rolling score chain of 100, 200, 500 and 1000, the chain ending on landing or a new jump, hidden lock-on markers and the homing time of 119 cartridge ticks (`p_user.c` sets 120 and counts down in the same tick) |
 | `dash` | before, sound | Spindash steering of 2.8125° per cartridge tick, the rev every 10 ticks, the launch speed, skid sound and dust only for a reversal above 12.5 units per tick, and landing a roll versus landing uncurled |
 | `springlock` | before | Holding Forward into a real diagonal spring is ignored for 30 cartridge ticks |
-| `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement) |
+| `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement), and spilled rings bounce without friction |
 | `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage and the return to the next act |
 | `savedata` | none | The title map loads after a session and the add-on writes `srb32x.dat` rather than `gamedata.dat` |
 
 Save slots cannot be tested offscreen because neither Lua nor the command line can pick a slot.
+
+### World checks
+
+These cases load after the pack and compare map behavior with a simulation of the cartridge code.
+
+| Case | What it checks |
+| --- | --- |
+| `belts` | Techno Hill conveyors carry Sonic at the cartridge speed of twice the line’s length per cartridge tick, carry nothing else, leave no momentum behind and stop carrying in the air |
+| `movers` | A Techno Hill 2 crusher, a moving floor and a moving FOF step for step against `p_floor.c` and `p_ceilng.c`, including their easing and delays |
+| `lightning` | Castle Eggman 1 strikes: the sector brightness, the close and distant sky flash sequences and the return to the normal sky |
 
 ### Switching renderers
 

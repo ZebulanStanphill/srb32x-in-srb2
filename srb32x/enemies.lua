@@ -112,6 +112,13 @@ local function fish(mo, s)
     end
 end
 
+-- p_base.c:421 P_XYMovement moves every non-player object by twice its
+-- horizontal momentum each tick ("xuse = (mo->momx*2) & ~7"). Vertical
+-- momentum moves once. Store cartridge momentum the way it really moves.
+local function double(mo)
+    mo.momx, mo.momy = 2*mo.momx, 2*mo.momy
+end
+
 local function aim(mo, target, speed)
     local dx, dy, dz = target.x-mo.x, target.y-mo.y, target.z-mo.z
     local d = max(F,P_AproxDistance(P_AproxDistance(dx,dy),dz))
@@ -119,6 +126,7 @@ local function aim(mo, target, speed)
     mo.momx = FixedMul(FixedDiv(dx,d),speed)
     mo.momy = FixedMul(FixedDiv(dy,d),speed)
     mo.momz = FixedMul(FixedDiv(dz,d),speed)
+    double(mo)
 end
 
 local function buzz(mo, s)
@@ -131,7 +139,10 @@ local function buzz(mo, s)
     end
     s.wait = 2
     aim(mo,mo.target,s.speed*F)
-    if mo.z+mo.momz < mo.watertop then
+    -- Stay above water. P_SpawnMobj leaves watertop at INT32_MAX until the
+    -- first water check, and out of water it equals waterbottom.
+    if mo.watertop != INT32_MAX and mo.watertop > mo.waterbottom
+    and mo.z+mo.momz < mo.watertop then
         mo.momz = max(0,mo.watertop-mo.z)
     end
 end
@@ -147,6 +158,7 @@ local function deton(mo, s)
     local pitch = R_PointToAngle2(0,0,d,dz)
     mo.angle = facing(mo,mo.target)
     P_InstaThrust(mo,mo.angle,FixedMul(cos(pitch),15*F/2))
+    double(mo)
     mo.momz = FixedMul(sin(pitch),15*F/2)
     if d < 256*F and s.age % max(1,P_AproxDistance(d,dz)/(64*F)) == 0 then
         S_StartSound(mo,sfx_deton)
@@ -182,6 +194,7 @@ local function turret(mo, s)
             if not live(p.mo) or p.spectator or distance(mo,p.mo) >= 2048*F then continue end
             local shot = P_SpawnMobjFromMobj(mo,0,0,32*F,MT_TURRETLASER)
             shot.target = mo
+            -- p_mobj.c:817 doubles the climb to match the doubled step.
             aim(shot,p.mo,10*F)
             shot.momz = $*2
             S_StartSound(mo,sfx_trfire)
@@ -211,6 +224,7 @@ local function hood(mo, s)
         arrow.target, arrow.angle = mo,mo.angle
         arrow.momx = FixedMul(FixedDiv(t.x-mo.x,d),16*F)
         arrow.momy = FixedMul(FixedDiv(t.y-mo.y,d),16*F)
+        double(arrow)
         arrow.momz = d/64 + FixedDiv(t.z-arrow.z,d/16)
         return
     end
@@ -219,6 +233,7 @@ local function hood(mo, s)
         s.frame, s.jumping, s.wait, s.cooldown = 1,true,2,30
         mo.angle, mo.momz = -facing(mo,t),6*F
         P_InstaThrust(mo,mo.angle,6*F)
+        double(mo)
         return
     end
     mo.angle = $ + (facing(mo,t)-mo.angle)/2
@@ -420,6 +435,7 @@ addHook("BossThinker",function(mo)
         local goo = P_SpawnMobjFromMobj(mo,0,0,mo.height+56*F,MT_GOOP)
         local speed = (P_RandomByte() & 1) and 6 or (P_RandomByte()>128 and 9 or 3)
         P_InstaThrust(goo,P_RandomByte()<<24,speed*F)
+        double(goo)
         goo.momz, goo.fuse = 4*F,255
         S_StartSound(mo,sfx_gspray)
     end
@@ -534,6 +550,12 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
         if mo.health <= 0 then
             -- All six BOM1 frames last two 32X tics.
             if mo.sprite == SPR_BOM1 then mo.tics = min($,2) end
+            -- p_base.c:611 flees at 12 units of momentum, moved twice per
+            -- tick. SRB2 moves its own 12 after this hook.
+            if boss and mo.flags2 & MF2_BOSSFLEE and not mo.extravalue1
+            and mo.target and mo.target.valid then
+                P_TryMove(mo,mo.x+12*cos(mo.angle),mo.y+12*sin(mo.angle),true)
+            end
             return
         end
         if not mo.x32 then
