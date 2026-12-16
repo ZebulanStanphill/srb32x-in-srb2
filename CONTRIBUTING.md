@@ -119,6 +119,16 @@ srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPX
 srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPY0 +wait 21 +map MAPY1 +wait 21 +map MAPY2 +wait 21 +map MAPY3 +wait 21 +map MAPY4 +wait 21 +map MAPY5 +wait 21 +quit
 ```
 
+### Switching renderers
+
+Use a fresh home directory with Software selected and an OpenGL-capable video driver. Leave out `-software` and `-opengl` because those flags lock the renderer for the session. The dummy video driver used by the automated suite cannot switch to OpenGL.
+
+```sh
+srb2 -file tests/renderers.lua build/SCL_SRB32X.pk3 +con_hudtime 0 +cheats on +skin sonic +map MAPX4 +wait 95 +renderer OpenGL +wait 275 +renderer Software +wait 40 +renderer OpenGL +wait 40 +renderer Software +wait 75 +quit
+```
+
+Look for five numbered `32X renderer` messages alternating between Software and OpenGL, a `32X sweep` line with sky changes, and no `32X FAIL` messages. The test times consecutive HUD draws. It reports the switch separately from gaps of at least 80 ms during a climb and descent through 32 Techno Hill sky positions. Timings depend on the machine. For a base game comparison, omit the pack and use MAP02. The camera stays still in that run.
+
 ### OpenGL sky colors
 
 For the OpenGL test, use ordinary Sonic in chase view and a disposable home directory. The test fixes the camera and logs the renderer settings. Compare screenshots before and after toggling palette rendering. The gradients should switch between smooth and dithered while the clouds and scenery stay in place. Repeat with MAPX5 for the second act.
