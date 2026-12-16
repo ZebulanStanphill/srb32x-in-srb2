@@ -398,8 +398,356 @@ local function mobile(mo,s)
     end
 end
 
+-- p_base.c P_MobjThinker for objects that SRB2 would otherwise move with
+-- its own speeds, gravity and friction. Each cartridge tick runs
+-- P_XYMovement (twice the momentum, in MAXMOVE steps; a blocked move
+-- stops dead; friction only on the floor), P_ZMovement (the move, then
+-- half a unit of gravity, a third of that under water, or the type's
+-- floor and ceiling reactions), the type's own actions and then its
+-- state countdown, calling the cartridge action as each state begins.
+-- def.height is the cartridge info.c height. Momentum is in cartridge
+-- units: this moves it twice, so nothing here is pre-doubled.
+local STOPSPEED, FRICTION, MAXMOVE = F/30, 0xd240, 30*F
+
+-- p_mobj.c GetWatertopMo: the surface of the water around the object's
+-- middle, or nil where the sector has none.
+local function waterTop(mo, height)
+    local middle, top = mo.z+height/2, nil
+    for rover in mo.subsector.sector.ffloors() do
+        if rover.fofflags & FOF_EXISTS and rover.fofflags & FOF_SWIMMABLE
+        and rover.bottomheight <= middle and (top == nil or rover.topheight > top) then
+            top = rover.topheight
+        end
+    end
+    return top
+end
+
+local function cartState(mo, state, def)
+    if state == S_NULL then
+        P_RemoveMobj(mo)
+        return false
+    end
+    P_SetMobjStateNF(mo, state)
+    if not mo.valid then return false end
+    mo.tics = def.tics and def.tics[state] or states[state].tics
+    local action = def.actions and def.actions[state]
+    if action then action(mo, def) end
+    return mo.valid
+end
+
+local function cartThink(mo, def, specific)
+    if not mo.x32cart then
+        mo.x32cart = true
+        if def.tics and def.tics[mo.state] then mo.tics = def.tics[mo.state] end
+    end
+    -- p_base.c:417-476 P_XYMovement
+    if mo.momx or mo.momy then
+        local xleft, yleft = (2*mo.momx) & ~7, (2*mo.momy) & ~7
+        local xuse, yuse = xleft, yleft
+        while abs(xuse) > MAXMOVE or abs(yuse) > MAXMOVE do
+            xuse, yuse = $/2, $/2
+        end
+        local blocked = false
+        for i=1,16 do
+            if not (xleft or yleft) then break end
+            xleft, yleft = $-xuse, $-yuse
+            local x, y = mo.x+xuse, mo.y+yuse
+            if def.noclip then P_MoveOrigin(mo,x,y,mo.z)
+            elseif not P_TryMove(mo,x,y,true) then blocked = true end
+            if not mo.valid then return end
+            if blocked then
+                mo.momx, mo.momy = 0,0
+                break
+            end
+        end
+        -- p_base.c:388-411 P_ApplyFriction, on the floor only.
+        if not blocked and mo.z <= mo.floorz then
+            if abs(mo.momx) < STOPSPEED and abs(mo.momy) < STOPSPEED then
+                mo.momx, mo.momy = 0,0
+            else
+                mo.momx, mo.momy = FixedMul(mo.momx,FRICTION), FixedMul(mo.momy,FRICTION)
+            end
+        end
+    end
+    -- p_base.c:481-583 P_ZMovement. Setting z also checks contacts and
+    -- updates floorz and ceilingz, as SRB2's own P_ZMovement does.
+    if mo.z != mo.floorz or mo.momz then
+        mo.z = $+mo.momz
+        if not mo.valid then return end
+        if mo.z <= mo.floorz then
+            mo.z = mo.floorz
+            if def.floor then
+                if not def.floor(mo, def) then return end
+            elseif mo.momz < 0 then
+                mo.momz = 0
+            end
+        elseif not (mo.flags & MF_NOGRAVITY) then
+            local top = waterTop(mo, def.height)
+            mo.momz = $ - ((top and top > mo.z+def.height/2) and F/2/3 or F/2)
+        end
+        if mo.z+def.height > mo.ceilingz then
+            mo.z = mo.ceilingz-def.height
+            if def.ceiling then
+                P_RemoveMobj(mo)
+                return
+            elseif mo.momz > 0 then
+                mo.momz = 0
+            end
+        end
+    end
+    if specific and not specific(mo, def) then return end
+    if not mo.valid then return end
+    if mo.tics >= 0 then
+        mo.tics = $-1
+        if not mo.tics then cartState(mo, states[mo.state].nextstate, def) end
+    end
+end
+
+-- p_enemy.c:1151-1169 A_BubbleRise, run as each bubble state begins: a
+-- 1/32 rise per tick (the big bubble sets 1.2), a half-unit drift now and
+-- then, and removal once the middle leaves the water.
+local function bubbleRise(mo, def)
+    if mo.type == MT_EXTRALARGEBUBBLE then
+        mo.momz = 78643
+    else
+        mo.momz = $+F/32
+    end
+    local turn
+    if P_RandomByte() < 32 then
+        turn = 0
+        if P_RandomByte() & 1 then turn = ANGLE_90 end
+    elseif P_RandomByte() < 32 then
+        turn = ANGLE_180
+        if P_RandomByte() & 1 then turn = -ANGLE_90 end
+    end
+    if turn != nil then
+        P_InstaThrust(mo,mo.angle+turn,(P_RandomByte() & 1) and F/2 or -F/2)
+    end
+    local top = waterTop(mo, def.height)
+    if not top or mo.z+def.height/2 > top then P_RemoveMobj(mo) end
+end
+local rising = {[S_SMALLBUBBLE]=bubbleRise, [S_MEDIUMBUBBLE]=bubbleRise,
+    [S_LARGEBUBBLE1]=bubbleRise, [S_LARGEBUBBLE2]=bubbleRise, [S_EXTRALARGEBUBBLE]=bubbleRise}
+local function pop(mo)
+    P_RemoveMobj(mo)
+    return false
+end
+-- p_base.c:505-523: a medium bubble that reaches the floor splits into
+-- four small ones, thrown out at up to 4, 8, 16 and 12 units.
+local function split(mo)
+    for _,spread in ipairs({{32,1,1},{64,1,-1},{128,-1,1},{96,-1,-1}}) do
+        local small = P_SpawnMobj(mo.x,mo.y,mo.z,MT_SMALLBUBBLE)
+        if small and small.valid then
+            small.momx = $+spread[2]*(P_RandomByte()%spread[1])*F/8
+            small.momy = $+spread[3]*(P_RandomByte()%spread[1])*F/8
+        end
+    end
+    return pop(mo)
+end
+local bubbles = {
+    [MT_SMALLBUBBLE]={height=4*F, noclip=true, floor=pop, ceiling=true, actions=rising},
+    [MT_MEDIUMBUBBLE]={height=8*F, noclip=true, floor=split, ceiling=true, actions=rising},
+    [MT_EXTRALARGEBUBBLE]={height=43*F, noclip=true, ceiling=true, actions=rising}
+}
+for kind,def in pairs(bubbles) do
+    addHook("MobjThinker",function(mo)
+        if not campaign() then return end
+        if not pause() then cartThink(mo,def) end
+        return true
+    end,kind)
+end
+
+-- p_enemy.c:1648-1680 A_BubbleSpawn, every 7 ticks on alternate frames,
+-- with SRB2's own 8 tics and extra-large window replaced.
+local spawnBubble = function(mo)
+    local top = waterTop(mo,8*F)
+    if not top or mo.z >= top-32*F then
+        mo.flags2 = $|MF2_DONTDRAW
+        return
+    end
+    mo.flags2 = $ & ~MF2_DONTDRAW
+    local near = false
+    for p in players.iterate do
+        if p.mo and p.mo.valid and distance(mo,p.mo) < 1024*F then near = true break end
+    end
+    if not near then return end
+    local prandom = P_RandomByte()
+    local kind
+    if (leveltime*30/TICRATE)%90 < 8 then kind = MT_EXTRALARGEBUBBLE
+    elseif prandom > 128 then kind = MT_SMALLBUBBLE
+    elseif prandom < 128 and prandom > 96 then kind = MT_MEDIUMBUBBLE end
+    if kind then P_SpawnMobj(mo.x,mo.y,mo.z+4*F,kind) end
+end
+local SPAWNER = {height=8*F, tics={[S_BUBBLES1]=7,[S_BUBBLES2]=7,[S_BUBBLES3]=7,[S_BUBBLES4]=7},
+    actions={[S_BUBBLES1]=spawnBubble,[S_BUBBLES3]=spawnBubble}}
+addHook("MobjThinker",function(mo)
+    if not campaign() then return end
+    if pause() then return true end
+    if not mo.x32cart then
+        mo.x32cart = true
+        mo.tics = 7
+    end
+    mo.tics = $-1
+    if not mo.tics then cartState(mo,states[mo.state].nextstate,SPAWNER) end
+    return true
+end,MT_BUBBLES)
+
+-- p_enemy.c:937-958 P_SpawnBoss1Junk throws the Eggmobile's two pods
+-- sideways at 4 units and up at 4 for 30 ticks. They pass through walls
+-- (info.c MT_BOSSJUNK is MF_NOCLIP) and don't blink. The cartridge's
+-- A_BossDeath (p_enemy.c:994-1000) spawns no junk for Egg Slimer.
+local JUNK = {height=64*F, noclip=true, tics={[S_BOSSEGLZ1]=30,[S_BOSSEGLZ2]=30}}
+addHook("MobjThinker",function(mo)
+    if not campaign() then return end
+    if not mo.x32cart and mo.state != S_BOSSEGLZ1 and mo.state != S_BOSSEGLZ2 then
+        P_RemoveMobj(mo)
+        return true
+    end
+    mo.flags2 = $ & ~MF2_DONTDRAW
+    if not pause() then cartThink(mo,JUNK) end
+    return true
+end,MT_BOSSJUNK)
+
+-- p_inter.c:370-384: the shattered Egg Guard shield flies along its
+-- facing at 3 units and up at 4 under gravity for TICRATE/2 ticks.
+local SHIELD = {height=128*F, tics={[S_EGGSHIELDBREAK]=15}}
+
+-- Egg Slimer's goop (p_enemy.c:1419-1446 A_GooSpray, 1500-1525
+-- A_Boss2Pogo) lasts 255 ticks. It stops dead and sticks where it lands
+-- (p_base.c:535-540). A touch removes it (p_inter.c:422-425), and so does
+-- the boss's defeat (p_inter.c:553-559).
+local GOOP = {height=4*F, tics={[S_GOOP1]=2,[S_GOOP2]=2}}
+GOOP.floor = function(mo)
+    mo.momx,mo.momy,mo.momz = 0,0,0
+    if not cartState(mo,S_GOOP3,GOOP) then return false end
+    S_StartSound(mo,sfx_ghit)
+    return true
+end
+local function goopLife(mo)
+    mo.reactiontime = $-1
+    if mo.reactiontime <= 0 or mo.x32spent then
+        P_RemoveMobj(mo)
+        return false
+    end
+    return true
+end
+local function goop(mo, x, y, z, momx, momy)
+    local g = P_SpawnMobj(x,y,z,MT_GOOP)
+    if not (g and g.valid) then return end
+    g.momx,g.momy,g.momz,g.reactiontime,g.x32goop = momx,momy,4*F,255,true
+    return g
+end
+addHook("MobjThinker",function(mo)
+    if not campaign() or not mo.x32goop then return end
+    if not pause() then cartThink(mo,GOOP,goopLife) end
+    return true
+end,MT_GOOP)
+-- The cartridge's goop is a pickup (MF_SPECIAL): a touch removes it even
+-- while the player flashes, unless P_CanPickupItem refuses pickups just
+-- after a hit. ShouldDamage sees every touch before SRB2's flash check.
+addHook("ShouldDamage",function(mo,inflictor)
+    if campaign() and inflictor and inflictor.valid and inflictor.x32goop
+    and mo.player and P_CanPickupItem(mo.player) then
+        inflictor.x32spent = true
+    end
+end,MT_PLAYER)
+addHook("MobjDeath",function()
+    if not campaign() then return end
+    for mo in mobjs.iterate() do
+        if mo.type == MT_GOOP and mo.x32goop then mo.x32spent = true end
+    end
+end,MT_EGGMOBILE2)
+
+-- p_enemy.c:1528-1576 A_Boss2PogoTarget with S_EGGMOBILE2_POGO2's 9 and
+-- 8: bounce 9 units up and wander at speed 2 times 8, back off the same
+-- way while the target flashes, or within 512 units bounce 11.25 up and
+-- aim to land on the target's head. Its airtime uses half a unit of
+-- gravity, positive, so the thrust it negates comes out forward.
+local function pogoTarget(mo)
+    local t = mo.target
+    if not t or not t.valid then return end
+    local dist = P_AproxDistance(mo.x-t.x,mo.y-t.y)
+    local jump, wander = 9*F, 2*8*F
+    if (t.player and t.player.powers[pw_flashing] > TICRATE) or mo.flags2 & MF2_FRET then
+        local prandom = P_RandomByte()
+        mo.z = $+1
+        mo.momz = jump
+        mo.angle = facing(mo,t) + ((P_RandomByte() & 1) and -prandom or prandom)
+        P_InstaThrust(mo,mo.angle+ANGLE_180,wander)
+    elseif dist < 512*F then
+        mo.z = $+1
+        mo.momz = jump + (jump>>2)
+        -- P_GetPlayerHeight() is info.c's 48 for MT_PLAYER.
+        local zoffs = 24*F + (t.floorz-mo.floorz)
+        local airtime = 2*FixedDiv(-mo.momz - FixedSqrt(FixedMul(mo.momz,mo.momz)+zoffs), F/2)
+        mo.angle = facing(mo,t)
+        P_InstaThrust(mo,mo.angle,-FixedDiv(dist,airtime))
+    else
+        local prandom = P_RandomByte()
+        mo.z = $+1
+        mo.momz = jump
+        mo.angle = facing(mo,t) + ((P_RandomByte() & 1) and -(prandom>>2) or prandom>>2)*ANG1
+        P_InstaThrust(mo,mo.angle,wander)
+    end
+    if not mo.valid then return end
+    S_StartSound(mo,sfx_pogo)
+    mo.reactiontime = 1
+end
+local SLIMER = {height=84*F, actions={[S_EGGMOBILE2_POGO2]=pogoTarget}}
+
+-- p_enemy.c:1486-1525 A_Boss2Pogo: land in POGO1 within 8 units of the
+-- floor, or spray eight goops on the way down once per bounce.
+local function pogo(mo)
+    if mo.z <= mo.floorz+8*F and mo.momz <= 0 then
+        if mo.state != S_EGGMOBILE2_POGO1 then cartState(mo,S_EGGMOBILE2_POGO1,SLIMER) end
+    elseif mo.momz < 0 and mo.reactiontime then
+        for i=1,8 do
+            mo.movedir = ($+1)%8
+            local a = mo.movedir*ANGLE_45
+            goop(mo,mo.x,mo.y,mo.z+84*F+24*F,3*cos(a),3*sin(a))
+        end
+        mo.reactiontime = 0
+        S_StartSound(mo,sfx_gspray)
+    end
+    return mo.valid
+end
+
+-- p_base.c:689-745 P_Boss2Thinker in the pinch phase: clear the flash and
+-- stop on the last pain tick, pick a player, then pogo from the standing
+-- and pogo states only.
+local function boss2(mo)
+    if mo.flags2 & MF2_FRET and states[mo.state].nextstate == S_EGGMOBILE2_STND and mo.tics == 1 then
+        mo.flags2 = $ & ~(MF2_FRET|MF2_SKULLFLY)
+        mo.momx,mo.momy,mo.momz = 0,0,0
+    end
+    if not mo.tracer then A_BossJetFume(mo,0,0) end
+    local t = mo.target
+    if not (t and t.valid and t.health > 0 and t.flags & MF_SHOOTABLE) then
+        -- P_LookForPlayers takes the next player in the game as its target.
+        for p in players.iterate do
+            if p.mo and p.mo.valid and not p.spectator then mo.target = p.mo break end
+        end
+        return true
+    end
+    if mo.state == S_EGGMOBILE2_STND
+    or (mo.state >= S_EGGMOBILE2_POGO1 and mo.state <= S_EGGMOBILE2_POGO4) then
+        mo.flags = $ & ~MF_NOGRAVITY
+        return pogo(mo)
+    end
+    return true
+end
+
+local function slimer(mo, s)
+    if mo.health > 3 then return end
+    -- A_Boss2TakeDamage sets reactiontime 1, which SRB2's P_DamageMobj
+    -- clears again. It lets the fall after each hit spray goop.
+    if s.hp != mo.health then s.hp, mo.reactiontime = mo.health,1 end
+    cartThink(mo,SLIMER,boss2)
+    return true
+end
+
 -- Egg Slimer circles a fixed 256-unit axis at three degrees per tick.
--- At three hits left the shared pogo/landing and death states take over.
+-- At three hits left slimer() runs the cartridge's pogo phase.
 addHook("BossThinker",function(mo)
     if not campaign() or not mo.x32 then return end
     -- P_Boss2Thinker clears the cartridge's flash on the last pain tic.
@@ -432,11 +780,9 @@ addHook("BossThinker",function(mo)
     mo.angle = R_PointToAngle2(mo.x,mo.y,x,y)
     P_MoveOrigin(mo,x,y,mo.z)
     if s.age % (mo.health*15/10) == 1 then
-        local goo = P_SpawnMobjFromMobj(mo,0,0,mo.height+56*F,MT_GOOP)
+        local a = P_RandomByte()<<24
         local speed = (P_RandomByte() & 1) and 6 or (P_RandomByte()>128 and 9 or 3)
-        P_InstaThrust(goo,P_RandomByte()<<24,speed*F)
-        double(goo)
-        goo.momz, goo.fuse = 4*F,255
+        goop(mo,mo.x,mo.y,mo.z+84*F+56*F,speed*cos(a),speed*sin(a))
         S_StartSound(mo,sfx_gspray)
     end
     return true
@@ -556,6 +902,13 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
             and mo.target and mo.target.valid then
                 P_TryMove(mo,mo.x+12*cos(mo.angle),mo.y+12*sin(mo.angle),true)
             end
+            if kind == MT_EGGSHIELD and mo.state == S_EGGSHIELDBREAK then
+                -- SRB2 kills the shield with the same 3 and 4 units of
+                -- momentum. Clear its PC height exemption and move it here.
+                mo.flags = $ & ~MF_NOCLIPHEIGHT
+                cartThink(mo,SHIELD)
+                return true
+            end
             return
         end
         if not mo.x32 then
@@ -588,7 +941,7 @@ enemy(MT_FACESTABBER, "XBFS", stabber,1)
 enemy(MT_EGGGUARD, "XPSH", guard,3)
 enemy(MT_EGGSHIELD, "XSHI", function(mo) A_EggShield(mo) end,0)
 enemy(MT_EGGMOBILE, "XGGM", mobile,45)
-enemy(MT_EGGMOBILE2, "XGGN", nil,8)
+enemy(MT_EGGMOBILE2, "XGGN", slimer,8)
 
 addHook("MobjThinker",function(mo)
     if not campaign() or mo.state < S_XPLD1 or mo.state > S_XPLD6 then return end
@@ -597,7 +950,7 @@ addHook("MobjThinker",function(mo)
 end,MT_EXPLODE)
 
 -- Related projectiles also move at the cartridge rate.
-for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_GOOP,MT_EGGMOBILE_FIRE}) do
+for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_EGGMOBILE_FIRE}) do
     addHook("MobjThinker",function(mo)
         if not campaign() then return end
         if mo.type == MT_ARROW or mo.type == MT_TURRETLASER then pending[#pending+1] = mo end

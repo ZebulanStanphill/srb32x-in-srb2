@@ -1,15 +1,16 @@
 -- Load after the add-on on MAPX1. Allow 125 tics for all five shields,
 -- a Force hit, an Elemental slam, springs, a checkpoint, reward icons and pickup sparkles.
+-- The Force hit lands while the orb shows frame 2, partway through a cycle.
 local cases = {
     {4,SH_FORCE|1,"XFOR",0,4},
-    {15,SH_FORCE,"XFOR",4,4},
+    {16,SH_FORCE,"XFOR",4,4},
     {25,SH_ELEMENTAL,"XELE",0,4},
     {35,SH_ARMAGEDDON,"XARM",0,8},
     {49,SH_ATTRACT,"XMAG",0,7},
     {61,SH_WHIRLWIND,"XWND",0,4},
     {75,SH_ELEMENTAL,"XELE",4,1}
 }
-local failed,index,seen,orbs = 0,0,{},{}
+local failed,index,seen,orbs,force = 0,0,{},{},{}
 local function check(pass,msg)
     if pass then return end
     if not failed then print("32X FAIL "..leveltime.." "..msg) end
@@ -84,7 +85,23 @@ addHook("PostThinkFrame",function()
                 -- advance one frame per 30 Hz tick (info.c S_FORCA1..S_ARMA8).
                 orbs[mo] = $ or leveltime
                 local frame = mo.frame & FF_FRAMEMASK
-                local want = step[4]+(leveltime-orbs[mo])*30/TICRATE%step[5]
+                local tick = (leveltime-orbs[mo])*30/TICRATE
+                local want = step[4]+tick%step[5]
+                if mo.type == MT_FORCE_ORB then
+                    -- S_FORCA1-4 are frames 0-3 and S_FORCB1-4 frames 4-7.
+                    -- p_base.c:885-888 swaps A1 for B1 on a one-hit shield,
+                    -- before the same tick's countdown moves on to B2.
+                    local orb = force[mo] or {tick=0,state=0}
+                    force[mo] = orb
+                    while orb.tick < tick do
+                        orb.tick = $+1
+                        if not (consoleplayer.powers[pw_shield] & SH_FORCEHP)
+                        and orb.state == 0 then orb.state = 4 end
+                        if orb.state < 4 then orb.state = (orb.state+1)%4
+                        else orb.state = 4+(orb.state-3)%4 end
+                    end
+                    want = orb.state
+                end
                 check(frame == want,"shield frame "..frame.." expected "..want)
                 seen[index] = ($ or 0)|(1<<frame)
             end
@@ -130,7 +147,10 @@ addHook("PostThinkFrame",function()
     if leveltime == 105 then
         check(not ring.valid and not spark.valid,"lingering pickup sparkle")
         for i,step in ipairs(cases) do
-            check(seen[i] == ((1<<step[5])-1)<<step[4],"incomplete cycle "..i)
+            local cycle = ((1<<step[5])-1)<<step[4]
+            -- The weakened Force orb finishes its first cycle before it switches.
+            if i == 2 then cycle = $|(1<<2)|(1<<3)|(1<<0) end
+            check(seen[i] == cycle,"incomplete cycle "..i)
         end
         print("32X objects failures = "..failed)
     end

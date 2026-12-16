@@ -20,9 +20,19 @@ local function shield(mo,entry)
     local owner = mo.target
     if not owner or not owner.player or not (mo.flags2 & MF2_SHIELD) then return end
     local p = owner.player
-    local frame = age(mo)%entry[2]
-    if mo.type == MT_FORCE_ORB and not (p.powers[pw_shield] & SH_FORCEHP) then
-        frame = $+4
+    local t = age(mo)
+    local frame = t%entry[2]
+    if mo.type == MT_FORCE_ORB then
+        -- p_base.c:885-888 swaps S_FORCA1 for S_FORCB1 only when a
+        -- one-hit shield's orb starts a tick on frame 0. The same tick
+        -- then advances to frame 5. Until then it keeps cycling 0-3.
+        if p.powers[pw_shield] & SH_FORCEHP then
+            mo.x32weak = nil
+        elseif not mo.x32weak and t != mo.x32tick and (t-1)%4 == 0 then
+            mo.x32weak = true
+        end
+        mo.x32tick = t
+        if mo.x32weak then frame = $+4 end
     elseif mo.type == MT_ELEMENTAL_ORB
     and (p.pflags & PF_SHIELDABILITY or owner.x32jump and owner.x32jump.slam)
     and owner.momz*P_MobjFlip(owner) < 0 then
@@ -116,8 +126,6 @@ local function draw(mo)
             mo.frame = FF_FULLBRIGHT|3
             mo.tics = min($,2) -- the 32X flame expires after two more ticks
         end
-    elseif kind == MT_BOSSJUNK and mo.sprite == SPR_TANK then
-        mo.frame = mo.state == S_BOSSSPIGOT and 1 or 0
     elseif kind == MT_GOOPTRAIL then
         -- The cartridge leaves no trail behind the falling goop.
         mo.flags2 = $|MF2_DONTDRAW
@@ -275,7 +283,7 @@ end
 for kind in pairs(shields) do watch(kind) end
 for kind in pairs(icons) do watch(kind) end
 for _,kind in ipairs({MT_OVERLAY,MT_GHOST,MT_SPINFIRE,MT_SPINDUST,MT_JETFUME1,MT_DROWNNUMBERS,
-    MT_ARROW,MT_PARTICLE,MT_EGGMOBILE_FIRE,MT_BOSSJUNK,MT_GOOPTRAIL,MT_SMOKE,
+    MT_ARROW,MT_PARTICLE,MT_EGGMOBILE_FIRE,MT_GOOPTRAIL,MT_SMOKE,
     MT_SMALLBUBBLE,MT_MEDIUMBUBBLE,MT_EXTRALARGEBUBBLE,MT_SPLISH,MT_IVSP,
     MT_SPARK,MT_FLINGBLUESPHERE}) do watch(kind) end
 for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE}) do
