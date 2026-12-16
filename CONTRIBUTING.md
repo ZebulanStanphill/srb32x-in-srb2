@@ -119,6 +119,8 @@ srb2 -file build/SCL_SRB32X.pk3 tests/chain.lua +cheats on +skin sonic32x +map M
 srb2 -file build/SCL_SRB32X.pk3 tests/handling.lua +cheats on +skin sonic32x +map MAPX1 +wait 380 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/castle.lua +cheats on +skin sonic32x +map MAPX7 +wait 144 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/steam.lua +cheats on +skin sonic32x +map MAPX4 +wait 125 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic +map MAPX1 +wait 22 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic32x +map MAPX1 +wait 22 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/objects.lua +cheats on +skin sonic32x +map MAPX1 +wait 125 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/sign.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/lifts.lua +cheats on +skin sonic32x +map MAPX2 +wait 475 +quit
@@ -139,6 +141,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Handling | Acceleration, stopping distance, reversing, turning, rolling and landing against the cartridge rules |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
 | Steam | Vent period and the 410-unit launch in Techno Hill |
+| Sounds | Enable sound effects. Check seven character slots and the underwater countdown with both characters. |
 | Objects | Shield cycles, Force strength and stop, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
 | Sign | All seven spin steps, a 150-unit arc and the final face after landing |
 | Lifts | Check the limits of all four lifts in Greenflower Act 2, the rider position and the fixed ceilings. |
@@ -146,5 +149,5 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Secrets | All three walls and the Act 1 gate before and after credits. Expect `32X secrets failures = 0` on arrival in Castle Eggman with no token detour. |
 | Graphics | Placed sprites and duplicate tree branches and banners |
 | Music | Enable digital music and the 1-up jingle. The test seeks near the end of GFZ2 and checks looping and a late-song jingle resume. |
-| Bosses | All three center beams, goop production, the transition to pogo jumps and both capsule exits |
+| Bosses | Enable sound effects. Check all three center beams, eight hits on Egg Slimer, goop, pogo jumps and both capsule pops and exits. |
 | Enemies | Two census lines per map, counts, sprites, update rates, guard shields and Egg Slimer’s orbit |

@@ -1,7 +1,7 @@
 -- Run MAPX3 then MAPX6, with +wait 535 on each.
-local beams, firing, goop, pogo
+local beams, firing, goop, pogo, pop
 addHook("MapLoad",function()
-    beams, firing, goop, pogo = 0,false,0,false
+    beams, firing, goop, pogo, pop = 0,false,0,false,false
 end)
 addHook("MobjSpawn",function() goop = $+1 end,MT_GOOP)
 addHook("ThinkFrame",function()
@@ -39,6 +39,7 @@ addHook("ThinkFrame",function()
             end
         end
     end
+    if leveltime > 495 and S_SoundPlaying(consoleplayer.mo,sfx_pop) then pop = true end
     if leveltime == 495 then
         for sec in sectors.iterate do
             if sec.tag != 255 then continue end
@@ -50,6 +51,7 @@ addHook("ThinkFrame",function()
             break
         end
     elseif leveltime == 520 then
+        if not pop then print("32X FAIL capsule pop") end
         if not consoleplayer.exiting then print("32X FAIL capsule exit") end
         print("32X capsule exit "..consoleplayer.exiting)
     end
