@@ -441,6 +441,67 @@ def bitmap(lookup, key):
         raise ValueError(f"{key}: unexpected Jaguar bitmap")
     return [data[p:p+w] for p in range(16, len(data), w)]
 
+# SRB2 draws these with the level-title font, but v0.2a has no glyph for
+# them: the special-stage numbers, the digits in 32X Sonic's results line
+# and the game-over "Continue?". Without them SRB2 mixes in its own font.
+# Each glyph copies strokes of cartridge letters (source, x0, y0, x1, y1,
+# x offset): A's diagonal and stem for 1 and 4, B's bars and bowls for 2,
+# 3, 5 and the question mark, G's curve for 6 and the dot from !.
+TITLE_GLYPHS = {
+    "1": [("A", 4, 0, 12, 7, -4), ("A", 12, 0, 20, 20, -4)],
+    "2": [("B", 0, 0, 20, 2, 0), ("B", 8, 2, 20, 8, 0), ("B", 6, 8, 20, 10, 0),
+          ("B", 8, 8, 14, 10, -8), ("B", 0, 10, 8, 16, 0), ("B", 0, 16, 20, 20, 0)],
+    "3": [("B", 0, 0, 20, 2, 0), ("B", 8, 2, 20, 8, 0), ("B", 6, 8, 20, 10, 0),
+          ("B", 10, 10, 20, 16, 0), ("B", 0, 16, 20, 20, 0), ("B", 8, 16, 14, 18, -8)],
+    "4": [("A", 0, 0, 20, 12, 0), ("A", 10, 12, 20, 20, 0)],
+    "5": [("E", 0, 0, 20, 8, 0), ("B", 0, 8, 20, 10, 0), ("B", 10, 10, 20, 16, 0),
+          ("B", 0, 16, 20, 20, 0), ("B", 8, 16, 14, 18, -8)],
+    "6": [("G", 0, 0, 20, 4, 0), ("G", 0, 4, 12, 8, 0), ("G", 0, 8, 6, 20, 0),
+          ("B", 6, 8, 20, 12, 0), ("G", 6, 12, 20, 20, 0)],
+    "?": [("B", 0, 0, 20, 2, 0), ("B", 8, 2, 20, 8, 0), ("B", 6, 8, 20, 10, 0),
+          ("!", 0, 6, 8, 16, 5)],
+}
+TITLE_SHADOW = 26
+# The drop shadow falls below and to the right of the letter face.
+SHADOW_STEPS = ((0, 1), (1, 1), (1, 2), (2, 2))
+
+
+def title_glyph(font, pieces, height=20):
+    """Join strokes of cap-height glyphs and recast the shadow at the seams.
+
+    Shorter glyphs sit on the same baseline. A copied shadow pixel keeps the
+    artist's choice when everything that casts it was copied with it.
+    """
+    width = 20
+    value = [[0]*width for _ in range(height)]
+    owner = [[None]*width for _ in range(height)]
+    whole = [[False]*width for _ in range(height)]
+    for n, (char, x0, y0, x1, y1, dx) in enumerate(pieces):
+        src = font[char]
+        dy = height - len(src)
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                tx, ty = x+dx, y+dy
+                if 0 <= tx < width and 0 <= ty < height:
+                    value[ty][tx], owner[ty][tx] = src[y][x], n
+                    whole[ty][tx] = x-2 >= x0 and y-2 >= y0
+    rows = [bytearray(width) for _ in range(height)]
+    for y in range(height):
+        for x in range(width):
+            v = value[y][x]
+            if (v and v != TITLE_SHADOW) or whole[y][x]:
+                rows[y][x] = v
+                continue
+            casters = {owner[y-dy][x-dx] for dx, dy in SHADOW_STEPS
+                       if y >= dy and x >= dx and value[y-dy][x-dx] not in (0, TITLE_SHADOW)}
+            # A seam can expose an edge the original letter never had.
+            if casters and (v or casters != {owner[y][x]}):
+                rows[y][x] = TITLE_SHADOW
+    while not any(row[width-1] for row in rows):
+        width -= 1
+    return [bytes(row[:width]) for row in rows]
+
+
 def interface(lookup, files, palette, slots):
     def graphic(key):
         return bitmap(lookup, key)
@@ -460,10 +521,15 @@ def interface(lookup, files, palette, slots):
         "LTACTBLU": (25, 20), "LTACTRED": (25, 20),
     }.items():
         files[f"Graphics/{key}.png"] = png(graphic(key), palette, origin, True)
+    font = {}
     for key in lookup:
         if key.startswith("LTFNT") and lookup[key].read():
-            rows = graphic(key)
+            font[chr(int(key[5:]))] = rows = graphic(key)
             files[f"Graphics/{key}.png"] = png(rows, palette, (0, len(rows)-20), True)
+    for char, pieces in TITLE_GLYPHS.items():
+        if char in font:
+            raise ValueError(f"title font already has {char!r}")
+        files[f"Graphics/LTFNT{ord(char):03}.png"] = png(title_glyph(font, pieces), palette, (0, 0), True)
     # Tile the short scrolling strips to at least one full screen.
     for src, dest in (("CHEVBLUE", "LTZIGZAG"), ("CHEVRED", "LTZIGRED")):
         rows = [bytes(16)+row for row in graphic(src)]
