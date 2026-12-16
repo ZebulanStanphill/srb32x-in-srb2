@@ -23,6 +23,9 @@ addHook("PostThinkFrame",function()
     -- different camera, collision and movement ticks only during playback.
     local F = FRACUNIT
     P_MoveOrigin(mo,row[1]*F,row[2]*F,row[3]*F)
+    -- A live spring contact can snap the replay to the top of the spring
+    -- during P_MoveOrigin. Keep the contact and restore the captured height.
+    if mo.z != row[3]*F then mo.z = row[3]*F end
     p.drawangle = row[4]<<16
     for i=#animations,1,-1 do
         local anim = animations[i]
