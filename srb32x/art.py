@@ -342,6 +342,8 @@ WORLD_SPRITES = {s: "X"+s[1:] for s in (
     "SIGN RING FWR1 FWR2 FWR3 FWR4 FWR5 FWR6 BUS1 BUS2 THZP THZT "
     "SPRY SPRR SSWY SSWR TOKE STPT GFZC FLAM ESTA BANR SPHR").split()}
 WORLD_SPRITES.update(YSPR="XYSR", RSPR="XRSR", MBWN="XMWN")
+# The PC shield cycles use different frames and extra overlays.
+WORLD_SPRITES.update(FORC="XFOR", ELEM="XELE", MAGN="XMAG", WIND="XWND", ARMA="XARM")
 BOSS_BASE = {"EGGM": "EGG1", "EGGN": "EGG2"}
 
 

@@ -79,6 +79,16 @@ addHook("ThinkFrame",function()
     end
 end)
 
+-- Spring and checkpoint states can change both during collisions and
+-- after a thinker's return. Pick their final art after both have run.
+local afterThink = {}
+addHook("PostThinkFrame",function()
+    for mo,draw in pairs(afterThink) do
+        if mo.valid and mo.health > 0 then draw(mo) end
+        afterThink[mo] = nil
+    end
+end)
+
 -- Frame tables use cartridge ticks. Negative frame numbers are mirrored.
 -- Keep the engine's item pickups, checkpoint triggers and spring sounds.
 local function animation(kind, name, period, seq, selectFrame)
@@ -92,10 +102,7 @@ local function animation(kind, name, period, seq, selectFrame)
         end,kind)
         return
     end
-    addHook("MobjThinker",function(mo)
-        if gamestate != GS_LEVEL then return end
-        if not campaign() and not (gamemap >= sstage_start and gamemap < sstage_start+6) then return end
-        if mo.health <= 0 then return end
+    local function draw(mo)
         local t = leveltime*30/TICRATE
         local frame = 0
         if selectFrame then
@@ -105,9 +112,17 @@ local function animation(kind, name, period, seq, selectFrame)
         end
         mo.sprite = art
         mo.frame = frame < 0 and ((-frame)|FF_HORIZONTALFLIP) or frame
+    end
+    local late = (mobjinfo[kind].flags & MF_SPRING) or kind == MT_STARPOST or kind == MT_GFZDEBRIS
+    local function update(mo)
+        if gamestate != GS_LEVEL or mo.health <= 0 then return end
+        if not campaign() and not (gamemap >= sstage_start and gamemap < sstage_start+6) then return end
         -- Stop the engine from incrementing the PC sprite's frame counter.
         if mo.state == mo.info.spawnstate then mo.tics = -1 end
-    end,kind)
+        if late then afterThink[mo] = draw else draw(mo) end
+    end
+    addHook("MobjSpawn",update,kind)
+    addHook("MobjThinker",update,kind)
 end
 
 local ring = {0,1,2,3,4,5,6,-5,-4,-3,-2,-1}
