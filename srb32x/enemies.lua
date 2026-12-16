@@ -341,7 +341,6 @@ end
 local panic = centerBeam(1,0,centerBeam(2,8,centerBeam(3,0,S_EGGMOBILE_ROFL)))
 
 local function mobile(mo,s)
-    if mo.state == S_EGGMOBILE_RATK2 and mo.tics > 5 then mo.tics = 5 end
     if mo.state != S_EGGMOBILE_STND then return end
     mo.tics = -1
     if not live(mo.target) or not mo.target.player then
@@ -373,6 +372,8 @@ addHook("BossThinker",function(mo)
         mo.movecount, mo.momx, mo.momy, mo.momz = 0,0,0,0
     end
     if mo.health <= 3 or mo.state != S_EGGMOBILE2_STND then return end
+    -- The orbit bypasses the PC jet spawner until the first hit.
+    if not mo.tracer then A_BossJetFume(mo,0,0) end
     local s = mo.x32
     if s.cx == nil then
         for point in mapthings.iterate do
@@ -403,18 +404,40 @@ addHook("BossThinker",function(mo)
     return true
 end, MT_EGGMOBILE2)
 
--- Native boss actions change sprite/frame during the thinker. Bind their
--- completed frames to the composited vehicle artwork before rendering.
-local bosses = {}
-addHook("ThinkFrame",function()
-    for _,mo in ipairs(bosses) do
-        if not mo.valid then continue end
-        local first = mo.type == MT_EGGMOBILE
-        mo.sprite = first and SPR_XGGM or SPR_XGGN
-        local frame = min(mo.frame & FF_FRAMEMASK, first and 21 or 6)
-        mo.frame = ($ & ~FF_FRAMEMASK) | frame
+-- The cartridge blinks all three exhaust sprites on alternate game tics.
+addHook("MobjThinker",function(mo)
+    if not campaign() or not mo.target or not mo.target.x32 then return end
+    if leveltime*30/TICRATE & 1 then mo.flags2 = $|MF2_DONTDRAW
+    else mo.flags2 = $ & ~MF2_DONTDRAW end
+end,MT_JETFUME1)
+
+-- Contact and damage can change states after an actor has already
+-- thought. Select the final artwork once all contacts have run.
+local pending = {}
+local function bossFrame(mo)
+    local first = mo.type == MT_EGGMOBILE
+    if mo.state == S_EGGMOBILE2_PAIN2 then
+        -- The cartridge uses the same 24-tic pain state during pogo
+        -- jumps and orbit. Keep the damage action that already ran.
+        local left = mo.tics
+        P_SetMobjStateNF(mo,S_EGGMOBILE2_PAIN)
+        mo.tics = left
+    elseif mo.state == S_EGGMOBILE_RATK2 then
+        mo.tics = min($,5)
+    elseif mo.state == S_EGGMOBILE_ROFL then
+        -- One long hold, one two-tic laugh and one two-tic return.
+        mo.tics = min($,34)
+        mo.frame = (mo.tics <= 4 and mo.tics > 2) and 18 or 17
     end
-    bosses = {}
+    mo.sprite = first and SPR_XGGM or SPR_XGGN
+    local frame = min(mo.frame & FF_FRAMEMASK, first and 21 or 6)
+    mo.frame = ($ & ~FF_FRAMEMASK) | frame
+end
+addHook("PostThinkFrame",function()
+    for i,mo in ipairs(pending) do
+        if mo.valid then bossFrame(mo) end
+        pending[i] = nil
+    end
 end)
 
 local function enemy(kind, sprite, think, delay, speed, frames, period)
@@ -423,7 +446,7 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
     local boss = kind == MT_EGGMOBILE or kind == MT_EGGMOBILE2
     addHook("MobjThinker",function(mo)
         if not campaign() then return end
-        if boss then bosses[#bosses+1] = mo
+        if boss then pending[#pending+1] = mo
         elseif not mo.x32 and mo.health > 0 then mo.sprite,mo.frame = art,0 end
         if pause() then return true end
         if mo.health <= 0 then return end
@@ -460,7 +483,7 @@ enemy(MT_EGGMOBILE, "XGGM", mobile,45)
 enemy(MT_EGGMOBILE2, "XGGN", nil,8)
 
 -- Related projectiles also move at the cartridge rate.
-for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_GOOP}) do
+for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_GOOP,MT_EGGMOBILE_FIRE}) do
     addHook("MobjThinker",function(mo)
         if campaign() and pause() then return true end
     end,kind)

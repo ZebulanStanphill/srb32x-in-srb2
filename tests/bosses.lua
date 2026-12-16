@@ -1,19 +1,34 @@
 -- Run MAPX3 then MAPX6, with +wait 535 on each.
 local beams, firing, goop, pogo, pop
+local boss, frames, jets, pain, fire
 addHook("MapLoad",function()
+    boss,frames,jets,pain,fire = nil,{},{},0,nil
     beams, firing, goop, pogo, pop = 0,false,0,false,false
 end)
 addHook("MobjSpawn",function() goop = $+1 end,MT_GOOP)
+addHook("MobjSpawn",function(mo)
+    if not fire then fire = mo end
+end,MT_EGGMOBILE_FIRE)
 addHook("ThinkFrame",function()
     if not consoleplayer or not consoleplayer.mo then return end
-    if leveltime == 4 then consoleplayer.powers[pw_invulnerability] = 500 end
+    if leveltime == 4 then
+        -- An invulnerable player would also deal unscheduled contact damage.
+        consoleplayer.mo.flags = $|MF_NOCLIPTHING
+    elseif leveltime == 490 then
+        consoleplayer.mo.flags = $ & ~MF_NOCLIPTHING
+    end
     for mo in mobjs.iterate() do
+        if mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2 then boss = mo end
         if leveltime == 355 and mo.type == MT_EGGMOBILE then
             P_KillMobj(mo,consoleplayer.mo,consoleplayer.mo)
         elseif mo.type == MT_EGGMOBILE then
             if leveltime == 8 then
                 P_SetOrigin(consoleplayer.mo,mo.x-160*FRACUNIT,mo.y,mo.floorz)
                 mo.health = 3
+                mo.movecount,mo.x32.cooldown = 0,0
+            elseif leveltime == 300 then
+                P_DamageMobj(mo,consoleplayer.mo,consoleplayer.mo,1)
+                if mo.health != 2 then print("32X FAIL Eggmobile damage") end
             end
             local st = states[mo.state]
             local laser = st.var1 == MT_LASER and (st.var2 & 65535) == 3
@@ -41,6 +56,13 @@ addHook("ThinkFrame",function()
     end
     if leveltime > 495 and S_SoundPlaying(consoleplayer.mo,sfx_pop) then pop = true end
     if leveltime == 495 then
+        local first = gamemap == spstage_start+2
+        for _,frame in ipairs(first and {1,4,7,9,12,15,17,18,19,20,21} or {0,1,2,3,5,6}) do
+            if not frames[frame] then print("32X FAIL missing boss frame "..frame) end
+        end
+        if not (jets[0] and jets[MF2_DONTDRAW]) then print("32X FAIL exhaust blink") end
+        if pain != (first and 1 or 7) then print("32X FAIL boss pain count "..pain) end
+        if first and not (frames.fire and frames.extinguished) then print("32X FAIL laser fire") end
         for sec in sectors.iterate do
             if sec.tag != 255 then continue end
             local height = gamemap == spstage_start+2 and 112 or 280
@@ -54,5 +76,36 @@ addHook("ThinkFrame",function()
         if not pop then print("32X FAIL capsule pop") end
         if not consoleplayer.exiting then print("32X FAIL capsule exit") end
         print("32X capsule exit "..consoleplayer.exiting)
+    end
+end)
+
+-- Check completed frames, including the tic on which damage was applied.
+addHook("PostThinkFrame",function()
+    if not boss or not boss.valid then return end
+    local first = boss.type == MT_EGGMOBILE
+    if boss.sprite != (first and SPR_XGGM or SPR_XGGN) then print("32X FAIL native boss art") end
+    local frame = boss.frame & FF_FRAMEMASK
+    frames[frame] = true
+    if leveltime >= 4 and leveltime <= 9 and boss.tracer then
+        jets[boss.tracer.flags2 & MF2_DONTDRAW] = true
+    end
+    if boss.state == S_EGGMOBILE_ROFL then
+        local expected = (boss.tics <= 4 and boss.tics > 2) and 18 or 17
+        if boss.tics > 34 or frame != expected then print("32X FAIL laugh cadence") end
+    end
+    if boss.state == S_EGGMOBILE_PAIN or boss.state == S_EGGMOBILE2_PAIN then
+        if boss.tics == 24 and not boss.x32testhurt then pain = $+1 end
+        boss.x32testhurt = true
+    else
+        boss.x32testhurt = false
+        if boss.state != S_EGGMOBILE_PAIN2 and boss.flags2 & MF2_FRET then
+            print("32X FAIL lingering boss flash")
+        end
+    end
+    if fire and fire.valid and fire.state == S_LASERFLAME5 then
+        frames.fire = true
+        if fire.tics > 2 or fire.frame & FF_FRAMEMASK != 3 then print("32X FAIL lingering fire") end
+    elseif frames.fire and not fire.valid then
+        frames.extinguished = true
     end
 end)

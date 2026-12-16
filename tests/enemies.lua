@@ -17,7 +17,7 @@ local art = {
 local function check(ok, what)
     if not ok then print("32X FAIL "..G_BuildMapName(gamemap).." "..what) end
 end
-addHook("ThinkFrame",function()
+addHook("PostThinkFrame",function()
     if leveltime != 8 and leveltime != 90 then return end
     local name = G_BuildMapName(gamemap)
     if not expected[name] then return end
@@ -29,7 +29,7 @@ addHook("ThinkFrame",function()
         elseif art[id] then
             counts[id] = ($ or 0)+1
             total = $+1
-            check(mo.x32 and mo.x32.age == leveltime*30/TICRATE, "30 Hz thinker "..id)
+            check(mo.x32 and mo.x32.age == (leveltime-1)*30/TICRATE, "30 Hz thinker "..id)
             check(mo.sprite == art[id], "sprite "..id)
             if id == 119 then
                 check(mo.tracer and mo.tracer.sprite == SPR_XSHI, "guard shield")
