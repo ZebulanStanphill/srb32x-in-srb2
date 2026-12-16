@@ -150,13 +150,19 @@ def materials(lumps, files, palette, patches):
         files[f"Flats/{key}.png"] = png(rows, palette, zoom=2)
         flats[i] = key.encode()
     # Adjacent source frames remain adjacent within each PK3 namespace.
-    files["ANIMDEFS"] = b"""flat XF009 range XF016 tics 4
-flat XF018 range XF021 tics 4
-flat XF022 range XF029 tics 4
-flat XF087 range XF088 tics 4
-texture XW019 range XW022 tics 4
-texture XW091 range XW094 tics 4
-texture XW128 range XW130 tics 4
+    # ANIMDEFS only accepts whole tics. Five at 35 Hz is closest to
+    # four at the cartridge’s nominal 30 Hz.
+    # The last two ranges deliberately overlap. The cartridge updates
+    # STATIC2 -> REDEGG2, then REDEGG2 -> REDEGG3, so the latter pair
+    # alternates independently without ever displaying static.
+    files["ANIMDEFS"] = b"""flat XF009 range XF016 tics 5
+flat XF018 range XF021 tics 5
+flat XF022 range XF029 tics 5
+flat XF087 range XF088 tics 5
+texture XW019 range XW022 tics 5
+texture XW091 range XW094 tics 5
+texture XW128 range XW129 tics 5
+texture XW129 range XW130 tics 5
 """
     return walls, flats
 
