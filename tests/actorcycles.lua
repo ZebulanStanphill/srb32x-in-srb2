@@ -1,16 +1,39 @@
--- Run X1, X5 and X7 with +wait 170, 265 and 245. Track one placed
--- instance of each actor from target acquisition through its last frame.
+-- Run X1, X5 and X7 with +wait 170, 265 and 490. Track one placed instance
+-- of each actor from target acquisition through its last frame, and
+-- measure its frames and steps per cartridge tick. SRB2 runs the 30 Hz
+-- cartridge on six of every seven tics, so the tick is leveltime*30/TICRATE
+-- and nothing may move or change frame on the skipped tic. Expected values
+-- come from SRB32X v0.2a info.c (state tics), p_enemy.c and p_base.c.
+local F = FRACUNIT
+-- p_enemy.c:95 P_Move steps diagonals by 47000/65536 of a unit per axis.
+local DIAG = 47000
+local function cart(t) return t*30/TICRATE end
+-- The first cartridge tick that runs after leveltime t.
+local function nextTick(t)
+    repeat t = $+1 until cart(t) != cart(t-1)
+    return cart(t)
+end
 local plans = {
-    MAPX1 = {finish=145,[MT_BLUECRAWLA]={SPR_XOSS,3,4},[MT_REDCRAWLA]={SPR_XPOS,3,1},
-        [MT_GFZFISH]={SPR_XISH,2}},
-    MAPX5 = {finish=250,[MT_GOLDBUZZ]={SPR_XUZZ,2,2},[MT_REDBUZZ]={SPR_XBUZ,2,2},
-        [MT_SPRINGSHELL]={SPR_XSHL,2,4},[MT_TURRET]={SPR_XRET,1}},
-    MAPX7 = {finish=225,[MT_EGGGUARD]={SPR_XPSH,10},[MT_FACESTABBER]={SPR_XBFS,3},
-        [MT_ROBOHOOD]={SPR_XRCH,3}}
+    -- S_POSS_RUN1-3: 4 tics each, speed 2. S_SPOS_RUN1-3: 1 tic, speed 4.
+    MAPX1 = {finish=145,
+        [MT_BLUECRAWLA]={sprite=SPR_XOSS,frames=3,period=4,walk=2,near=MT_REDCRAWLA},
+        [MT_REDCRAWLA]={sprite=SPR_XPOS,frames=3,period=1,walk=4},
+        [MT_GFZFISH]={sprite=SPR_XISH,frames=2,fish=true}},
+    -- S_BUZZFLY1-2 and S_RBUZZFLY1-2: 2 tics, speed 4 and 8.
+    -- S_SSHELL_RUN1-2: 4 tics, speed 7.
+    MAPX5 = {finish=250,
+        [MT_GOLDBUZZ]={sprite=SPR_XUZZ,frames=2,period=2,fly=4,near=MT_TURRET},
+        [MT_REDBUZZ]={sprite=SPR_XBUZ,frames=2,period=2,fly=8,near=MT_TURRET},
+        [MT_SPRINGSHELL]={sprite=SPR_XSHL,frames=2,period=4,walk=7,near=MT_TURRET},
+        [MT_TURRET]={sprite=SPR_XRET,frames=1}},
+    MAPX7 = {finish=470,
+        [MT_EGGGUARD]={sprite=SPR_XPSH,frames=10,guard=true},
+        [MT_FACESTABBER]={sprite=SPR_XBFS,frames=3,stab=true},
+        [MT_ROBOHOOD]={sprite=SPR_XRCH,frames=3,hood=true}}
 }
 local plan,actors,shield,shots,bursts,arrow
 local function check(ok,msg)
-    if not ok then print("32X FAIL "..G_BuildMapName(gamemap).." "..msg) end
+    if not ok then print("32X FAIL "..G_BuildMapName(gamemap).." "..leveltime.." "..msg) end
 end
 addHook("MapChange",function() plan = nil end)
 local spark
@@ -24,8 +47,20 @@ addHook("MapLoad",function()
     if not plan then return end
     for mo in mobjs.iterate() do
         if plan[mo.type] and not actors[mo.type] then
-            actors[mo.type] = {mo=mo,seen={},blast={}}
+            actors[mo.type] = {mo=mo,seen={},blast={},moves=0}
         end
+    end
+    -- Chasers drop targets beyond 4096 units. Pick the instances nearest
+    -- the actor the player will stand by.
+    for kind,def in pairs(plan) do
+        local base = kind != "finish" and def.near and actors[def.near]
+        if not base then continue end
+        local best
+        for mo in mobjs.iterate() do
+            if mo.type == kind and (not best or R_PointToDist2(mo.x,mo.y,base.mo.x,base.mo.y)
+            < R_PointToDist2(best.x,best.y,base.mo.x,base.mo.y)) then best = mo end
+        end
+        actors[kind].mo = best
     end
     for kind in pairs(plan) do
         if kind != "finish" then check(actors[kind],"missing actor "..kind) end
@@ -47,53 +82,300 @@ for _,kind in ipairs({MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12}) do
 end
 -- The shooter sets target after spawning the arrow. Other archers can
 -- still be firing when the selected one's arrow has already landed.
+addHook("MobjSpawn",function(mo)
+    local r = plan == plans.MAPX7 and actors[MT_ROBOHOOD]
+    if r and r.mo.valid and not r.shot and mo.x == r.mo.x and mo.y == r.mo.y then
+        r.shot = cart(leveltime)
+    end
+end,MT_ARROW)
 addHook("MobjThinker",function(mo)
     if plan == plans.MAPX7 and not arrow and mo.target == actors[MT_ROBOHOOD].mo then
         arrow = mo
     end
 end,MT_ARROW)
 addHook("MobjSpawn",function()
-    if plan == plans.MAPX5 then shots[#shots+1] = leveltime*30/TICRATE end
+    if plan == plans.MAPX5 then shots[#shots+1] = cart(leveltime) end
 end,MT_TURRETLASER)
 addHook("MobjSpawn",function()
     if plan == plans.MAPX5 and leveltime >= 230 then bursts = $+1 end
 end,MT_EXPLODE)
+
 addHook("ThinkFrame",function()
     if not plan or not consoleplayer or not consoleplayer.mo then return end
-    local p = consoleplayer.mo
-    if leveltime == 4 then p.flags = $|MF_NOCLIPTHING end
+    local p,t = consoleplayer.mo,leveltime
+    if t == 4 then p.flags = $|MF_NOCLIPTHING end
     for kind,r in pairs(actors) do
         local mo = r.mo
-        if not mo.valid or mo.health <= 0 or leveltime < 5 then continue end
+        if not mo.valid or mo.health <= 0 or t < 5 then continue end
         -- Keep the target assigned while the player is out of sight.
-        mo.target = p
+        if kind != MT_FACESTABBER or not (mo.flags & MF_NOTHINK) then mo.target = r.lure or p end
+        if t == 6 and kind == MT_BLUECRAWLA then
+            P_SetOrigin(p,mo.x,mo.y,mo.z)
+        end
         if kind == MT_TURRET then
-            if leveltime == 6 then P_SetOrigin(p,mo.x+128*FRACUNIT,mo.y,mo.z) end
-            if leveltime == 230 then P_KillMobj(mo) end
-        elseif kind == MT_EGGGUARD and leveltime == 55 then
+            if t == 6 then
+                P_SetOrigin(p,mo.x+128*F,mo.y,mo.z)
+                P_SetOrigin(p,p.x,p.y,p.floorz)
+            end
+            if t == 230 then P_KillMobj(mo) end
+        elseif kind == MT_EGGGUARD and t == 55 then
             shield = mo.tracer
             P_KillMobj(shield,p,p)
-        elseif kind == MT_FACESTABBER and leveltime == 20 then
-            mo.x32.phase,mo.x32.rev = "rev",4
-        elseif kind == MT_FACESTABBER and leveltime == 55 then
-            P_DamageMobj(mo,p,p,1)
-        elseif kind == MT_ROBOHOOD and leveltime == 10 then
-            P_SetOrigin(p,mo.x,mo.y,mo.z)
-        elseif kind == MT_ROBOHOOD and leveltime == 48 then
-            P_SetOrigin(p,mo.x+512*FRACUNIT,mo.y,mo.z)
+            r.broke = nextTick(t)
+            -- The player is with the archer, beyond the 4096 units at which
+            -- a chaser gives up. Give the angry guard a target ahead.
+            r.lure = P_SpawnMobjFromMobj(mo,300*cos(mo.angle),300*sin(mo.angle),0,MT_THOK)
+            r.lure.flags = $|MF_NOTHINK
+        elseif kind == MT_EGGGUARD and t == 115 then
+            P_KillMobj(mo,p,p)
+        elseif kind == MT_FACESTABBER then
+            -- Hold it until the archer is done. Let it chase from 256 units
+            -- in front, then stand within 64 units: p_enemy.c A_Chase revs
+            -- at the next movecount of zero, as min(200, distance-64) < 0.
+            local hood = actors[MT_ROBOHOOD]
+            local function front(dist)
+                P_SetOrigin(p,mo.x+FixedMul(dist*F,cos(mo.angle)),mo.y+FixedMul(dist*F,sin(mo.angle)),mo.z)
+            end
+            if t == 5 then mo.flags = $|MF_NOTHINK end
+            if mo.flags & MF_NOTHINK and hood and hood.died and t == hood.died+5 then
+                mo.flags = $ & ~MF_NOTHINK
+                front(256)
+            elseif r.seen[1] and not r.close then
+                r.close = true
+                front(48)
+            end
+            if r.revs and r.phase == "done" and not r.hurt then
+                P_DamageMobj(mo,p,p,1)
+                r.hurt,r.poked = nextTick(t),true
+            end
+            if r.healed and t == r.healed+40 then P_KillMobj(mo,p,p) end
         elseif kind == MT_ROBOHOOD then
-            -- Allow for its randomized wake-up, jump, cooldown and windup.
-            if leveltime == 160 then
+            -- Stand on it until it hops away, then wait out its randomized
+            -- wake-up, cooldown and windup from 512 units. Its mirrored
+            -- retreat heading hops it 12 units a tick toward a player due
+            -- east, so move only once it has landed.
+            if t == 10 then
+                P_SetOrigin(p,mo.x,mo.y,mo.z)
+            elseif r.landed and not r.away then
+                r.away = true
+                P_SetOrigin(p,mo.x+512*F,mo.y,mo.z)
+            elseif r.rest or t == 250 then
                 check(arrow,"archer never fired")
                 P_KillMobj(mo,p,p)
+                r.died = t
             end
-        elseif leveltime == 115 then
+        elseif t == 115 then
             P_KillMobj(mo,p,p)
         end
     end
 end)
+
+local function snap(mo)
+    return {x=mo.x,y=mo.y,z=mo.z,frame=mo.frame & FF_FRAMEMASK,angle=mo.angle,
+        sprite=mo.sprite,fret=mo.flags2 & MF2_FRET}
+end
+
+-- One P_Move step: nothing, or speed units along an axis or a diagonal.
+local function walkStep(dx,dy,speed)
+    dx,dy = abs(dx),abs(dy)
+    local s,d,e = speed*F,speed*DIAG,2
+    if dx <= e and dy <= e then return true,false end
+    return (abs(dx-s) <= e and dy <= e) or (dx <= e and abs(dy-s) <= e)
+        or (abs(dx-d) <= e and abs(dy-d) <= e), true
+end
+
+local function units(d) return (d+F/2)/F end
+
+local measure,player = {}
+function measure.walk(kind,r,def,now,old,tick,dx,dy)
+    if now.frame == old.frame then
+        check(not dx and not dy,"moved between steps "..kind)
+        return
+    end
+    if r.step then check(tick-r.step == def.period,"frame period "..kind.." "..(tick-r.step)) end
+    r.step = tick
+    check(now.frame == (old.frame+1)%def.frames,"frame order "..kind)
+    local ok,moved = walkStep(dx,dy,def.walk)
+    check(ok,"walk step "..kind.." "..dx.." "..dy)
+    if moved then r.moves = $+1 end
+end
+
+-- A_BuzzFly aims straight at the target at the actor's speed, using the
+-- cartridge's two-step approximate distance. P_XYMovement then moves
+-- non-players twice their horizontal momentum every tick.
+function measure.fly(kind,r,def,now,old,tick,dx,dy)
+    if now.frame != old.frame then
+        if r.step then check(tick-r.step == def.period,"frame period "..kind.." "..(tick-r.step)) end
+        r.step = tick
+        -- The target moves later in the tic. Only aim at a standing player.
+        local t = consoleplayer.mo
+        r.mom = nil
+        if not player or player.x != t.x or player.y != t.y or player.z != t.z then return end
+        local tx,ty,tz = t.x-old.x,t.y-old.y,t.z-old.z
+        local d = max(F,P_AproxDistance(P_AproxDistance(tx,ty),tz))
+        local speed = def.fly*F
+        r.mom = {FixedMul(FixedDiv(tx,d),speed),FixedMul(FixedDiv(ty,d),speed)}
+    end
+    if r.mom then
+        -- Walls can only shorten a step. Require plenty of free ones.
+        local ex,ey = 2*r.mom[1],2*r.mom[2]
+        if abs(dx-ex) <= F/64 and abs(dy-ey) <= F/64 then
+            r.moves = $+1
+        else
+            check(R_PointToDist2(0,0,dx,dy) < R_PointToDist2(0,0,ex,ey),
+                "flight step "..kind.." "..dx.." "..dy.." expected "..ex.." "..ey)
+        end
+    end
+end
+
+-- A_FishJump launches at angle/4 units (16 for angle 0), scaled by 30/35.
+function measure.fish(kind,r,def,now,old,tick,dx,dy,dz)
+    if r.dz != nil and dz > r.dz+F then
+        local degrees = AngleFixed(r.mo.angle)/F
+        local launch = FixedMul(degrees and degrees*F/4 or 16*F,56173)
+        check(dz <= launch and dz >= launch-F,"fish launch "..dz.." expected "..launch)
+        check(now.frame == 1,"fish launch frame")
+        r.moves = $+1
+    end
+    r.dz = dz
+end
+
+-- S_EGGGUARD_WALK1-4 (frames 1-4, 3 tics, A_GuardChase steps up to speed 7),
+-- S_EGGGUARD_MAD1 (frame 5, TICRATE tics) and S_EGGGUARD_RUN1-4 (frames 6-9,
+-- 1 tic, P_Move at speed 7). An ambush guard doubles both speeds.
+function measure.guard(kind,r,def,now,old,tick,dx,dy)
+    local mo = r.mo
+    local mul = mo.spawnpoint and mo.spawnpoint.options & MTF_AMBUSH and 2 or 1
+    r.mul = mul
+    local f,pf = now.frame,old.frame
+    if f == pf then
+        check(not dx and not dy,"guard moved between steps")
+        return
+    end
+    if f >= 1 and f <= 4 then
+        if pf >= 1 and pf <= 4 and r.step then
+            check(f == pf%4+1,"guard walk order")
+            check(tick-r.step == 3,"guard walk period "..(tick-r.step))
+        end
+        local d = R_PointToDist2(0,0,dx,dy)
+        local u = units(d)
+        check(abs(d-u*F) <= F/64 and u <= 7*mul and u%mul == 0,"guard walk speed "..d)
+        r.top = max(r.top or 0,u)
+        if u then r.moves = $+1 end
+    elseif f == 5 then
+        check(r.broke and tick == r.broke,"guard anger delay")
+        r.mad = tick
+    else
+        if pf == 5 then
+            check(r.mad and tick-r.mad == 30,"guard anger time "..(tick-(r.mad or 0)))
+        elseif r.step then
+            check(f == (pf-5)%4+6,"guard run order")
+            check(tick-r.step == 1,"guard run period")
+        end
+        local ok,moved = walkStep(dx,dy,7*mul)
+        check(ok,"guard run step "..dx.." "..dy)
+        if moved then r.moves,r.runs = $+1,(r.runs or 0)+1 end
+    end
+    r.step = tick
+end
+
+-- A_FaceStabRev counts the spawn reactiontime of 70 down on the first rev
+-- (20 later), stepping back 2 units per tick. One A_FaceTarget tick
+-- follows, then A_FaceStabHurl steps 4, 5, 6... up to 26 units. Once the
+-- target leaves the cone, A_FaceStabMiss keeps the speed for 3 ticks
+-- counting the last hurl, then loses 2 every 3 ticks until it stops.
+function measure.stab(kind,r,def,now,old,tick,dx,dy)
+    local d = R_PointToDist2(0,0,dx,dy)
+    local fwd = FixedMul(dx,cos(now.angle))+FixedMul(dy,sin(now.angle))
+    local u = units(d)
+    local back = abs(d-2*F) <= F/64 and fwd < 0
+    local phase = r.phase
+    if r.hurt and tick >= r.hurt and not r.healed then
+        -- S_FACESTABBER_PAIN holds frame A for TICRATE, then
+        -- A_FaceStabUnPain clears the flash.
+        if tick == r.hurt then check(now.fret,"Facestabber pain flash") end
+        if now.fret then
+            check(not dx and not dy and now.frame == 0,"Facestabber moved in pain")
+            return
+        end
+        check(tick-r.hurt == 30,"Facestabber pain time "..(tick-r.hurt))
+        check(r.mo.health == 1,"Facestabber health")
+        r.healed,phase = leveltime,nil
+    end
+    if not phase or phase == "done" then
+        if back then
+            r.phase,r.back = "rev",1
+            check(now.frame == 0,"rev frame")
+        elseif now.frame != old.frame then
+            check(walkStep(dx,dy,3),"Facestabber chase step "..dx.." "..dy)
+        else
+            check(not dx and not dy,"Facestabber moved between steps")
+        end
+    elseif phase == "rev" then
+        check(now.frame == 0,"rev frame")
+        if back then
+            r.back = $+1
+        else
+            check(not dx and not dy,"rev interrupted "..d)
+            check(r.back == (r.revs and 19 or 69),"rev back steps "..r.back)
+            r.phase,r.revs = "aim",($ or 0)+1
+        end
+    elseif phase == "aim" then
+        check(abs(d-4*F) <= F/64 and fwd > 0,"first charge step "..d)
+        check(now.frame == 2,"charge frame")
+        r.phase,r.speed,r.run = "charge",4,1
+    elseif phase == "charge" or phase == "brake" then
+        if d then
+            check(abs(d-u*F) <= F/64 and fwd > 0,"charge heading")
+            check(now.frame == 2,"charge frame")
+        end
+        if not d then
+            r.phase = "done"
+            r.moves = $+1
+        elseif phase == "charge" and u == r.speed+1 and u <= 26 then
+            r.speed,r.run = u,1
+        elseif phase == "charge" and u == 26 and r.speed == 26 then
+            -- Hurl caps at 26, so the last hurl and the first misses merge.
+            r.run = $+1
+        elseif phase == "charge" and u == 24 and r.speed == 26 and r.run >= 3 then
+            r.phase,r.speed,r.run = "brake",24,1
+        elseif phase == "charge" and u == r.speed then
+            r.phase,r.run = "brake",2
+        elseif phase == "brake" and u == r.speed and r.run < 3 then
+            r.run = $+1
+        elseif phase == "brake" and u == r.speed-2 and r.run == 3 then
+            r.speed,r.run = u,1
+        else
+            check(false,"charge step "..u.." after "..r.speed.." "..phase)
+        end
+    end
+end
+
+-- A_HoodThink retreats with P_SetObjectMomZ 6 and P_InstaThrust 6, so
+-- P_XYMovement moves it 12 units per tick. S_ROBOHOOD_FIRE1 holds frame C
+-- for TICRATE before A_HoodFire, then S_ROBOHOOD_FIRE2 for 20 more.
+function measure.hood(kind,r,def,now,old,tick,dx,dy,dz)
+    if now.frame == 1 and old.frame != 1 and not r.jumped then
+        r.jumped = true
+        check(abs(R_PointToDist2(0,0,dx,dy)-12*F) <= F/64,"archer retreat speed "..R_PointToDist2(0,0,dx,dy))
+        check(dz <= 6*F and dz >= 11*F/2,"archer retreat hop "..dz)
+        r.moves = $+1
+    elseif now.frame == 0 and old.frame == 1 then
+        r.landed = true
+    elseif now.frame == 2 and old.frame != 2 and not r.windup then
+        r.windup = tick
+    elseif now.frame == 0 and old.frame == 2 and r.windup and not r.rest then
+        r.rest = tick
+        check(r.shot and r.shot-r.windup == 30,"archer windup "..((r.shot or 0)-r.windup))
+        check(r.shot and tick-r.shot == 20,"archer recovery "..(tick-(r.shot or 0)))
+    end
+end
+
 addHook("PostThinkFrame",function()
     if not plan or leveltime < 3 then return end
+    -- The thinkers that just ran saw leveltime-1.
+    local ran = cart(leveltime-1) != cart(leveltime-2)
+    local tick = cart(leveltime-1)
     if arrow and arrow.valid then
         check(arrow.state == S_ARROW and arrow.frame & FF_FRAMEMASK == 0,"arrow frames")
     end
@@ -105,18 +387,23 @@ addHook("PostThinkFrame",function()
         if mo.valid then
             local f = mo.frame & FF_FRAMEMASK
             if mo.health > 0 then
-                check(mo.sprite == def[1] and f < def[2],"live art "..kind)
+                check(mo.sprite == def.sprite and f < def.frames,"live art "..kind)
                 r.seen[f] = true
-                if def[3] and f != r.frame then
-                    if leveltime >= 30 then
-                        if r.tick then check(mo.x32.age-r.tick == def[3],"frame period "..kind) end
-                        r.tick = mo.x32.age
-                    end
-                    r.frame = f
+                local now,old = snap(mo),r.last
+                if r.poked then
+                    -- The test changed it after this tic's thinkers.
+                    r.poked = nil
+                elseif old and not ran then
+                    check(now.x == old.x and now.y == old.y and now.z == old.z
+                        and now.frame == old.frame and now.angle == old.angle,
+                        "changed on a skipped tic "..kind)
+                elseif old and leveltime >= (def.walk and 30 or 8) then
+                    local dx,dy,dz = now.x-old.x,now.y-old.y,now.z-old.z
+                    local how = def.walk and "walk" or def.fly and "fly" or def.fish and "fish"
+                        or def.guard and "guard" or def.stab and "stab" or def.hood and "hood"
+                    if how then measure[how](kind,r,def,now,old,tick,dx,dy,dz) end
                 end
-                if kind == MT_FACESTABBER and leveltime == 100 then
-                    check(mo.health == 1 and not (mo.flags2 & MF2_FRET),"Facestabber recovery")
-                end
+                r.last = now
             elseif mo.sprite == SPR_BOM1 then
                 r.blast[f] = true
             else
@@ -129,13 +416,24 @@ addHook("PostThinkFrame",function()
                 local animal = r.animal
                 check(animal and animal.valid and animal.target == consoleplayer.mo
                     and not (animal.flags2 & MF2_DONTDRAW),"missing Flicky "..kind)
+                check(r.moves >= (def.fly and 8 or 1),"too few measured steps "..kind.." "..r.moves)
             end
-            for f=0,def[2]-1 do check(r.seen[f],"missing pose "..kind.."/"..f) end
+            for f=0,def.frames-1 do check(r.seen[f],"missing pose "..kind.."/"..f) end
             for f=0,5 do check(r.blast[f],"missing explosion "..kind.."/"..f) end
+            if def.guard then
+                check(r.top == 7*(r.mul or 1),"guard walking speed "..(r.top or 0))
+                check((r.runs or 0) >= 8,"guard run steps "..(r.runs or 0))
+            end
+            if def.stab then check(r.revs and r.healed,"Facestabber cycle incomplete") end
+            if def.hood then check(r.jumped and r.rest,"archer cycle incomplete") end
         end
     end
+    local mo = consoleplayer and consoleplayer.mo
+    player = mo and {x=mo.x,y=mo.y,z=mo.z}
     if leveltime != plan.finish then return end
     if plan == plans.MAPX5 then
+        -- A_TurretPower sets reactiontime 15. A_TurretFire shoots on 14 of
+        -- its 8-tic states and returns to the 90-tic S_TURRET on the 15th.
         check(#shots == 14,"turret shot count "..#shots)
         for i=2,#shots do check(shots[i]-shots[i-1] == 8,"turret shot spacing") end
         check(bursts == 8,"turret burst count "..bursts)

@@ -231,6 +231,11 @@ end)
 
 addHook("TouchSpecial",function(shield,mo)
     if mo.skin != "sonic32x" then return end
+    -- p_inter.c:349-385 runs once per cartridge move. SRB2 finds the same
+    -- overlap several times in one tic, and each pass would halve and
+    -- reverse Z again. Keep the first.
+    if mo.x32shield == leveltime then return true end
+    mo.x32shield = leveltime
     -- The engine reverses Z on either face, but only cancels a front lock.
     mo.momz = $/2
     mo.player.homing = 0
@@ -491,10 +496,13 @@ local function vertical(p, mo)
         -- instead, retaining our gravity clock for the rest of the arc.
         j.v = FixedMul(j.v,111855)
         j.left = TICRATE
-    elseif j.expected < 0 and mo.momz > 0 and abs(mo.momz+j.expected) <= 2*abs(gravity) then
+    elseif j.expected < 0 and mo.momz > 0 and (abs(mo.momz+j.expected) <= 2*abs(gravity)
+    or not (p.pflags & PF_STARTJUMP) and abs(2*mo.momz+j.expected) <= 2*abs(gravity)) then
         -- An enemy or monitor reversed the descent, before or after this
         -- tic's gravity. P_TouchSpecialThing reverses the 30 Hz velocity, so
         -- keep the cartridge arc instead of SRB2's lower 35 Hz rebound.
+        -- If Jump was already up, both games halve the bounce on the next
+        -- tick (p_user.c:1126-1129), as SRB2 just did.
         j.v,j.left,j.remainder,j.cut,j.pending = mo.momz*TICRATE/HZ,TICRATE,0,true,false
     elseif mo.momz != j.expected then
         -- The engine hit a ceiling or applied another external impulse.
@@ -724,6 +732,10 @@ addHook("PlayerThink", function(p)
     skid(p, mo)
     if p.pflags & PF_STARTDASH then
         mo.x32move = nil
+        -- p_user.c:748 starts the charge at conveyor speed. SRB2's autobrake
+        -- pushes back after P_DoSpinAbility does the same, if forward was
+        -- released on this tic.
+        if not mo.x32charge then mo.momx,mo.momy = p.cmomx,p.cmomy end
         mo.x32charge = (mo.x32charge or 0) + 1
         local ticks = (mo.x32charge - 1)*HZ/TICRATE
         local charge = min(60, 1 + ticks)
