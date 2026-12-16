@@ -82,7 +82,8 @@ def header(name, fields):
     elif name == "MAP30":
         values.update(NoZone="true", LevelSelect=0)
     else:
-        values.update(Act=int(fields["act"]), SaveGame="true")
+        values.update(Act=int(fields["act"]), SaveGame="true",
+                      FlickyList="MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12")
     if name == "MAP10":
         values["NextLevel"] = "XC"
     if "afterbossmusic" in fields:
@@ -119,6 +120,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
             triggers.append(f"MAP{slot}={{" + ",".join(breaks) + "}")
     data = "local breakables = {\n" + ",\n".join(triggers) + "\n}\n"
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
+    files["Lua/objects.lua"] = (HERE/"objects.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"
     files["Lua/secrets.lua"] = data.encode() + (HERE/"secrets.lua").read_bytes()
     data = "local platforms = {\n" + ",\n".join(platforms) + "\n}\n"

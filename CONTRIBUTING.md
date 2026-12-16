@@ -21,6 +21,8 @@ Edit the sources below and rebuild the pack to test your changes.
 | Automatic camera | [camera.lua](srb32x/camera.lua) |
 | Castle Eggman chain paths and behavior | [geometry.py](srb32x/geometry.py) and [chains.lua](srb32x/chains.lua) |
 | Enemies | [enemies.lua](srb32x/enemies.lua) |
+| Shield layers, pickups and effects | [objects.lua](srb32x/objects.lua) |
+| Rising floors | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
 | Level objects and title animation | [world.lua](srb32x/world.lua) |
 
 ## Regenerating title demos
@@ -117,6 +119,7 @@ srb2 -file build/SCL_SRB32X.pk3 tests/chain.lua +cheats on +skin sonic32x +map M
 srb2 -file build/SCL_SRB32X.pk3 tests/handling.lua +cheats on +skin sonic32x +map MAPX1 +wait 380 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/castle.lua +cheats on +skin sonic32x +map MAPX7 +wait 144 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/steam.lua +cheats on +skin sonic32x +map MAPX4 +wait 125 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/objects.lua +cheats on +skin sonic32x +map MAPX1 +wait 125 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/sign.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/lifts.lua +cheats on +skin sonic32x +map MAPX2 +wait 475 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/greenflower.lua +cheats on +skin sonic32x +map MAPX1 +wait 195 +map MAPX2 +wait 195 +quit
@@ -136,6 +139,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Handling | Acceleration, stopping distance, reversing, turning, rolling and landing against the cartridge rules |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
 | Steam | Vent period and the 410-unit launch in Techno Hill |
+| Objects | Shield cycles, Force strength and stop, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
 | Sign | All seven spin steps, a 150-unit arc and the final face after landing |
 | Lifts | Check the limits of all four lifts in Greenflower Act 2, the rider position and the fixed ceilings. |
 | Greenflower | Breakable wall, scenery, underwater token ledge, lake and all three diagonal springs with directional input held |

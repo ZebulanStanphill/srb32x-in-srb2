@@ -133,6 +133,12 @@ All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz beh
 
 Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. The title has its own horizon. Eight sky windows in Greenflower Act 2 and Techno Hill Act 2 use solid boundaries with the sky visible beyond them. Solid overhangs keep the room’s light level.
 
+#### Shields and effects
+
+The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. Elemental uses its own descending frame. The shields retain SRB2’s abilities. Elemental’s damaging fire uses the cartridge torch so its hitbox stays visible.
+
+The pack uses cartridge frames for monitor rewards, ring sparkles, springs, checkpoints and boss effects. Rescued animals come from the four species with cartridge art. 32X Sonic leaves an afterimage when homing and no trail when spinning.
+
 #### Vertical sky parallax
 
 Techno Hill Acts 1 and 2, Castle Eggman Act 1 and Special Stages 2, 4, 5 and 6 use the [cartridge’s height-dependent scrolling](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marsnew.c#L706-L743). In Techno Hill Act 1 a 128-unit climb moves the gradient and clouds down one pixel, the lower hills two and the towers four. The converter preserves the [split in the back plane](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/src-md/crt0.s#L3237-L3256). All characters, camera modes and attract demos use the effect. Greenflower, the title and Special Stages 1 and 3 keep their fixed layers.

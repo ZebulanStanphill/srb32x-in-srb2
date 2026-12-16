@@ -423,7 +423,8 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
     local boss = kind == MT_EGGMOBILE or kind == MT_EGGMOBILE2
     addHook("MobjThinker",function(mo)
         if not campaign() then return end
-        if boss then bosses[#bosses+1] = mo end
+        if boss then bosses[#bosses+1] = mo
+        elseif not mo.x32 and mo.health > 0 then mo.sprite,mo.frame = art,0 end
         if pause() then return true end
         if mo.health <= 0 then return end
         if not mo.x32 then

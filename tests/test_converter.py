@@ -444,12 +444,14 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(files["Lua/32X.lua"], (source / "player.lua").read_bytes())
         self.assertEqual(files["Lua/camera.lua"], (source / "camera.lua").read_bytes())
         self.assertEqual(files["Lua/enemies.lua"], (source / "enemies.lua").read_bytes())
-        # Each enemy frame must have either a single view or all eight
+        self.assertEqual(files["Lua/objects.lua"], (source / "objects.lua").read_bytes())
+        # Each enemy or shield frame must have either a single view or all eight
         # rotations, including the other half of mirrored patch names.
         for prefix, frames in {
             "XOSS": 3, "XPOS": 3, "XISH": 2, "XUZZ": 2, "XBUZ": 2, "XETN": 1,
             "XRET": 1, "XSHL": 2, "XRCH": 3, "XBFS": 3, "XPSH": 10, "XSHI": 1,
             "XGGM": 22, "XGGN": 7,
+            "XFOR": 9, "XELE": 5, "XMAG": 7, "XWND": 4, "XARM": 8,
         }.items():
             views = {chr(65+i): set() for i in range(frames)}
             for path in files:
@@ -464,6 +466,9 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(files["Skins/32X/S_SKIN"], (source / "S_SKIN").read_bytes())
         soc = files["SOC/32X.soc"].decode()
         skin = files["Skins/32X/S_SKIN"].decode().splitlines()
+        self.assertEqual(soc.count("FlickyList = MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12"), 7)
+        self.assertIn("thokitem = MT_GHOST", skin)
+        self.assertIn("spinitem = MT_NULL", skin)
         self.assertIn("NumDemos = 3", soc)
         for i, slot in enumerate(("X1", "X4", "Y1"), 1):
             demo = files[f"DEMO_{i:03}"]
