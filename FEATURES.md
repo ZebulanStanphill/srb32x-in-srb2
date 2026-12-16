@@ -147,7 +147,7 @@ Cartridge graphics cover score, time, rings, lives, emeralds, special-stage indi
 
 #### Title
 
-The opening five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
+The winged ring and orange 32X logo fade in on black before the flash reveals the characters and rotating landscape. The five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
 
 #### Demos
 

@@ -128,6 +128,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             if slot == "XT":
                 # SRB2 places the title camera at the start's exact Z.
                 options = 32 << 4
+                # Offset 53 hidden tics of title rotation during the emblem.
+                angle = (angle - 22) % 360
         thing_data += pack("<hhHHH", x, y, angle, kind, options)
 
     linedefs = bytearray()

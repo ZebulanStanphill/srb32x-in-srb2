@@ -386,6 +386,11 @@ class DemoTests(unittest.TestCase):
         gameplay, title = files["Lua/world.lua"].split(b"-- The 32X title")
         self.assertNotIn(b"fadeScreen", gameplay)
         self.assertIn(b"v.fadeScreen(0,10-2*(t/3))", title)
+        self.assertIn("Graphics/X32RING.png", files)
+        self.assertIn(b'v.draw(40,8,v.cachePatch("X32RING"))', title)
+        self.assertIn(b"DemoDelayTime = 53", files["SOC/32X.soc"])
+        start = read_pwad(files["Maps/MAPXT.wad"])["THINGS"]
+        self.assertEqual(struct.unpack_from("<H", start, 4)[0], 68)
         songs = [data for name, data in files.items() if name.startswith("Music/")]
         self.assertEqual(len(songs), 16)
         for song in songs:

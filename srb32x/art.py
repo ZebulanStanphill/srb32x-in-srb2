@@ -465,6 +465,9 @@ def interface(lookup, files, palette, slots):
 
     title = graphic("M_TITLE")
     files["Graphics/X32TITLE.png"] = png(title, palette, transparent=True)
+    # The intro overlays TITLE on M_TITLE to cover the characters and
+    # give the logo a solid orange ramp before palette cycling starts.
+    files["Graphics/X32RING.png"] = png(graphic("TITLE"), palette, transparent=True)
     for prefix, count in (("M_HAND", 5), ("TAILWAG", 6), ("KFIST", 7),
                           ("SBLINK", 3), ("TBLINK", 2), ("KBLINK", 2)):
         for i in range(1, count+1):

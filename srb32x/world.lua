@@ -190,20 +190,31 @@ end)
 
 -- The 32X title runs at 20 Hz. Its small hand/tail ticker skips every
 -- third frame. Use cosmetic randomness so blinks never affect gameplay.
-local idleStart = 0
+local intro = (90*TICRATE+30)/60 -- DemoDelayTime, in SRB2 tics
+local idleStart = intro
 local titleTick,sonic,tails,knuckles,fist = -1,110,25,76,5
 hud.add(function(v)
     -- The title map restarts after each attract demo. Use its clock so
     -- rendering fewer frames cannot stretch the opening palette flash.
-    local t = leveltime*20/TICRATE
+    local t = (leveltime-intro)*20/TICRATE
     local last = titleTick
     if t < last then
         sonic,tails,knuckles,fist = 110,25,76,5
-        idleStart = 0
+        idleStart = intro
+    end
+    titleTick = t
+    if leveltime < intro then
+        -- I_DrawMenuFire measures the two palette ramps in 60 Hz VBlanks.
+        local elapsed = leveltime*60/TICRATE
+        v.drawFill()
+        v.draw(40,8,v.cachePatch("X32TITLE"))
+        v.draw(40,8,v.cachePatch("X32RING"))
+        if elapsed < 20 then v.fadeScreen(31,10-2*(elapsed/4))
+        elseif elapsed >= 74 then v.fadeScreen(0,2*((elapsed-70)/4)) end
+        return
     end
     local rolling = CV_FindVar("rollingdemos")
     if menuactive or not rolling or not rolling.value then idleStart = leveltime end
-    titleTick = t
     if t != last and t & 1 then
         sonic,tails,knuckles,fist = sonic-1,tails-1,knuckles-1,fist-1
         if sonic <= -3 then sonic = v.RandomKey(128) end
