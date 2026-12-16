@@ -97,7 +97,7 @@ The Act 2 three-spring relay uses the cartridge launch arcs. Four lifts use the 
 
 #### Techno Hill
 
-The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height. [Conveyors](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L82-L141) carry players twice their control line’s length per cartridge tick, at full speed at once. They carry nothing else, stop carrying in the air and [leave no momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1897-L1899) once you step off. Act 2’s moving floors, 3D floors and crushers use the cartridge’s [floor](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_floor.c#L180-L330) and [ceiling](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_ceilng.c#L17-L130) thinkers at 30 Hz, including the slowdown near each end. The Act 3 walls scroll by their control sectors’ floor and ceiling heights.
+The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height. [Conveyors](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L82-L141) carry players twice their control line’s length per cartridge tick, at full speed at once. They carry nothing else, stop carrying in the air and [leave no momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1897-L1899) once you step off. Act 2’s moving floors, 3D floors and crushers use the cartridge’s [floor](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_floor.c#L180-L330) and [ceiling](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_ceilng.c#L17-L130) thinkers at 30 Hz, including the slowdown near each end. Nothing stops them. A player left with less room than their current height dies at once, [rings or not](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_change.c#L83-L101), even if a roll would fit. The Act 3 walls scroll by their control sectors’ floor and ceiling heights.
 
 #### Castle Eggman
 
@@ -301,7 +301,7 @@ These differences are known:
 - SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
 - Conveyors check the sectors under the player’s center and four corners. The cartridge checks every sector the player touches. A wall blocks a carry along one axis at a time.
 - SRB2 moves air bubbles, boss debris, a shattered Egg Guard shield and the goop from Egg Slimer’s last pogo phase with its own speeds. On the cartridge they move twice their momentum each tick, like other objects.
-- Moving floors, 3D floors and crushers step on cartridge ticks, so they skip one SRB2 tick in seven, as the Greenflower and Techno Hill lifts do. A moving 3D floor that cannot fit a player stops. The cartridge crushes the player instead.
+- Moving floors, 3D floors and crushers step on cartridge ticks, so they skip one SRB2 tick in seven, as the Greenflower and Techno Hill lifts do. SRB2 also crushes enemies under them. The cartridge only checks players.
 
 ### Renderer switches
 
