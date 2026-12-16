@@ -12,7 +12,7 @@ import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky, sky_mix
-from srb32x.audio import audio, decode_adpcm, percussion, split_music
+from srb32x.audio import audio, clock_ratio, decode_adpcm, load_gme, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch
@@ -178,13 +178,17 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(music[128:], bytes([0x52, 0x2b, 0, 0x77, 0x66]))
         self.assertEqual(struct.unpack_from("<I", music, 28)[0]+28, 128)
         pcm = percussion(events, {1: [256, -256]}, ticks, loop)
-        self.assertEqual(struct.unpack("<4h", pcm), (128, 128, -128, -128))
+        self.assertEqual(struct.unpack("<8f", pcm), (1/256, 1/256, -1/256, -1/256, 0, 0, 0, 0))
 
     def test_looping_stereo_percussion(self):
-        events = [(8, 1, 64, 0), (0, 1, 64, 255)]
-        pcm = percussion(events, {1: [256, 512]}, 12, 4)
+        events = [(4, 1, 64, 0), (0, 1, 64, 255)]
+        pcm = percussion(events, {1: [256, 512]}, 6, 2)
         # Left drum tail falls on the loop start, not the intro.
-        self.assertEqual(struct.unpack("<6h", pcm), (1, 128, 258, 256, 128, 0))
+        self.assertEqual(tuple(v*32768 for v in struct.unpack("<6f", pcm)), (1, 128, 258, 256, 128, 0))
+
+    def test_percussion_headroom(self):
+        pcm = percussion([(0, 1, 64, 128)]*3, {1: [30000]}, 2, None)
+        self.assertEqual(struct.unpack("<2f", pcm), (45000/32768, 45000/32768))
 
     def test_reject_matrix(self):
         # Upper triangle for three sectors, only sectors zero and two occluded.
@@ -282,6 +286,13 @@ class CodecTests(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
 class DemoTests(unittest.TestCase):
+    def test_music_clock(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        data = decompress(next(lump.read() for lump in lumps if lump.name == "VGM_GFZ1"))
+        gme = load_gme()
+        tempo = clock_ratio(gme, data)
+        self.assertAlmostEqual(clock_ratio(gme, data, tempo), 1, delta=2/441000)
+
     def test_opus_music(self):
         if b"libopus" not in subprocess.check_output(["ffmpeg", "-hide_banner", "-encoders"]):
             self.skipTest("optional libopus encoder unavailable")

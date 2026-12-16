@@ -22,10 +22,10 @@ def music_id(name):
     return SONGS.get(key, "32" + key)
 
 
-def decode_adpcm(wav):
+def decode_adpcm(wav, rate=11025):
     # The cartridge mixes both IMA and MS ADPCM instruments.
     proc = subprocess.run(["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0",
-                           "-ac", "1", "-ar", "11025", "-f", "s16le", "pipe:1"],
+                           "-ac", "1", "-ar", str(rate), "-f", "s16le", "pipe:1"],
                           input=wav, capture_output=True)
     if proc.returncode or not proc.stdout:
         raise ValueError("FFmpeg could not decode ADPCM: " + proc.stderr.decode())
@@ -88,11 +88,12 @@ def load_gme():
     gme = ctypes.CDLL(name)
     for fn in (gme.gme_open_data, gme.gme_start_track, gme.gme_play):
         fn.restype = ctypes.c_char_p
+    gme.gme_set_tempo.restype = None
     gme.gme_open_data.argtypes = (ctypes.c_char_p, ctypes.c_long, ctypes.POINTER(ctypes.c_void_p), ctypes.c_int)
     return gme
 
 
-def synth(gme, music, ticks):
+def synth(gme, music, ticks, tempo=1.0):
     emu = ctypes.c_void_p()
 
     def check(err):
@@ -102,6 +103,7 @@ def synth(gme, music, ticks):
     check(gme.gme_open_data(music, len(music), ctypes.byref(emu), 44100))
     try:
         gme.gme_ignore_silence(emu, 1)
+        gme.gme_set_tempo(emu, ctypes.c_double(tempo))
         check(gme.gme_start_track(emu, 0))
         pcm = (ctypes.c_short * (ticks*2))()
         check(gme.gme_play(emu, len(pcm), pcm))
@@ -110,35 +112,58 @@ def synth(gme, music, ticks):
         gme.gme_delete(emu)
 
 
+def clock_ratio(gme, data, tempo=1.0):
+    """Measure the installed VGM renderer against two PSG pulses ten seconds apart."""
+    # Use the cartridge's clocks and FM configuration. Some libgme builds
+    # otherwise render ~21 extra samples per second relative to the PWM bank.
+    header = bytearray(data[:52 + unpack_from("<I", data, 52)[0]])
+    pulse = b"\x50\x84\x50\x12\x50\x90" + b"\x62"*6 + b"\x50\x9f"
+    commands = b"\x62"*6 + pulse + b"\x62"*594 + pulse + b"\x66"
+    ticks = 612*735
+    pack_into("<I", header, 4, len(header)+len(commands)-4)
+    pack_into("<4I", header, 20, 0, ticks, 0, 0)
+    pcm = array("h", synth(gme, bytes(header)+commands, ticks, tempo))
+
+    def onset(start):
+        for i in range(start, start+8820):
+            if abs(pcm[2*i]) > 500:
+                return i
+        raise ValueError("libgme did not render the VGM clock probe")
+
+    return (onset(441000)-onset(0))/441000
+
+
 def percussion(events, drums, ticks, loop):
     # Accumulate at the native PWM sample rate. Wrap the tail of the last
     # instrument into the loop so a cymbal isn't cut off at the seam.
-    count = (ticks+3)//4
+    count = (ticks+1)//2
     out = array("i", [0]) * (2*count)
     for tick, index, volume, pan in events:
         left, right = volume*min(128,256-pan), volume*min(128,pan)
-        for j, sample in enumerate(drums[index], tick//4):
+        for j, sample in enumerate(drums[index], tick//2):
             if j >= count:
                 if loop is None:
                     break
-                j = loop//4 + (j-count) % (count-loop//4)
+                j = loop//2 + (j-count) % (count-loop//2)
             out[2*j] += (sample*left) >> 14
             out[2*j+1] += (sample*right) >> 14
-    pcm = array("h", (max(-32768, min(32767, v)) for v in out))
+    pcm = array("f", (v/32768 for v in out))
     if sys.byteorder == "big":
         pcm.byteswap()
     return pcm.tobytes()
 
 
-def render(gme, data, drums, codec):
+def render(gme, data, drums, codec, tempo):
     music, ticks, loop, events = split_music(data)
-    chip = synth(gme, music, ticks)
+    chip = synth(gme, music, ticks, tempo)
     with tempfile.TemporaryDirectory() as directory:
         pwm = Path(directory)/"pwm.pcm"
         pwm.write_bytes(percussion(events, drums, ticks, loop))
+        # The loudest combined peak in v0.2a is +3.03 dBFS (Castle Eggman).
+        # Leave one dB for codec overshoot without changing transient dynamics.
         cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
-               "-f", "s16le", "-ar", "11025", "-ac", "2", "-i", str(pwm), "-filter_complex",
-               "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=false:latency=true",
+               "-f", "f32le", "-ar", "22050", "-ac", "2", "-i", str(pwm), "-filter_complex",
+               "amix=inputs=2:duration=first:normalize=0,volume=-4dB",
                "-fflags", "+bitexact"]
         if codec == "vorbis":
             cmd += ["-c:a", "libvorbis", "-q:a", "5"]
@@ -166,7 +191,7 @@ def audio(lumps, files, music_codec):
         data = lump.read()
         if lump.name.startswith("DR"):
             if data.startswith(b"RIFF"):
-                drums[i] = decode_adpcm(data)
+                drums[i] = decode_adpcm(data, 22050)
         else:
             name = lump.name.replace("S3K_", "DSS3K")
             # Some builds of SDL_mixer cannot load the cartridge's ADPCM.
@@ -186,12 +211,15 @@ def audio(lumps, files, music_codec):
     files["Sounds/DSSPRONG.wav"] = files["Sounds/DSSPRING.wav"]
     for alias, source in {"ITEMUP": "33", "ZOOM": "B6", "DMPAIN": "6E", "SHLDLS": "35"}.items():
         files[f"Sounds/DS{alias}.wav"] = files[f"Sounds/DSS3K{source}.wav"]
+    tempo = None
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):
             data = decompress(lump.read())
-            song = render(gme, data, drums, music_codec)
+            if tempo is None:
+                tempo = clock_ratio(gme, data)
+            song = render(gme, data, drums, music_codec, tempo)
             files[f"Music/O_{music_id(lump.name)}.ogg"] = song
             if lump.name == "VGM_1UP":
                 # SRB2's Sound setting uses the effect decoder even for a jingle.
                 files["Sounds/DSONEUP.ogg"] = (song if music_codec == "vorbis"
-                                               else render(gme, data, drums, "vorbis"))
+                                               else render(gme, data, drums, "vorbis", tempo))
