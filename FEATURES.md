@@ -103,7 +103,7 @@ Both arenas raise a capsule and yellow button after the boss dies. Landing on th
 
 #### Items and scenery
 
-Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign.
+Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign. The sign spins through seven frames at 30 Hz and stops on Sonic’s face when it lands.
 
 ### Greenflower secrets
 
@@ -188,7 +188,7 @@ The pack does not reproduce live scanline palette changes or the cartridge’s d
 
 ### Gameplay systems left to SRB2
 
-SRB2 handles world collision, platforms that move both planes together, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
+SRB2 handles world collision, platforms that move both planes together, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states and level exits.
 
 ### A bundled copy of the SRB2 credits
 

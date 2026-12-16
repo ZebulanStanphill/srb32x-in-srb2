@@ -174,19 +174,49 @@ for _,kind in ipairs({MT_RING_BOX,MT_ATTRACT_BOX,MT_FORCE_BOX,MT_ARMAGEDDON_BOX,
     end,kind)
 end
 
--- The cartridge sign is one billboard. Suppress the engine's extra
--- rotating board and face, and select the appropriate whole sign.
-animation(MT_SIGN,"XIGN",nil,nil,function(mo,t)
+-- The engine triggers S_SIGNSPIN1 on exit. Its one-tic states would
+-- replace our billboard with the native post after every thinker.
+freeslot("SPR_XIGN")
+local spin = {1,2,FF_HORIZONTALFLIP|1,3,1,2,FF_HORIZONTALFLIP|1}
+addHook("MobjThinker",function(mo)
+    if not campaign() then return end
     local board = mo.tracer
     if board and board.valid then
         board.flags2 = $|MF2_DONTDRAW
-        if board.tracer then board.tracer.flags2 = $|MF2_DONTDRAW end
+        if board.tracer and board.tracer.valid then board.tracer.flags2 = $|MF2_DONTDRAW end
     end
-    if mo.state == S_SIGN then return 0 end
-    if mo.state == S_SIGNSTOP then return 3 end
-    if mo.x32spin == nil then mo.x32spin = t end
-    return ({1,2,-1,3,1,2,-1})[(t-mo.x32spin)%7+1]
-end)
+    mo.sprite = SPR_XIGN
+    if mo.state == S_SIGN or mo.state == S_SIGNSTOP then
+        mo.frame = mo.state == S_SIGNSTOP and 3 or 0
+        return true
+    end
+    -- P_ZMovement launches at 12 units and subtracts half a unit
+    -- every 30 Hz step. The single-piece sign stops on first contact.
+    if mo.x32spin == nil then
+        mo.x32spin,mo.momz = 0,12*F
+        S_StopSoundByID(mo,mo.info.painsound)
+    end
+    mo.frame = spin[mo.x32spin%7+1]
+    if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return true end
+    mo.z = $+mo.momz
+    mo.momz = $-F/2
+    if mo.z <= mo.floorz then
+        mo.z,mo.momz = mo.floorz,0
+        mo.state = S_SIGNSTOP
+        mo.sprite,mo.frame = SPR_XIGN,3
+        S_StartSound(mo,mo.info.deathsound)
+    else
+        mo.x32spin = $+1
+        if mo.x32spin%7 == 0 then
+            mo.angle = $+FixedAngle(5*F)
+            for side=-1,1,2 do
+                P_SpawnMobjFromMobj(mo,side*FixedMul(mo.radius,cos(mo.angle)),
+                    side*FixedMul(mo.radius,sin(mo.angle)),mo.height,MT_SPARK)
+            end
+        end
+    end
+    return true
+end,MT_SIGN)
 
 -- The 32X title runs at 20 Hz. Its small hand/tail ticker skips every
 -- third frame. Use cosmetic randomness so blinks never affect gameplay.
