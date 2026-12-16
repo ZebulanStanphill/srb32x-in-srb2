@@ -9,6 +9,10 @@ Follow the [build instructions](README.md#rebuild) to generate a pack from your 
 
 Update the relevant section in the same change as a new feature or behavior change. Describe what the pack does and why it differs from SRB32X. Leave converter history in Git. Keep unresolved issues under known gaps until a fix or a design decision settles them.
 
+## Commit attribution
+
+Include an `AI-Model: <model> (<provider>)` trailer for each model that contributed to the change. Use the actual model identifier from the session. Preserve attribution when splitting or combining commits. Use `AI-Model: none` for work done without AI.
+
 </details>
 
 ## Where to make changes
