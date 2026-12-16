@@ -98,7 +98,7 @@ def expand_reject(data, count):
     return matrix
 
 
-def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None):
+def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None):
     def translate(table, kind, code):
         if code not in table:
             warnings.add(f"{slot}: disabled unknown {kind} special {code}")
@@ -163,6 +163,21 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                    else max((h for h in heights if h < old), default=old))
             if new != old:
                 breakables.append(f"[{i}]={{{sector},{plane},{new}}}")
+        if code == 60 and bits & 16 and platforms is not None:
+            # EV_DoFloor selects the nearest higher/lower neighbors of the
+            # control sector, falling back to the control floor itself.
+            control, _, low_y, xy = sides[front]
+            delay = signed12((xy >> 12) << 8 | low_y)
+            heights = [sectors[n][0] for n in adjacent[control]]
+            dx, dy = sorted(abs(x-y) for x, y in zip(vertices[a], vertices[b]))
+            for target, sector in enumerate(sectors):
+                if sector[-1] != tag:
+                    continue
+                low = max((h for h in heights if h < sector[0]), default=sectors[control][0])
+                high = min((h for h in heights if h > sector[0]), default=sectors[control][0])
+                platforms.append(f"{{{target},{low},{high},{2*dy+dx},{delay},"
+                                 f"{int(bool(bits & 64))}}}")
+            code = 0
         if code == 120:
             control = sides[front][0]
             water[control] = (a, b, front)

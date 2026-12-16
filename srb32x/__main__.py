@@ -106,9 +106,12 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     walls, flats = art.materials(lumps, files, palette, patches)
     triggers = []
     secrets = []
+    platforms = []
     for name, slot in SLOTS.items():
-        breaks, contacts = [], []
-        files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings, breaks, contacts)
+        breaks, contacts, lifts = [], [], []
+        files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings, breaks, contacts, lifts)
+        if lifts:
+            platforms.append(f"MAP{slot}={{" + ",".join(lifts) + "}")
         if contacts:
             indices = ",".join(f"[{i}]=true" for i in contacts)
             secrets.append(f"MAP{slot}={{{indices}}}")
@@ -118,6 +121,8 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"
     files["Lua/secrets.lua"] = data.encode() + (HERE/"secrets.lua").read_bytes()
+    data = "local platforms = {\n" + ",\n".join(platforms) + "\n}\n"
+    files["Lua/lifts.lua"] = data.encode() + (HERE/"lifts.lua").read_bytes()
     paths = chain_paths(stages["MAP10"])
     data = "local paths = {\n" + "".join(
         f"    [{i}]={{" + ",".join(map(str, path)) + "},\n" for i, path in paths.items()) + "}\n"

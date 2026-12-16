@@ -87,11 +87,11 @@ Pools stay opaque and extend to the lowest tagged floor. Underwater colors apply
 
 #### Greenflower
 
-The Act 2 three-spring relay uses the cartridge launch arcs. The lake and underwater cave have separate water volumes.
+The Act 2 three-spring relay uses the cartridge launch arcs. Four lifts use the cartridge control sectors for their travel limits and leave the ceiling in place. The lake and underwater cave have separate water volumes.
 
 #### Techno Hill
 
-Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height.
+The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height.
 
 #### Castle Eggman
 
@@ -188,7 +188,7 @@ The pack does not reproduce live scanline palette changes or the cartridge’s d
 
 ### Gameplay systems left to SRB2
 
-SRB2 handles world collision, moving platforms, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
+SRB2 handles world collision, platforms that move both planes together, ordinary homing target selection, pickups, checkpoint activation, rewards, damage, shield contact, projectile impacts, laser collision, pogo states, sign movement and level exits.
 
 ### A bundled copy of the SRB2 credits
 
