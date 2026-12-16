@@ -347,7 +347,7 @@ NARROW_SPRITES = set((
 WORLD_SPRITES = {s: "X"+s[1:] for s in (
     "SIGN RING FWR1 FWR2 FWR3 FWR4 FWR5 FWR6 BUS1 BUS2 THZP THZT "
     "SPRY SPRR SSWY SSWR TOKE STPT GFZC FLAM ESTA BANR SPHR").split()}
-WORLD_SPRITES.update(YSPR="XYSR", RSPR="XRSR", MBWN="XMWN")
+WORLD_SPRITES.update(YSPR="XYSR", RSPR="XRSR", MBWN="XMWN", FRET="XFRT")
 # The PC shield cycles use different frames and extra overlays.
 WORLD_SPRITES.update(FORC="XFOR", ELEM="XELE", MAGN="XMAG", WIND="XWND", ARMA="XARM")
 BOSS_BASE = {"EGGM": "EGG1", "EGGN": "EGG2"}
@@ -394,7 +394,7 @@ def sprites(lumps, files, palette, patches):
                     x = (64-len(row))//2
                     portrait[j][x:x+len(row)] = row[::-1]
                 files["Graphics/X32CHAR.png"] = png(portrait, palette, transparent=True, zoom=2)
-        elif name[:4] not in {"FRET", "NULL", "EGG1", "EGG2"}:
+        elif name[:4] not in {"NULL", "EGG1", "EGG2"}:
             # Masked walls are also in the sprite namespace in the cartridge.
             if name in textures:
                 continue

@@ -333,6 +333,8 @@ class DemoTests(unittest.TestCase):
                     self.assertEqual(struct.unpack_from("<HH", converted, i*14+6), (0, tag))
                     seen[code] += 1
             self.assertEqual(seen, counts)
+        self.assertEqual(files["ANIMDEFS"].splitlines()[-2:], [
+            b"texture XW128 range XW129 tics 5", b"texture XW129 range XW130 tics 5"])
         contacts = files["Lua/secrets.lua"].splitlines()[0]
         self.assertIn(b"MAPX1={[1110]=true}", contacts)
         self.assertIn(b"MAPX2={[858]=true,[1172]=true}", contacts)
@@ -414,7 +416,7 @@ class DemoTests(unittest.TestCase):
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
         for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
             self.assertIn(f"Graphics/{key}.png", files)
-        for key in ("XINGG0", "XIGNA0", "XIGND0", "XUS1A0", "XWR2J0", "XYSRA1"):
+        for key in ("XFRTA0", "XINGG0", "XIGNA0", "XIGND0", "XUS1A0", "XWR2J0", "XYSRA1"):
             self.assertIn(f"Sprites/{key}.png", files)
         for key, source in (("SPRING", "B1"), ("ITEMUP", "33"), ("POP", "3D"), ("X323C", "3C"),
                             ("X3262", "62"), ("X32AB", "AB")):
