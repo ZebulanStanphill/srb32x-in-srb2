@@ -99,6 +99,21 @@ def expand_reject(data, count):
     return matrix
 
 
+# P_MapThingSpawnsMobj ignores PC-only editor remnants in the demo.
+# Filter before assigning Lua mapthing indices, including the chain anchors.
+UNUSED_THINGS = {
+    "X2": {410, 435, 523},
+    "X4": {322},
+    "X5": {322, 760, 761, 762},
+    "X7": {322},
+}
+
+
+def active_things(slot, parts):
+    skipped = UNUSED_THINGS.get(slot, ())
+    return [thing for thing in records(parts, "THINGS", "<hhHHH") if (thing[3] & 4095) not in skipped]
+
+
 def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None):
     def translate(table, kind, code):
         if code not in table:
@@ -111,7 +126,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
     sides = records(parts, "SIDEDEFS", "<HBBH")
     textures = records(parts, "SIDETEX", "BBB")
     sectors = records(parts, "SECTORS", "<hh5Bx")
-    things = records(parts, "THINGS", "<hhHHH")
+    things = active_things(slot, parts)
     if not any(t[3] & 4095 == 1 for t in things):
         raise ValueError("missing player start")
     if len(flags) != len(lines):
@@ -120,10 +135,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
     # SRB2 bit 1 would instead place the player upside down on the ceiling.
     thing_data = bytearray()
     for x, y, angle, kind, options in things:
-        # v0.2a skips these leftover GFZ2 objects. SRB2 would spawn spikes.
         thing_type = kind & 4095
-        if slot == "X2" and thing_type == 523:
-            continue
         if 1 <= thing_type <= 32:
             options &= ~7
             if slot == "XT":
@@ -314,4 +326,4 @@ def chain_paths(parts):
         paths[tag] = (length, min(length, skip), speed, arc if flags & 32 else 0,
                       *bias, *cosine, *sine)
     return {index: paths[tag] for index, (_, _, tag, kind, _) in
-            enumerate(records(parts, "THINGS", "<hhHHH")) if kind in (1104, 1107)}
+            enumerate(active_things("X7", parts)) if kind in (1104, 1107)}

@@ -182,6 +182,10 @@ Eight timed cards use the cartridge artwork, fonts, music and fades. The last ca
 
 MAP02 contains 165 placements of object type 523. The [32X loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L517-L555) skips types missing from the [cartridge object table](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c). [SRB2 recognizes 523 as a spike](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/info.c#L8061-L8063), so the converter omits these placements from MAPX2. They are map objects, independent of the [inactive linedef specials](#inactive-linedef-specials).
 
+### Other unused objects
+
+The cartridge skips nine emblem placements across Techno Hill and Castle Eggman, a gold Whirlwind monitor and an Eggman monitor in Greenflower Act 2, and 20 polyobject markers in Techno Hill Act 2. The converter omits these placements as well.
+
 ### Hardware rendering tricks
 
 The pack does not reproduce live scanline palette changes or the cartridge’s dynamic floor visibility system. It uses the composed skies and SRB2 water volumes described above.

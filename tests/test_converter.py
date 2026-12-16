@@ -538,8 +538,11 @@ class DemoTests(unittest.TestCase):
             self.assertTrue(any(t[3] == 1 and not (t[4] & 2) for t in things))
             if slot == "X2":
                 source_things = list(struct.iter_unpack("<hhHHH", stages["MAP02"]["THINGS"].read()))
-                self.assertEqual(len(source_things) - len(things), 165)
+                self.assertEqual(len(source_things) - len(things), 167)
                 self.assertFalse(any(t[3] & 4095 == 523 for t in things))
+            self.assertFalse({322, 410, 435, 760, 761, 762}.intersection(t[3] & 4095 for t in things))
+            if slot == "X7":
+                self.assertEqual(set(chains), {i for i,t in enumerate(things) if t[3] in (1104,1107)})
             if slot.startswith("Y"):
                 goal = int(soc.split("Level "+slot+"\n")[1].split("SpecialStageSpheres = ")[1].split()[0])
                 self.assertGreaterEqual(sum(t[3] & 4095 == 1706 for t in things), goal)
