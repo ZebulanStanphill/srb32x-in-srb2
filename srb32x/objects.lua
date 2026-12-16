@@ -11,12 +11,16 @@ local shields = {
     [MT_ARMAGEDDON_ORB] = {SPR_XARM,8}
 }
 
+local function age(mo)
+    if mo.x32start == nil then mo.x32start = leveltime end
+    return (leveltime-mo.x32start)*30/TICRATE
+end
+
 local function shield(mo,entry)
     local owner = mo.target
     if not owner or not owner.player or not (mo.flags2 & MF2_SHIELD) then return end
     local p = owner.player
-    if mo.x32start == nil then mo.x32start = leveltime end
-    local frame = ((leveltime-mo.x32start)*30/TICRATE)%entry[2]
+    local frame = age(mo)%entry[2]
     if mo.type == MT_FORCE_ORB and not (p.powers[pw_shield] & SH_FORCEHP) then
         frame = $+4
     elseif mo.type == MT_ELEMENTAL_ORB and p.pflags & PF_SHIELDABILITY
@@ -37,6 +41,15 @@ local icons = {
     [MT_SNEAKERS_ICON]=SPR_TVSS, [MT_INVULN_ICON]=SPR_TVIV, [MT_1UP_ICON]=SPR_TV1U
 }
 
+-- These purely visual states run to S_NULL without actions. Keep them
+-- alive through their last cartridge frame even at SRB2’s higher tic rate.
+local function effect(mo,duration)
+    if mo.x32start == nil then
+        mo.tics = $ + (duration*TICRATE+29)/30 - duration
+    end
+    return age(mo)
+end
+
 local function draw(mo)
     local kind = mo.type
     if shields[kind] then
@@ -45,9 +58,16 @@ local function draw(mo)
         -- Keep the native tracer for the slam action. The 32X has the
         -- flames in the shield itself and the portrait in the 1-up art.
         local parent = mo.target
-        if parent and (shields[parent.type] or parent.type == MT_1UP_ICON
-        or parent.type == MT_1UP_BOX) then mo.flags2 = $|MF2_DONTDRAW end
+        if mo.state == S_FLICKY_BUBBLE or (parent and (shields[parent.type]
+        or parent.type == MT_1UP_ICON or parent.type == MT_1UP_BOX)) then
+            mo.flags2 = $|MF2_DONTDRAW
+        end
     elseif kind == MT_GHOST and mo.state == S_FORC21 then
+        -- One stationary half-second flash, without the PC expansion.
+        if mo.x32start == nil then
+            mo.x32start,mo.fuse = leveltime,(TICRATE+1)/2
+            mo.destscale,mo.momz = mo.scale,0
+        end
         mo.sprite,mo.frame = SPR_XFOR,8
     elseif icons[kind] then
         -- Each monitor has one rising C frame. D-F are PC-only art.
@@ -55,19 +75,36 @@ local function draw(mo)
     elseif kind == MT_SPINFIRE then
         -- Retain a visible flame for the PC Elemental attack's hitbox.
         mo.sprite,mo.frame = SPR_XLAM,FF_FULLBRIGHT|((leveltime*30/TICRATE/2)%4)
-    elseif kind == MT_SPINDUST and mo.state >= S_SPINDUST_FIRE1 and mo.state <= S_SPINDUST_FIRE4 then
-        mo.sprite,mo.frame = SPR_DUST,mo.state-S_SPINDUST_FIRE1
+    elseif kind == MT_SPLISH then
+        mo.frame = min(8,effect(mo,18)/2)
+    elseif kind == MT_IVSP then
+        mo.frame = min(31,effect(mo,32))
+    elseif kind == MT_SMALLBUBBLE or kind == MT_MEDIUMBUBBLE or kind == MT_EXTRALARGEBUBBLE then
+        mo.frame = $ & FF_FRAMEMASK
+    elseif kind == MT_SPINDUST and mo.sprite != SPR_BUBL then
+        local t = age(mo)
+        mo.sprite = SPR_DUST
+        if t >= 14 then mo.flags2 = $|MF2_DONTDRAW
+        elseif t < 6 then mo.frame = 0
+        elseif t < 10 then mo.frame = 1
+        elseif t < 12 then mo.frame = 2
+        else mo.frame = 3 end
     elseif kind == MT_JETFUME1 and mo.sprite == SPR_JETF then
         mo.frame = FF_FULLBRIGHT
     elseif kind == MT_DROWNNUMBERS then
         mo.frame = (mo.frame & FF_FRAMEMASK)%6
     elseif kind == MT_ARROW and mo.sprite == SPR_AROW then
         mo.frame = 0
-    elseif kind == MT_LASER and mo.state == S_LASERFLASH then
-        mo.frame = FF_FULLBRIGHT
+    elseif (kind == MT_PARTICLE and mo.state == S_LASERFLASH)
+    or (kind == MT_GHOST and mo.sprite == SPR_LASR) then
+        -- The cartridge alternates the two beam frames without a separate flash.
+        mo.flags2 = $|MF2_DONTDRAW
     elseif kind == MT_EGGMOBILE_FIRE then
         if mo.state == S_LASERFLAME4 then mo.frame = FF_FULLBRIGHT|2
-        elseif mo.state == S_LASERFLAME5 then mo.frame = FF_FULLBRIGHT|3 end
+        elseif mo.state == S_LASERFLAME5 then
+            mo.frame = FF_FULLBRIGHT|3
+            mo.tics = min($,2) -- the 32X flame expires after two more ticks
+        end
     elseif kind == MT_BOSSJUNK and mo.sprite == SPR_TANK then
         mo.frame = mo.state == S_BOSSSPIGOT and 1 or 0
     elseif kind == MT_GOOPTRAIL then
@@ -75,13 +112,20 @@ local function draw(mo)
         mo.flags2 = $|MF2_DONTDRAW
     elseif kind == MT_SMOKE and (gamemap == spstage_start+2 or gamemap == spstage_start+5) then
         mo.flags2 = $|MF2_DONTDRAW
-    elseif (kind == MT_FLICKY_02 or kind == MT_FLICKY_03) and (mo.frame & FF_FRAMEMASK) == 1 then
+    elseif kind == MT_FLICKY_01 or kind == MT_FLICKY_03 or kind == MT_FLICKY_12 then
+        -- Start the repeating flap/run only after the animal is released.
+        -- The chicken's B frame and the PC's extra E frame have no 32X art.
+        if mo.state == mo.info.spawnstate then mo.frame = 0
+        elseif kind == MT_FLICKY_03 then mo.frame = 2 + (age(mo)/4)%2
+        elseif kind == MT_FLICKY_01 then mo.frame = 1 + (age(mo)/4)%3
+        else mo.frame = 1 + (age(mo)/2)%3 end
+    elseif kind == MT_FLICKY_02 and (mo.frame & FF_FRAMEMASK) == 1 then
         mo.frame = 0
-    elseif kind == MT_FLICKY_03 and mo.state == S_FLICKY_03_FLAP2 then
-        mo.frame = 2
-    elseif mo.sprite == SPR_SPRK then
-        -- Both native sparkle variants use the same nine 32X frames.
-        mo.frame = min(8,max(0,(18-mo.tics)/2))
+    elseif mo.state == S_SPRK1 or mo.sprite == SPR_SPRK then
+        -- The PC alternates between an immediate sparkle and a one-tic
+        -- blank before a second variant. Both start at A on the cartridge.
+        if mo.state == S_SPRK1 then mo.state = S_SPRK2 end
+        mo.frame = min(8,effect(mo,18)/2)
     elseif mo.state == S_BLUESPHERESPARK then
         mo.flags2 = $|MF2_DONTDRAW
     elseif mo.sprite == SPR_SPHR then
@@ -105,8 +149,9 @@ end
 for kind in pairs(shields) do watch(kind) end
 for kind in pairs(icons) do watch(kind) end
 for _,kind in ipairs({MT_OVERLAY,MT_GHOST,MT_SPINFIRE,MT_SPINDUST,MT_JETFUME1,MT_DROWNNUMBERS,
-    MT_ARROW,MT_LASER,MT_EGGMOBILE_FIRE,MT_BOSSJUNK,MT_GOOPTRAIL,MT_SMOKE,
-    MT_FLICKY_02,MT_FLICKY_03,MT_SPARK,MT_FLINGBLUESPHERE}) do watch(kind) end
+    MT_ARROW,MT_PARTICLE,MT_EGGMOBILE_FIRE,MT_BOSSJUNK,MT_GOOPTRAIL,MT_SMOKE,
+    MT_SMALLBUBBLE,MT_MEDIUMBUBBLE,MT_EXTRALARGEBUBBLE,MT_SPLISH,MT_IVSP,
+    MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12,MT_SPARK,MT_FLINGBLUESPHERE}) do watch(kind) end
 for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE}) do
     -- Track only collected items, not every ring on the map.
     addHook("MobjDeath",function(mo)
