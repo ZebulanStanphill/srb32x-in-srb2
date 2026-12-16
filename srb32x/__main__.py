@@ -5,9 +5,10 @@ from pathlib import Path
 import re
 import struct
 import sys
+import tempfile
 import zipfile
 
-from . import art
+from . import art, thumbnails
 from .audio import audio, check_tools, music_id
 from .credits import cards
 from .demo import replays
@@ -199,6 +200,10 @@ def main():
     parser.add_argument("-o", "--output", type=Path, default=Path("build/SCL_SRB32X.pk3"))
     parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
                         help="music encoding (default: %(default)s for cross-platform playback)")
+    parser.add_argument("--engine", type=Path,
+                        help="SRB2 2.2.15 executable to photograph the special stages for level select")
+    parser.add_argument("--engine-data", type=Path,
+                        help="directory with srb2.pk3 (default: the executable's, or Resources in a macOS app)")
     parser.add_argument("--inspect", action="store_true", help="list maps without writing files")
     args = parser.parse_args()
     try:
@@ -211,6 +216,13 @@ def main():
             parser.error("choose a separate .pk3 output file")
         check_tools(args.music_codec)
         files, warnings = build(lumps, args.music_codec)
+        if args.engine:
+            # The ROM has no special-stage pictures. Photograph a draft.
+            palette = next(l for l in lumps if l.name == "PLAYPALS").read()[:768]
+            with tempfile.TemporaryDirectory() as temp:
+                draft = Path(temp) / "draft.pk3"
+                write_pk3(files, draft)
+                files.update(thumbnails.render(args.engine, draft, palette, SLOTS, args.engine_data))
         write_pk3(files, args.output)
         for warning in sorted(warnings):
             print(warning, file=sys.stderr)

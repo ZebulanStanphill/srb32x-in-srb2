@@ -75,6 +75,8 @@ def cases():
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
+    # Needs a pack built with --engine for the special stages (README).
+    yield "thumbnails", [("X1", 35)], ["thumbnails 13 failures = 0"]
     yield "bosses", [("X3", 595), ("X6", 595)], [
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]

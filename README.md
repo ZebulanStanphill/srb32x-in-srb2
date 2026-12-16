@@ -43,13 +43,15 @@ The converter checks `SRB32X_GME`, then the system library path, then `build/lib
 
 ```sh
 python3 -m srb32x --inspect SRB32X_v0.2a.zip
-python3 -m srb32x SRB32X_v0.2a.zip
+python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2
 ```
+
+The ROM has level-select pictures for the campaign acts only. `--engine` runs your SRB2 2.2.15 offscreen, with a temporary home directory and no window or sound, to photograph the six special stages from fixed cameras. It takes less than a minute and leaves your SRB2 settings and saves alone. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. If `srb2.pk3` is not beside the executable or in the bundle’s Resources directory, add `--engine-data` with its directory. Without `--engine`, the pack is otherwise the same, but the special stages have no thumbnails.
 
 For a smaller pack, you can opt into Opus music if your copy of SRB2 supports it. This also requires FFmpeg’s `libopus` encoder. Use the default Vorbis pack for Windows or mixed-platform groups.
 
 ```sh
-python3 -m srb32x SRB32X_v0.2a.zip --music-codec opus -o build/SCL_SRB32X-Opus.pk3
+python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2 --music-codec opus -o build/SCL_SRB32X-Opus.pk3
 ```
 
 The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/pack.pk3` to choose the output. An existing output file will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout.

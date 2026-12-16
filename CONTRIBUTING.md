@@ -29,6 +29,8 @@ Edit the sources below and rebuild the pack to test your changes.
 | Rising floors, moving floors and crushers | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
 | Conveyors and lightning | [world.lua](srb32x/world.lua), [geometry.py](srb32x/geometry.py) and [skies.py](srb32x/skies.py) |
 | Level objects and title animation | [world.lua](srb32x/world.lua) |
+| Special-stage thumbnail cameras | [thumbnails.py](srb32x/thumbnails.py) and [thumbnails.lua](srb32x/thumbnails.lua) |
+| Added level-title glyphs | `TITLE_GLYPHS` in [art.py](srb32x/art.py) |
 
 ## Regenerating title demos
 
@@ -43,6 +45,10 @@ The reader locates the embedded WAD, follows its directory offsets and expands L
 The converter decodes the Castle Eggman chain vectors at build time.
 
 For each indexed PNG, the converter trims the palette, reserves the transparent index when needed and tries every bit depth that fits (1, 2, 4 or 8 bits per pixel). It compares each PNG stored directly in the PK3 and compressed with ZIP Deflate, then keeps the smallest entry.
+
+The level-title font lacks the digits and question mark SRB2 needs. `TITLE_GLYPHS` in `art.py` lists, for each new glyph, rectangles copied from cartridge letters. Where a copied stroke meets another or ends at a cut, the converter recasts the shadow as the cartridge letters fall: on the next row directly below each face pixel and one to its right, and two rows down one or two to its right. Shadow pixels copied together with everything that casts them keep the artist’s version.
+
+The repository holds no artwork derived from the ROM, so the special-stage thumbnails are photographed at build time. With `--engine`, the converter writes a draft pack, runs SRB2 with `thumbnails.lua` and SDL’s dummy video and audio drivers in a temporary home directory, and adds the pictures to the final pack. Each camera in `SHOTS` (`thumbnails.py`) gives a position, angle and downward aim. The script hides the player and holds a cutaway view there while SRB2 saves a 320×240 software screenshot. The converter averages it to 96×72, matches each pixel to the nearest cartridge palette color and stretches the result to 160×100 exactly as for the campaign pictures. To try a camera, edit `SHOTS` and rebuild with `--engine`. Use the `thumbnails` check below to confirm the pack has all 13 pictures.
 
 See [enemies and bosses](FEATURES.md#enemies-and-bosses) for examples of 32X enemy behavior and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
 
@@ -73,7 +79,7 @@ The first command runs synthetic codec, geometry, and PK3 ordering tests. The se
 
 ### Running SRB2 checks
 
-Run the offscreen suite with a local SRB2 2.2.15 executable and a freshly built pack.
+Run the offscreen suite with a local SRB2 2.2.15 executable and a pack freshly built [the documented way](README.md#rebuild), with `--engine`, so the `thumbnails` case finds the special-stage pictures.
 
 ```sh
 python3 tools/check_game.py /path/to/srb2 --logs build/checks
@@ -200,6 +206,7 @@ srb2 -file build/SCL_SRB32X.pk3 tests/greenflower.lua +cheats on +skin sonic32x 
 srb2 -file build/SCL_SRB32X.pk3 tests/secrets.lua +cheats on +skin sonic32x +map MAPX1 +wait 30 +map MAPX2 +wait 52 +map MAPXC +wait 12 +map MAPX1 +wait 235 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPX1 +wait 24 +map MAPX2 +wait 24 +map MAPX3 +wait 24 +map MAPX4 +wait 24 +map MAPX5 +wait 24 +map MAPX6 +wait 24 +map MAPX7 +wait 24 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPY0 +wait 24 +map MAPY1 +wait 24 +map MAPY2 +wait 24 +map MAPY3 +wait 24 +map MAPY4 +wait 24 +map MAPY5 +wait 24 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/thumbnails.lua +cheats on +skin sonic32x +map MAPX1 +wait 35 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/music.lua +cheats on +skin sonic32x +map MAPX2 +wait 235 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 595 +map MAPX6 +wait 595 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/enemies.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +map MAPX2 +wait 100 +map MAPX3 +wait 100 +map MAPX4 +wait 100 +map MAPX5 +wait 100 +map MAPX6 +wait 100 +map MAPX7 +wait 100 +quit
@@ -228,6 +235,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Greenflower | Breakable wall, scenery, underwater token ledge, lake and all three diagonal springs with directional input held |
 | Secrets | All three walls and the Act 1 gate before and after credits. Expect `32X secrets failures = 0` on arrival in Castle Eggman with no token detour. |
 | Graphics | Placed sprites and duplicate tree branches and banners |
+| Thumbnails | All 13 level-select pictures at 160×100, which needs a pack built with `--engine`, and the added title glyphs in place of SRB2’s own |
 | Music | Enable digital music and the 1-up jingle. The test seeks near the end of GFZ2 and checks looping and a late-song jingle resume. |
 | Bosses | Enable sound effects. Check all three center beams, eight hits on Egg Slimer, goop, pogo jumps and both capsule pops and exits. Check all 16 Flickies and their paired explosions in each arena, including the release timing, visibility and movement. |
 | Enemies | Two census lines per map, counts, sprites, update rates, guard shields and Egg Slimer’s orbit |

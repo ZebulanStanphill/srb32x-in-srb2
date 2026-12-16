@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -11,8 +12,9 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import (flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky_layers,
-                        sky_mix, sky_rows)
+from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay, patch, player_frame, png,
+                        png_size, sky_layers, sky_mix, sky_rows, title_glyph)
+from srb32x.art import chunk as png_chunk
 from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
                           percussion, song_layout, split_music)
 from srb32x.demo import inputs, poses
@@ -20,6 +22,7 @@ from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
+from srb32x.thumbnails import read_png, render, thumbnail
 
 
 def read_pwad(data):
@@ -163,6 +166,84 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(player_frame("PLAYa1"), "EDGEA1")
         with self.assertRaises(ValueError):
             patch(header, b"a")
+
+    def test_title_glyph_recasts_shadow_at_seams(self):
+        # A 6x6 square face with the drop shadow LTFNT gives its letters.
+        S = TITLE_SHADOW
+        face = {(y, x) for y in range(6) for x in range(6)}
+        square = [bytearray(3 if (y, x) in face else S if any(
+            (y-dy, x-dx) in face for dx, dy in SHADOW_STEPS) else 0 for x in range(8)) for y in range(8)]
+        square[7][7] = 0  # An artist's choice the rule would not make.
+        font = {"Q": [bytes(row) for row in square]}
+        self.assertEqual(title_glyph(font, [("Q", 0, 0, 8, 8, 0)], height=8), font["Q"])
+        # Keep only the left half. Its cut edge casts a new shadow and the
+        # shadow of the discarded half disappears.
+        half = title_glyph(font, [("Q", 0, 0, 3, 8, 0)], height=8)
+        self.assertEqual(half[0], b"\3\3\3\0\0")
+        self.assertEqual(half[1][3:], bytes([S, 0]))
+        self.assertEqual([row[3:] for row in half[2:6]], [bytes([S, S])]*4)
+        self.assertEqual(half[6:], [bytes([S]*5), bytes([0, S, S, S, S])])
+        # Shorter glyphs sit on the baseline of the cap-height canvas.
+        dot = {"!": [b"\3\0", bytes([S, S])]}
+        self.assertEqual(title_glyph(dot, [("!", 0, 0, 2, 2, 1)], height=4)[2:],
+                         [b"\0\3\0", bytes([0, S, S])])
+
+    def test_thumbnail_reduction(self):
+        palette = bytes(3) + bytes([255, 0, 0, 0, 0, 255, 128, 0, 128]) + bytes(756)
+        # Red left half, blue right half, at the 4:3 capture size.
+        rgb = [b"\xff\0\0"*165 + b"\0\0\xff"*155]*240
+        rows = thumbnail(320, 240, rgb, palette)
+        self.assertEqual((len(rows[0]), len(rows)), (160, 100))
+        # Column 49 of 96 averages both halves. Stretching to 160 doubles it.
+        self.assertEqual(rows[0], b"\1"*82 + b"\3"*2 + b"\2"*76)
+        self.assertTrue(all(row == rows[0] for row in rows))
+
+    def test_screenshot_decoding(self):
+        def encode(kind, channels, lines):
+            raw = b""
+            for mode, line in lines:
+                raw += bytes([mode]) + line
+            header = struct.pack(">IIBBBBB", len(lines[0][1])//channels, len(lines), 8, kind, 0, 0, 0)
+            extra = png_chunk(b"PLTE", bytes(range(9))) if kind == 3 else b""
+            return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header) + extra
+                    + png_chunk(b"IDAT", zlib.compress(raw)) + png_chunk(b"IEND", b""))
+        # Sub, Up and Paeth filters over an RGB screenshot.
+        data = encode(2, 3, [(1, b"\x10\x20\x30\x01\x01\x01"), (2, b"\x01\x01\x01\x02\x02\x02"),
+                             (4, b"\x00\x00\x00\x00\x00\x00")])
+        self.assertEqual(read_png(data), (2, 3, [b"\x10\x20\x30\x11\x21\x31",
+                                                 b"\x11\x21\x31\x13\x23\x33",
+                                                 b"\x11\x21\x31\x13\x23\x33"]))
+        indexed = encode(3, 1, [(0, b"\x00\x02"), (3, b"\x00\x01")])
+        self.assertEqual(read_png(indexed)[2], [b"\0\1\2\6\7\x08", b"\0\1\2\6\7\x08"])
+
+    @unittest.skipIf(os.name == "nt", "the stand-in engine is a script with a shebang line")
+    def test_special_stage_capture(self):
+        # A stand-in engine that saves one screenshot per camera.
+        palette = bytes(range(256))*3
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder/"srb2.pk3").write_bytes(b"")
+            engine = folder/"srb2"
+            # SRB2 saves 8-bit indexed screenshots in the software renderer.
+            image = png([bytes(range(256))+bytes(64)]*240, palette)
+            engine.write_text(f"""#!{sys.executable}
+import os, sys
+from pathlib import Path
+args = sys.argv
+assert Path("srb2.pk3").exists() and os.environ["SDL_VIDEODRIVER"] == "dummy"
+assert os.environ["HOME"] == args[args.index("-home")+1]
+script = Path(args[args.index("-file")+2]).read_text()
+out = Path(args[args.index("+screenshot_folder")+1])
+for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
+    (out/f"srb2{{i:04}}.png").write_bytes({image!r})
+""")
+            engine.chmod(0o755)
+            files = render(engine, folder/"draft.pk3", palette, SLOTS)
+            self.assertEqual(sorted(files), [f"Graphics/MAPY{i}P.png" for i in range(6)])
+            for data in files.values():
+                self.assertEqual(struct.unpack_from(">II", data, 16), (160, 100))
+            with mock.patch.dict(os.environ, SHOTS="5"), self.assertRaisesRegex(ValueError, "5 of 6"):
+                render(engine, folder/"draft.pk3", palette, SLOTS)
 
     def test_boss_overlay_uses_world_origins(self):
         vehicle = ([b"\x01\x02", b"\x03\x04"], (1, 1))
@@ -584,6 +665,14 @@ class DemoTests(unittest.TestCase):
         for key in ("NBRACKET", "LTZZWARN", "LTZZTEXT", "LTZIGZAG", "LTZIGRED",
                     "YB_TOTAL", "SLIDGAME", "SLIDOVER", "LTFNT065", "STTMINUS"):
             self.assertIn(f"Graphics/{key}.png", files)
+        # SRB2 draws these in the level-title font, which v0.2a lacks.
+        for char in "123456?":
+            data = files[f"Graphics/LTFNT{ord(char):03}.png"]
+            self.assertEqual(struct.unpack_from(">I", data, 20)[0], 20)
+        self.assertNotIn("Graphics/LTFNT048.png", files)
+        # Only a build with --engine photographs the special stages.
+        self.assertEqual(sorted(k for k in files if re.fullmatch(r"Graphics/MAP..P\.png", k)),
+                         [f"Graphics/MAPX{i}P.png" for i in range(1, 8)])
         for i in range(1, 5):
             self.assertEqual(files[f"Graphics/NARROW{i}.png"], files[f"Graphics/NARROW{i+4}.png"])
         for key, width in (("XUS1A0", 74), ("XSTAA0", 142), ("XANRA0", 40),

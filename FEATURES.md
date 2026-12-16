@@ -155,7 +155,9 @@ The bundled shader reconstructs the 99-color and 40-color Techno Hill gradients 
 
 #### Interface
 
-Cartridge graphics cover score, time, rings, lives, emeralds, special-stage indicators, level cards, warnings, results and Game Over. All seven campaign acts have thumbnails.
+Cartridge graphics cover score, time, rings, lives, emeralds, special-stage indicators, level cards, warnings, results and Game Over. All seven campaign acts have the cartridge’s level-select pictures. The ROM has none for the special stages, where the 32X level select shows static. The [documented build](README.md#rebuild) photographs each converted stage in SRB2 from a fixed camera, then reduces it to the cartridge’s 96×72 size and palette and stretches it to 160×100 like the others. A build without `--engine` leaves the special stages without thumbnails.
+
+The cartridge’s level-title font has only letters, `!` and `"`. SRB2 also draws the special-stage numbers, the “32X” in 32X Sonic’s results line and the game-over “Continue?” in that font, and would fill the gaps with its own smaller glyphs. The converter builds 1–6 and `?` from strokes of cartridge letters: the diagonal and stem of A for 1 and 4, the bars and bowls of B and E for 2, 3, 5 and `?`, the curve of G for 6 and the dot of `!`. It recasts the drop shadow where strokes meet. The digits are capital height, to sit beside the X in “32X”. Other characters, such as 0 and 7–9, would still come from SRB2.
 
 #### Title
 
