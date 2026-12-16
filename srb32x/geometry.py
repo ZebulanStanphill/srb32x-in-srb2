@@ -8,7 +8,7 @@ LINE_TYPES = {
     # The 32X overhang retains the receiving sector's light.
     100: 101, 101: 0, 105: 105, 120: 120, 160: 160, 170: 170,
     178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
-    221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 504, 250: 510, 251: 530,
+    221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 0, 250: 510, 251: 530,
     254: 0,  # Slide collision handled by world.lua, not an SRB2 bustable FOF.
 }
 # The v0.2a maps retain the low byte of some PC actions that the cartridge
@@ -19,7 +19,14 @@ INACTIVE_LINES = {
     "X5": {1, 20, 22, 32, 34, 140, 158, 226, 227},
     "X7": {252},
 }
-SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 6, 7: 7, 13: 13, 64: 64, 80: 80, 255: 0}
+# P_PlayerInSpecialSector in p_spec.c handles only 1, 2, 4, 6, 64 and 80.
+# Its 6 kills on floor contact without SRB2's camera tilt. The cartridge
+# ignores 7 and 13, which SRB2 reads as a death pit and a ramp sector.
+# Special Stage 6 surrounds most of its spheres with a type 7 floor.
+AMBUSH = 8
+FLOATING_ITEMS = {300, 312, 1706}  # ring, token, blue sphere
+HORIZONTAL_SPRINGS = {558, 559}
+SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 7, 7: 0, 13: 0, 64: 64, 80: 80, 255: 0}
 
 
 def pwad(entries):
@@ -114,7 +121,8 @@ def active_things(slot, parts):
     return [thing for thing in records(parts, "THINGS", "<hhHHH") if (thing[3] & 4095) not in skipped]
 
 
-def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None):
+def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None,
+                scrollers=None):
     def translate(table, kind, code):
         if code not in table:
             warnings.add(f"{slot}: disabled unknown {kind} special {code}")
@@ -143,6 +151,13 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                 options = 32 << 4
                 # Offset 53 hidden tics of title rotation during the emblem.
                 angle = (angle - 22) % 360
+        elif thing_type in FLOATING_ITEMS:
+            # p_mobj.c floats rings, tokens and spheres 24 units only when
+            # their Z is 0. SRB2's binary format floats them when Ambush is set.
+            options = (options & ~AMBUSH) | (AMBUSH if not options >> 4 else 0)
+        elif thing_type in HORIZONTAL_SPRINGS:
+            # The cartridge never raises these. SRB2 adds 16 with Ambush.
+            options &= ~AMBUSH
         thing_data += pack("<hhHHH", x, y, angle, kind, options)
 
     linedefs = bytearray()
@@ -236,6 +251,28 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             floor = min((s[0] for s in sectors if s[-1] == tag), default=sectors[control][0])
             if floor < sectors[control][0]:
                 sectors[control] = (floor, *sectors[control][1:])
+        if code == 249:
+            # T_ScrollTex moves the front texture by the tagged sector's
+            # floor and ceiling heights every tick. world.lua runs it.
+            if scrollers is not None and tag:
+                scrollers.append(i)
+        if code in (250, 251) and not any(sector[-1] == tag for sector in sectors):
+            # P_StartScrollFlat never runs without a tagged sector. MAPX5
+            # has three such lines, too long for SRB2's offset speed.
+            code = 0
+        if code in (250, 251) and tag:
+            # T_ScrollFlat moves the flat by the line's dx/dy texels each
+            # 30 Hz tick. Flats are doubled, and P_InnerCheckConveyor carries
+            # at twice dx/dy units. SRB2 scrolls (speed/32) units per tick
+            # along the line, taking speed from the offset with ML_EFFECT6.
+            length = math.hypot(*(u-v for u, v in zip(vertices[b], vertices[a])))
+            speed = round(32*2*length*30/35)
+            if not -2048 <= speed < 2048:
+                raise ValueError(f"{slot}: line {i} scrolls too fast")
+            sector, index, low_y, xy = sides[front]
+            sides.append((sector, index, low_y, (xy & ~4095) | (speed & 4095)))
+            front = len(sides) - 1
+            bits |= 8192  # ML_EFFECT6
         if code in (215, 221):
             # Provide a private sidedef so a shared texture is not overwritten.
             actions[len(sides)] = (b"X32DROP" if code == 215 else b"X32FOCUS", b"-", b"-")

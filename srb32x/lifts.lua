@@ -11,6 +11,8 @@ addHook("MapLoad",function()
             delay=delay, up=up, start=sec.floorheight}
     end
 end)
+-- Clients joining from a net save skip MapLoad.
+addHook("NetVars",function(net) lifts = net(lifts) end)
 
 addHook("ThinkFrame",function()
     if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end

@@ -14,9 +14,15 @@ local view = {
     RandomKey = function() return 127 end,
     RandomRange = function(a,b) return b end,
 }
+-- The HUD draws only on its own title map. Present the credits map as it.
+local mapName = G_BuildMapName
+local function G_BuildMapName(map)
+    local name = mapName(map)
+    return name == "MAPXC" and "MAPXT" or name
+end
 local function checkTitle(draw)
     addHook("MapLoad",function()
-        if G_BuildMapName(gamemap) != "MAPXC" then return end
+        if mapName(gamemap) != "MAPXC" then return end
         local function render(time)
             patches,fade,color,leveltime = {},0,nil,time
             draw(view)

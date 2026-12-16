@@ -133,18 +133,41 @@ def clock_ratio(gme, data, tempo=1.0):
     return (onset(441000)-onset(0))/441000
 
 
-def percussion(events, drums, ticks, loop):
-    # Accumulate at the native PWM sample rate. Wrap the tail of the last
-    # instrument into the loop so a cymbal isn't cut off at the seam.
+# SRB2 plays these jingles once, although their VGM loops from the start.
+ONCE = {"_DROWN", "_GOVER"}
+
+
+def extend(events, drums, ticks, loop):
+    """Make room for drum tails that ring past the end of the song.
+
+    The cartridge mixer keeps playing a sample when the song loops, so a
+    tail overlaps the next pass. Render that pass's opening for as long as
+    the longest tail and move the loop point forward by the same amount.
+    The first pass then has no tail at the loop point. A song played once
+    simply ends after its last tail. Returns the length, loop and events.
+    """
+    count = (ticks+1)//2
+    tail = max([tick//2 + len(drums[index]) - count for tick, index, _, _ in events] + [0])
+    if not tail:
+        return ticks, loop, events
+    extra = 2*tail
+    if loop is None:
+        return ticks+extra, None, events
+    extra = min(extra, ticks-loop)
+    again = [(tick+ticks-loop, *rest) for tick, *rest in events
+             if loop <= tick < loop+extra]
+    return ticks+extra, loop+extra, events+again
+
+
+def percussion(events, drums, ticks):
+    # Accumulate at the native PWM sample rate.
     count = (ticks+1)//2
     out = array("i", [0]) * (2*count)
     for tick, index, volume, pan in events:
         left, right = volume*min(128,256-pan), volume*min(128,pan)
         for j, sample in enumerate(drums[index], tick//2):
             if j >= count:
-                if loop is None:
-                    break
-                j = loop//2 + (j-count) % (count-loop//2)
+                break
             out[2*j] += (sample*left) >> 14
             out[2*j+1] += (sample*right) >> 14
     pcm = array("f", (v/32768 for v in out))
@@ -153,23 +176,47 @@ def percussion(events, drums, ticks, loop):
     return pcm.tobytes()
 
 
-def render(gme, data, drums, codec, tempo):
+def join_loop(chip, ticks, loop, total):
+    """Blend the chip render into its loop and append the second pass.
+
+    The last ~3 ms fade toward the samples just before the loop point, so
+    the jump back is continuous. The beat and the song length are unchanged.
+    Any extension repeats the loop's opening, where the drum tails land.
+    """
+    pcm = array("h", chip)
+    if sys.byteorder == "big":
+        pcm.byteswap()
+    n = min(128, loop, ticks-loop)
+    for i in range(n):
+        weight = (i+1)/(n+1)
+        for c in (0, 1):
+            a, b = pcm[2*(ticks-n+i)+c], pcm[2*(loop-n+i)+c]
+            pcm[2*(ticks-n+i)+c] = round(a + (b-a)*weight)
+    pcm.extend(pcm[2*loop:2*(loop+total-ticks)])
+    if sys.byteorder == "big":
+        pcm.byteswap()
+    return pcm.tobytes()
+
+
+def render(gme, data, drums, codec, tempo, name=None):
     music, ticks, loop, events = split_music(data)
+    if name in ONCE:
+        loop = None
+    total, extended, events = extend(events, drums, ticks, loop)
     chip = synth(gme, music, ticks, tempo)
+    if loop is None:
+        chip += bytes(4*(total-ticks))
+    else:
+        chip = join_loop(chip, ticks, loop, total)
+    ticks, loop = total, extended
     with tempfile.TemporaryDirectory() as directory:
         pwm = Path(directory)/"pwm.pcm"
-        pwm.write_bytes(percussion(events, drums, ticks, loop))
+        pwm.write_bytes(percussion(events, drums, ticks))
         # The loudest combined peak in v0.2a is +3.03 dBFS (Castle Eggman).
         # Leave one dB for codec overshoot without changing transient dynamics.
         # Keep the FM bandwidth even when the second input is 22.05 kHz.
         mix = ("[1:a]aresample=44100[pwm];[0:a][pwm]"
                "amix=inputs=2:duration=first:normalize=0,volume=-4dB")
-        if loop:
-            # Join the last ~3 ms to the samples immediately BEFORE the
-            # loop point. The beat, intro and total length stay in place.
-            n = min(128, loop, ticks-loop)
-            mix += (f",asplit[full][intro];[intro]atrim=start_sample={loop-n}:end_sample={loop},"
-                    f"asetpts=PTS-STARTPTS[lead];[full][lead]acrossfade=ns={n}")
         cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                "-f", "f32le", "-ar", "22050", "-ac", "2", "-i", str(pwm), "-filter_complex",
                mix, "-fflags", "+bitexact"]
@@ -178,6 +225,10 @@ def render(gme, data, drums, codec, tempo):
             if loop is not None:
                 cmd += ["-metadata", f"LOOPPOINT={loop}", "-metadata", f"LOOPSTART={loop}"]
         elif codec == "opus":
+            # Pin the resampled length, which SRB2 loops by sample count.
+            end = round(ticks*48000/44100)
+            cmd[cmd.index(mix)] = (mix + f",aresample=48000,atrim=end_sample={end},"
+                                   f"apad=whole_len={end}")
             cmd += ["-c:a", "libopus", "-ar", "48000", "-b:a", "112k"]
             if loop is not None:
                 # SRB2 assumes 44.1 kHz for LOOPPOINT. Give it milliseconds
@@ -192,15 +243,25 @@ def render(gme, data, drums, codec, tempo):
     return proc.stdout
 
 
+def drum_bank(lumps):
+    """The 32X percussion samples, keyed by their VGM instrument number."""
+    return {i: decode_adpcm(lump.read(), 22050) for i, lump in enumerate(group(lumps, "DS"), 1)
+            if lump.name.startswith("DR") and lump.read().startswith(b"RIFF")}
+
+
+def song_layout(data, drums, name):
+    """The rendered length and loop point, in 44.1 kHz samples."""
+    _, ticks, loop, events = split_music(data)
+    total, loop, _ = extend(events, drums, ticks, None if name in ONCE else loop)
+    return total, loop
+
+
 def audio(lumps, files, music_codec):
     gme = load_gme()
-    drums = {}
-    for i, lump in enumerate(group(lumps, "DS"), 1):
+    drums = drum_bank(lumps)
+    for lump in group(lumps, "DS"):
         data = lump.read()
-        if lump.name.startswith("DR"):
-            if data.startswith(b"RIFF"):
-                drums[i] = decode_adpcm(data, 22050)
-        else:
+        if not lump.name.startswith("DR"):
             name = lump.name.replace("S3K_", "DSS3K")
             # Some builds of SDL_mixer cannot load the cartridge's ADPCM.
             samples = decode_adpcm(data)
@@ -228,9 +289,9 @@ def audio(lumps, files, music_codec):
             data = decompress(lump.read())
             if tempo is None:
                 tempo = clock_ratio(gme, data)
-            song = render(gme, data, drums, music_codec, tempo)
+            song = render(gme, data, drums, music_codec, tempo, music_id(lump.name))
             files[f"Music/O_{music_id(lump.name)}.ogg"] = song
             if lump.name == "VGM_1UP":
                 # SRB2's Sound setting uses the effect decoder even for a jingle.
                 files["Sounds/DSONEUP.ogg"] = (song if music_codec == "vorbis"
-                                               else render(gme, data, drums, "vorbis", tempo))
+                                               else render(gme, data, drums, "vorbis", tempo, "_1UP"))

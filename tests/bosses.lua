@@ -60,7 +60,12 @@ addHook("ThinkFrame",function()
         end
     end
     if leveltime > 495 and not opened and consoleplayer.exiting then opened = leveltime end
-    if leveltime > 495 and S_SoundPlaying(consoleplayer.mo,sfx_pop) then pop = true end
+    -- p_base.c plays the pop from the capsule itself.
+    if leveltime > 495 and not pop then
+        for mo in mobjs.iterate() do
+            if S_SoundPlaying(mo,sfx_pop) then pop = true break end
+        end
+    end
     if leveltime == 495 then
         local first = gamemap == spstage_start+2
         for _,frame in ipairs(first and {1,4,7,9,12,15,17,18,19,20,21} or {0,1,2,3,5,6}) do
@@ -128,6 +133,8 @@ for kind in pairs(species) do
     end,kind)
 end
 addHook("MobjSpawn",function(mo)
+    -- A fleeing boss also scatters explosions within its own radius.
+    if boss and boss.valid and R_PointToDist2(boss.x,boss.y,mo.x,mo.y) <= 2*boss.radius then return end
     if opened then blasts[#blasts+1] = {x=mo.x,y=mo.y,time=leveltime-opened} end
 end,MT_EXPLODE)
 addHook("PostThinkFrame",function()

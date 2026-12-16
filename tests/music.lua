@@ -5,7 +5,8 @@ addHook("ThinkFrame",function()
     if not consoleplayer or gamemap != spstage_start+1 then return end
     local t, name = leveltime,S_MusicName():upper()
     if t == 10 then
-        if name != "32GFZ2" or abs(S_GetMusicLoopPoint()-6200) > 3 then
+        -- The loop starts after the cymbal tails that ring past the source loop.
+        if name != "32GFZ2" or abs(S_GetMusicLoopPoint()-6737) > 3 then
             print("32X FAIL GFZ2 music loop point")
         end
         S_SetMusicPosition(89200)

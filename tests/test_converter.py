@@ -12,7 +12,8 @@ import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
 from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky_mix, sky_rows
-from srb32x.audio import audio, clock_ratio, decode_adpcm, load_gme, music_id, percussion, split_music
+from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
+                          percussion, song_layout, split_music)
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
 from srb32x.skies import _patch, _trim_layers
@@ -177,17 +178,25 @@ class CodecTests(unittest.TestCase):
         # DAC off means FM channel 6 stays available.
         self.assertEqual(music[128:], bytes([0x52, 0x2b, 0, 0x77, 0x66]))
         self.assertEqual(struct.unpack_from("<I", music, 28)[0]+28, 128)
-        pcm = percussion(events, {1: [256, -256]}, ticks, loop)
+        pcm = percussion(events, {1: [256, -256]}, ticks)
         self.assertEqual(struct.unpack("<8f", pcm), (1/256, 1/256, -1/256, -1/256, 0, 0, 0, 0))
 
     def test_looping_stereo_percussion(self):
-        events = [(4, 1, 64, 0), (0, 1, 64, 255)]
-        pcm = percussion(events, {1: [256, 512]}, 6, 2)
-        # Left drum tail falls on the loop start, not the intro.
-        self.assertEqual(tuple(v*32768 for v in struct.unpack("<6f", pcm)), (1, 128, 258, 256, 128, 0))
+        events = [(4, 1, 64, 0), (2, 1, 64, 255)]
+        drums = {1: [256, 512]}
+        # The left drum rings one PWM sample past the end. The first pass
+        # stays clean. The second pass starts with the tail over the drum
+        # at the loop point, and the loop moves forward to match.
+        ticks, loop, events = extend(events, drums, 6, 2)
+        self.assertEqual((ticks, loop, events[2:]), (8, 4, [(6, 1, 64, 255)]))
+        pcm = percussion(events, drums, ticks)
+        self.assertEqual(tuple(v*32768 for v in struct.unpack("<8f", pcm)),
+                         (0, 0, 1, 128, 130, 256, 257, 128))
+        # A jingle played once simply ends after the tail.
+        self.assertEqual(extend([(4, 1, 64, 0)], drums, 6, None)[:2], (8, None))
 
     def test_percussion_headroom(self):
-        pcm = percussion([(0, 1, 64, 128)]*3, {1: [30000]}, 2, None)
+        pcm = percussion([(0, 1, 64, 128)]*3, {1: [30000]}, 2)
         self.assertEqual(struct.unpack("<2f", pcm), (45000/32768, 45000/32768))
 
     def test_reject_matrix(self):
@@ -220,7 +229,8 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<hh", lumps["SIDEDEFS"]), (-1, -2))
         self.assertEqual(lumps["SIDEDEFS"][4:28:8], b"TBM")
         self.assertEqual(list(struct.iter_unpack("<hhHHH", lumps["THINGS"])),
-                         [(1, 2, 90, 1, 0), (6, 7, 0, 300, 1)])
+                         # The cartridge floats rings at z 0 by 24 units; SRB2 does that via Ambush.
+                         [(1, 2, 90, 1, 0), (6, 7, 0, 300, 9)])
         self.assertEqual(struct.unpack_from("<H", lumps["SECTORS"], 22)[0], 0x2000)
         self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
         self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
@@ -233,11 +243,40 @@ class CodecTests(unittest.TestCase):
             warnings = set()
             converted = convert_map(slot, parts, {1:b"T", 2:b"M", 3:b"B"},
                                     {1:b"F", 255:b"F_SKY1"}, warnings)
-            self.assertEqual(read_pwad(converted)["THINGS"][10:], data["THINGS"][10:])
+            self.assertEqual(read_pwad(converted)["THINGS"][10:-2], data["THINGS"][10:-2])
+            self.assertEqual(read_pwad(converted)["THINGS"][-2:], b"\x09\x00")
             line = read_pwad(converted)["LINEDEFS"]
             self.assertEqual(struct.unpack("<7H", line), (0, 1, 0x45, 0, 64, 0, 0))
             expected = set() if known else {f"{slot}: disabled unknown line special {code}"}
             self.assertEqual(warnings, expected)
+
+        # P_PlayerInSpecialSector only kills in specials 6 and 7, and
+        # only 6 tilts the camera. Specials SRB2 reads as pits stay safe.
+        for special, expected in ((6, 7), (7, 0), (13, 0)):
+            sector = struct.pack("<hh5Bx", -16, 160, 1, 255, 192, special, 4)
+            parts["SECTORS"] = Lump("SECTORS", len(sector), False, memoryview(sector))
+            converted = read_pwad(convert_map("X5", parts, {1:b"T", 2:b"M", 3:b"B"},
+                                              {1:b"F", 255:b"F_SKY1"}, set()))
+            self.assertEqual(struct.unpack_from("<H", converted["SECTORS"], 22)[0], expected)
+
+        # Raised things keep their height and horizontal springs stay on the floor.
+        things = (struct.pack("<hhHHH", 1, 2, 90, 1, 0)
+                  + struct.pack("<hhHHH", 0, 0, 0, 300, 16 | 8)
+                  + struct.pack("<hhHHH", 0, 0, 0, 558, 8))
+        parts["THINGS"] = Lump("THINGS", len(things), False, memoryview(things))
+        # A 16-unit conveyor carries 2*16 units per 30 Hz tick. SRB2 moves
+        # (offset/32) units per 35 Hz tick when ML_EFFECT6 is set.
+        vertices = struct.pack(">hhhh", 0, 0, 16, 0)
+        parts["VERTEXES"] = Lump("VERTEXES", 8, False, memoryview(vertices))
+        flags = struct.pack(">HBB", 0, 251, 4)
+        parts["LDFLAGS"] = Lump("LDFLAGS", 4, False, memoryview(flags))
+        converted = read_pwad(convert_map("X5", parts, {1:b"T", 2:b"M", 3:b"B"},
+                                          {1:b"F", 255:b"F_SKY1"}, set()))
+        self.assertEqual([t[4] for t in struct.iter_unpack("<hhHHH", converted["THINGS"])], [0, 16, 0])
+        line = struct.unpack("<7H", converted["LINEDEFS"])
+        self.assertEqual((line[2] & 8192, line[3], line[5]), (8192, 530, 1))
+        self.assertEqual(struct.unpack_from("<h", converted["SIDEDEFS"], 30)[0], 878)
+        self.assertEqual(struct.unpack_from("<h", converted["SIDEDEFS"], 0)[0], -1)
 
     def test_shared_sky_patch(self):
         data = _patch([bytes([c, 255, c]) for c in (7, 8, 255, 0)])
@@ -301,6 +340,7 @@ class CodecTests(unittest.TestCase):
 @unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
 class DemoTests(unittest.TestCase):
     def check_track_lengths(self, lumps, files, rate):
+        drums = drum_bank(lumps)
         for lump in lumps:
             if not lump.name.startswith("VGM_"):
                 continue
@@ -308,7 +348,7 @@ class DemoTests(unittest.TestCase):
             if key not in files:
                 continue
             song = files[key]
-            _, ticks, loop, _ = split_music(decompress(lump.read()))
+            ticks, loop = song_layout(decompress(lump.read()), drums, music_id(lump.name))
             # The final Ogg page records the exact end sample. Opus counts
             # its decoder delay there too. A blend must not shorten a loop.
             end = struct.unpack_from("<Q", song, song.rindex(b"OggS")+6)[0]
@@ -336,7 +376,8 @@ class DemoTests(unittest.TestCase):
         audio([lump for lump in lumps if not lump.name.startswith("VGM_") or lump.name in tracks],
               files, "opus")
         self.check_track_lengths(lumps, files, 48000)
-        for key, ms, sample in (("32GFZ1", 3633, 174400), ("32GFZ2", 6200, 297600),
+        # The source loops at 160230 and 273420. Cymbal tails move them on.
+        for key, ms, sample in (("32GFZ1", 4153, 199364), ("32GFZ2", 6737, 323365),
                                 ("32BOSS", 24950, 1197600), ("_1UP", 17, 800)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertEqual(track[28:38], b"OpusHead\x01\x02")  # version 1, stereo
@@ -357,7 +398,9 @@ class DemoTests(unittest.TestCase):
         stages = maps(lumps)
         for name, counts in (
             ("MAP01", {200: 1}), ("MAP02", {200: 2}),
-            ("MAP05", {1: 3, 20: 12, 22: 4, 32: 4, 34: 4, 140: 16, 158: 13, 226: 6, 227: 8}),
+            # The three scrolling floors in MAP05 have no tagged sector.
+            ("MAP05", {1: 3, 20: 12, 22: 4, 32: 4, 34: 4, 140: 16, 158: 13, 226: 6, 227: 8,
+                       250: 3}),
             ("MAP10", {252: 1}),
         ):
             original = stages[name]["LDFLAGS"].read()
@@ -457,7 +500,7 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<BI", song, 39), (2, 44100))
             self.assertNotIn(b"LOOPMS=", song)
         self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O__1UP.ogg"])
-        for key, sample in (("32GFZ1", 160230), ("32GFZ2", 273420),
+        for key, sample in (("32GFZ1", 183166), ("32GFZ2", 297092),
                             ("32BOSS", 1100295), ("_1UP", 735)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertIn(f"LOOPPOINT={sample}".encode(), track)
@@ -541,7 +584,14 @@ class DemoTests(unittest.TestCase):
         self.assertIn("name = sonic32x", skin)
         self.assertIn("NextLevel = X7", soc.split("Level X6\n")[1].split("\n\n")[0])
         self.assertIn("LevelName = Castle Eggman", soc)
-        self.assertIn("NextLevel = XC", soc.split("Level X7\n")[1].split("\n\n")[0])
+        castle = soc.split("Level X7\n")[1].split("\n\n")[0]
+        self.assertIn("NextLevel = XC", castle)
+        # world.lua runs the cartridge lightning. SRB2's storm adds rain.
+        self.assertIn("Lua.X32Lightning = true", castle)
+        self.assertNotIn("Weather", soc)
+        self.assertNotIn("BonusType", soc)
+        self.assertIn(b"MAPX6={18,19,22,", files["Lua/world.lua"])
+        self.assertIn(b"MAPX7={0,40,621}", files["Lua/world.lua"])
         self.assertIn("NextLevel = Credits", soc.split("Level XC\n")[1])
         self.assertNotIn("CreditsCutscene", soc)
         self.assertIn("MAPXC", read_pwad(files["Maps/MAPXC.wad"]))

@@ -75,7 +75,7 @@ local function release()
     local animal = P_SpawnMobj(trap.x+dx,trap.y+dy,z+(P_RandomByte()&31)*F,kind)
     local rescuer = pressed.rescuer
     if rescuer.valid then animal.target = rescuer end
-    S_StartSound(animal.target or trap,sfx_pop)
+    S_StartSound(trap,sfx_pop)
 end
 
 addHook("ThinkFrame",function()
@@ -107,6 +107,90 @@ addHook("ThinkFrame",function()
         P_DoPlayerExit(p,true)
         break
     end
+end)
+
+-- p_spec.c T_ScrollTex: special 249 lines add the first tagged sector's
+-- floor (X) and ceiling (Y) height to their front offsets every 30 Hz
+-- tick. The cartridge keeps 12-bit offsets, so wrap them the same way.
+local scrolling
+local function wrap(n) return ((n & 4095) ^^ 2048) - 2048 end
+addHook("MapLoad",function()
+    scrolling = nil
+    local list = wallscrollers[G_BuildMapName(gamemap)]
+    if not list then return end
+    scrolling = {}
+    for _,i in ipairs(list) do
+        local line = lines[i]
+        for sec in sectors.iterate do
+            if sec.tag == line.tag then
+                table.insert(scrolling,{line.frontside,sec})
+                break
+            end
+        end
+    end
+end)
+addHook("NetVars",function(net) scrolling = net(scrolling) end)
+addHook("ThinkFrame",function()
+    if not scrolling or leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
+    for _,entry in ipairs(scrolling) do
+        local side,control = entry[1],entry[2]
+        local x,y = control.floorheight/F,control.ceilingheight/F
+        if x then side.textureoffset = wrap(side.textureoffset/F+x)*F end
+        if y then side.rowoffset = wrap(side.rowoffset/F+y)*F end
+    end
+end)
+
+-- SRB2 skips MapLoad for clients joining from a net save. Send the
+-- capsule and wall state with the save. The wall list is static.
+addHook("NetVars",function(net)
+    outer,button,trap,rise,pressed = net(outer),net(button),net(trap),net(rise),net(pressed)
+    walls = breakables[G_BuildMapName(gamemap)]
+end)
+
+-- p_tick.c weather 1: random close and distant strikes brighten every
+-- sky sector, then T_LightningFade dims them by 6 per tick. SRB2's
+-- storm would also add rain and its own thunder. The cartridge's
+-- copper sky flash has no SRB2 equivalent.
+local storm
+addHook("MapLoad",function()
+    storm = nil
+    local info = mapheaderinfo[gamemap]
+    if not (info and info.x32lightning) then return end
+    storm = {count=0,fading=false,skies={}}
+    for sec in sectors.iterate do
+        if sec.ceilingpic == "F_SKY1" then
+            table.insert(storm.skies,{sec,sec.lightlevel})
+        end
+    end
+end)
+addHook("NetVars",function(net) storm = net(storm) end)
+addHook("ThinkFrame",function()
+    if not storm or gamestate != GS_LEVEL then return end
+    if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
+    local chance = P_RandomKey(65536)
+    if chance < 160 then storm.count = 0x18
+    elseif chance < 560 then storm.count = 0x08 end
+    local close,count = storm.count>>4 == 1,storm.count&15
+    if count > 0 then
+        if count == 8 then
+            storm.fading = true
+            for _,sky in ipairs(storm.skies) do
+                local sec = sky[1]
+                sec.lightlevel = close and 255 or (255+sec.lightlevel)>>1
+            end
+        end
+        if close and count == 5 then S_StartSound(nil,sfx_litng1) end
+        if not close and count == 1 then S_StartSound(nil,sfx_litng2) end
+        storm.count = $-1
+    end
+    if not storm.fading then return end
+    local lit = false
+    for _,sky in ipairs(storm.skies) do
+        local sec,base = sky[1],sky[2]
+        sec.lightlevel = max(base,sec.lightlevel-6)
+        lit = $ or sec.lightlevel > base
+    end
+    storm.fading = lit
 end)
 
 -- Spring and checkpoint states can change both during collisions and
@@ -319,6 +403,8 @@ end
 local idleStart = intro
 local titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
 hud.add(function(v)
+    -- Leave another add-on's title screen alone.
+    if G_BuildMapName(gamemap) != "MAPXT" then return end
     local age = titleAge()
     local t = max(0,(age-intro)*20/TICRATE)
     if t < titleTick then

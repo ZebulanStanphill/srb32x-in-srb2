@@ -45,13 +45,17 @@ Hold **Custom 1** as 32X Sonic to drive forward. In Automatic mode, turn the cam
 
 Acceleration, turning, braking, coasting, rolling drag and spindash charging follow the 32X movement rules. Rolling starts at five units per cartridge tick. Sonic keeps his roll and momentum when landing after rolling off a ledge.
 
+A spindash starts facing the camera. **Left** and **Right** turn the charge by 2.8125° per cartridge tick, and the launch follows it. The charge revs every ten ticks, up to six times. Reversing at 12.5 units per tick or faster raises skid dust for half a second without SRB2’s skid pose. After the exit, the controls release and Sonic coasts to a stop under cartridge drag.
+
 #### Jumping
 
-A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. Water changes the jump arc, and the boost on leaving the water carries through the rest of the jump. This matters at the underwater token ledge in Greenflower Act 2.
+A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. Water changes the jump arc, and the boost on leaving the water carries through the rest of the jump. This matters at the underwater token ledge in Greenflower Act 2. Bouncing off an enemy or monitor keeps the cartridge arc.
+
+Damage throws Sonic six units per tick against his own motion, not away from the hazard, in a 6.9-unit hop (four underwater).
 
 #### Homing
 
-A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.
+A lock lasts up to four seconds, and SRB2’s lock-on marker stays hidden. A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.
 
 Hitting either Eggman boss or a Facestabber sends him back in a damaging curl. He keeps his 31-unit rolling height and has to land before homing again, even on the final hit. Either side of an Egg Guard shield cancels the lock and reverses half his vertical speed.
 
@@ -93,19 +97,19 @@ The Act 2 three-spring relay uses the cartridge launch arcs. Four lifts use the 
 
 #### Techno Hill
 
-The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height.
+The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height. Conveyors carry twice their control line’s length per cartridge tick. The Act 3 walls scroll by their control sectors’ floor and ceiling heights.
 
 #### Castle Eggman
 
-The original rotation axes drive 56 swinging hazards, 143 links and eight grab points.
+The original rotation axes drive 56 swinging hazards, 143 links and eight grab points. Lightning strikes at the cartridge’s random rate. Close strikes light the outdoor sectors fully and distant ones halfway, each with its own thunder, without SRB2’s rain. Three walls scroll by their control sector’s height.
 
 #### Boss exits
 
-Both arenas raise a capsule and yellow button after the boss dies. Landing on the button lowers it in four steps and opens the capsule. Over the next two seconds, 16 Flickies emerge. Each release plays the cartridge pop and sets off an explosion on the opposite side.
+Both arenas raise a capsule and yellow button after the boss dies. Landing on the button lowers it in four steps and opens the capsule. Over the next two seconds, 16 Flickies emerge. Each release plays the cartridge pop and sets off an explosion on the opposite side. Fleeing bosses trail the cartridge’s small explosions.
 
 #### Items and scenery
 
-Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign. The sign starts spinning as soon as the player crosses the exit sector. It cycles through seven frames at 30 Hz, rises 150 units and lands on Sonic’s face.
+Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign. Rings, tokens and spheres placed at height zero float 24 units, and sideways springs stay on the floor. Lost rings scatter in the cartridge’s pattern at its speeds. Each hit before Sonic collects a ring takes two seconds off their eight-second lifetime, down to two. The sign starts spinning as soon as the player crosses the exit sector. It cycles through seven frames at 30 Hz, rises 150 units and lands on Sonic’s face.
 
 ### Greenflower secrets
 
@@ -121,7 +125,7 @@ Touch either half of the diagonal wall at (6887, 3075) to see “Go away! Dave�
 
 ### Enemies and bosses
 
-All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz behavior routines](srb32x/enemies.lua). Each boss’s pilot and vehicle sprites retain their cartridge offsets.
+All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz behavior routines](srb32x/enemies.lua). Each boss’s pilot and vehicle sprites retain their cartridge offsets. A chain of enemies in one jump tops out at 1,000 points. A Deton’s blast uses the cartridge’s explosion and sounds.
 
 | Area | Examples of 32X behavior |
 | --- | --- |
@@ -137,7 +141,7 @@ Walls, floors, sprites and effects use the low-resolution cartridge artwork. The
 
 #### Shields and effects
 
-The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. With the Elemental Shield, 32X Sonic dives at 28 units per cartridge tick and rebounds at full impact speed off enemies and monitors. Press **Spin** again during the rebound for another stomp. Hitting bare ground ends the dive without a hop or fire burst. Other characters keep SRB2’s piercing stomp. The cartridge torch marks damaging fire where SRB2 still produces it.
+The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. 32X Sonic uses the cartridge’s shield actions, all with **Spin** while curled. Whirlwind gives one uncurled 12-unit jump and does nothing on a second **Jump**. Force stops horizontal motion but not a fall. Armageddon detonates even after a homing attack. Attraction has no dash. With the Elemental Shield, 32X Sonic dives at 28 units per cartridge tick and rebounds at full impact speed off enemies and monitors. Press **Spin** again during the rebound for another stomp. Hitting bare ground ends the dive without a hop or fire burst. Rolling leaves no fire trail. Other characters keep SRB2’s shield actions. The cartridge torch marks their damaging fire.
 
 Ring pickups and water splashes use nine frames each. Invincibility sparkles use all 32 frames. Starposts spin for 23 ticks before flashing. Defeated robots release a Flicky from halfway up the body. The four species use their cartridge speeds, jumps and animation cycles and turn toward the rescuer when they land. 32X Sonic leaves an afterimage when homing and no trail when spinning.
 
@@ -163,7 +167,7 @@ With rolling demos enabled, 18 seconds of inactivity starts the three 30-second 
 
 #### Audio
 
-The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. 32X Sonic has his own jump, roll, dash, skid, homing, gasp and damage sounds. Other characters keep their own sounds. Shared objects such as springs and rings use cartridge sounds for everyone. Music uses the source loop points, blends the final 2.9 milliseconds into the approach to each loop and resumes after jingles.
+The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. 32X Sonic has his own jump, roll, dash, skid, homing, gasp and damage sounds. Other characters keep their own sounds. Shared objects such as springs and rings use cartridge sounds for everyone. Music keeps the source loops and resumes after jingles. Where drum hits ring past the loop end, the track plays on into a second pass and the loop starts later by the same amount, so the tails finish instead of cutting off. The final 2.9 milliseconds blend into the loop. The drowning and game-over jingles play once.
 
 #### Credits
 
@@ -292,6 +296,13 @@ These checks cover missing handlers, targets and trigger sources. They do not es
 
 Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 
+These differences are known:
+
+- SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
+- Conveyors take about half a second to reach speed and settle 4% below the cartridge speed. The cartridge carries at full speed at once.
+- Lightning does not brighten the sky layers.
+- Moving floors and crushers in Techno Hill Act 2 run about 17% fast.
+
 ### Renderer switches
 
 SRB2 can pause on the first switch to OpenGL, especially while it builds the palette lookup table. The title, Greenflower and Special Stages 1 and 3 use preconverted sky patches so the renderer can skip decoding a full panorama from PNG. Each renderer also builds moving skies as the camera reaches new heights, which can cause brief stutters even after the switch. The converter skips the parts of each layer that are always hidden. Castle Eggman and Special Stages 4 and 5 reuse the identical halves of their panoramas.
@@ -302,4 +313,4 @@ Some graphics, effects and music also replace SRB2 resources outside the convert
 
 ### Test coverage
 
-The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) checks complete animation cycles, all five sign exits, both bosses, camera modes and setpieces. It follows all three title demos tick by tick and checks for a return to the title after each one. Each special-stage test supplies all but the last sphere and verifies the final pickup, timer, award and music. The credits test covers every card and emerald combination. Full campaign completion on every route and multiplayer playthroughs remain unverified.
+The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) checks complete animation cycles, all five sign exits, both bosses, camera modes and setpieces. It follows all three title demos tick by tick and checks for a return to the title after each one. Each special-stage test supplies all but the last sphere and verifies the final pickup, timer, award and music. The credits test covers every card and emerald combination. Some checks set object states or follow recorded routes, so they test presentation rather than behavior. Damage, death, drowning, extra lives, shield loss, token entry, the tally and saving have no automated checks. Full campaign completion on every route and multiplayer playthroughs remain unverified.

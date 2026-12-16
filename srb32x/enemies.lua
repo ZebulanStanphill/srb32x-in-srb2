@@ -152,8 +152,11 @@ local function deton(mo, s)
         S_StartSound(mo,sfx_deton)
     end
     if d < 16*F then
+        -- A_MineExplode adds a centre blast and a second sound to the ring.
         P_RadiusAttack(mo,mo,32*F)
-        S_StartSound(mo,sfx_s3kb4)
+        local blast = P_SpawnMobjFromMobj(mo,0,0,0,MT_SONIC3KBOSSEXPLODE)
+        S_StartSound(blast,sfx_s3kb4)
+        S_StartSound(blast,sfx_s3k6c)
         for i=1,8 do
             P_SpawnMobjFromMobj(mo,P_RandomRange(-63,63)*F,P_RandomRange(-63,63)*F,
                 P_RandomRange(-63,63)*F,MT_SONIC3KBOSSEXPLODE)
@@ -451,6 +454,23 @@ local function bossFrame(mo)
     mo.sprite = first and SPR_XGGM or SPR_XGGN
     local frame = min(mo.frame & FF_FRAMEMASK, first and 21 or 6)
     mo.frame = ($ & ~FF_FRAMEMASK) | frame
+end
+
+-- p_inter.c caps an enemy chain at 1000 points. SRB2 pays 10000 from
+-- the fifteenth enemy, so hold its counter at the last 1000 step.
+addHook("MobjDeath",function(mo,inflictor,source)
+    if campaign() and mo.flags & MF_ENEMY and source and source.valid and source.player then
+        source.player.scoreadd = min($,14-mo.info.spawnhealth)
+    end
+end)
+
+-- info.c alternates the fleeing bosses' explosions: FLEE1 passes
+-- MT_EXPLODE to A_BossScream and FLEE2 keeps the S3K default.
+function A_BossScream(actor,var1,var2)
+    if campaign() and (actor.state == S_EGGMOBILE_FLEE1 or actor.state == S_EGGMOBILE2_FLEE1) then
+        var2 = MT_EXPLODE
+    end
+    super(actor,var1,var2)
 end
 
 -- A_BossScream also emits a two-tic spark at the supplied height.

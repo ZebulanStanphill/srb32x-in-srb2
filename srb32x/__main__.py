@@ -87,10 +87,16 @@ def header(name, fields):
     if name == "MAP10":
         values["NextLevel"] = "XC"
     if "afterbossmusic" in fields:
-        values.update(MusicPostBoss=music_id(fields["afterbossmusic"]), BonusType="Boss",
+        # st_inter.c awards the usual time and ring bonuses after a boss.
+        # SRB2's Boss type would add a guard bonus with its own graphic.
+        values.update(MusicPostBoss=music_id(fields["afterbossmusic"]),
                       WarningTitle="true", StartRings=10)
     if "weather" in fields:
-        values.update(Weather=int(fields["weather"]))
+        if int(fields["weather"]) != 1:
+            raise ValueError(f"{name}: unsupported weather {fields['weather']}")
+        # p_tick.c weather 1 is lightning without rain. SRB2's storm adds
+        # rain and its own thunder, so world.lua runs the cartridge version.
+        values["Lua.X32Lightning"] = "true"
     return f"Level {slot}\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
 
 
@@ -108,9 +114,13 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     triggers = []
     secrets = []
     platforms = []
+    scrolling = []
     for name, slot in SLOTS.items():
-        breaks, contacts, lifts = [], [], []
-        files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings, breaks, contacts, lifts)
+        breaks, contacts, lifts, scrollers = [], [], [], []
+        files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings,
+                                                   breaks, contacts, lifts, scrollers)
+        if scrollers:
+            scrolling.append(f"MAP{slot}={{" + ",".join(map(str, scrollers)) + "}")
         if lifts:
             platforms.append(f"MAP{slot}={{" + ",".join(lifts) + "}")
         if contacts:
@@ -119,6 +129,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
         if breaks:
             triggers.append(f"MAP{slot}={{" + ",".join(breaks) + "}")
     data = "local breakables = {\n" + ",\n".join(triggers) + "\n}\n"
+    data += "local wallscrollers = {\n" + ",\n".join(scrolling) + "\n}\n"
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     files["Lua/objects.lua"] = (HERE/"objects.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"

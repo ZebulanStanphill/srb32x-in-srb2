@@ -236,33 +236,77 @@ addHook("TouchSpecial",function(shield,mo)
     mo.player.homing = 0
 end,MT_EGGSHIELD)
 
--- Skip SRB2's piercing stomp and ground fire. An ordinary attacking
--- jump already reflects full downward speed on enemies and monitors.
-local function elemental(p)
-    return (p.powers[pw_shield] & SH_NOSTACK) == SH_ELEMENTAL and not p.powers[pw_super]
+-- S_SKIN disables SRB2's shield actions, its Attraction dash and its
+-- second-jump Whirlwind. These are P_MovePlayer's, all on a fresh Spin
+-- while curled. Skip SRB2's piercing stomp and ground fire. An ordinary
+-- attacking jump already reflects full downward speed on enemies and monitors.
+local function shieldAction(p, mo)
+    if p.powers[pw_super] then return false end
+    local shield = p.powers[pw_shield] & SH_NOSTACK
+    if shield == SH_ARMAGEDDON then
+        -- The cartridge detonates even after a homing attack.
+        P_BlackOw(p)
+    elseif shield == SH_WHIRLWIND and not (p.pflags & PF_THOKKED) then
+        -- An uncurled 12-unit jump at 30 Hz, vulnerable and without homing.
+        p.pflags = ($ & ~(PF_JUMPED|PF_SPINNING|PF_STARTJUMP))|PF_THOKKED
+        mo.state = S_PLAY_FALL
+        mo.x32jump = {v=12*FRACUNIT,recoil=true,cut=true,left=TICRATE,remainder=0}
+        S_StartSound(mo,sfx_wdjump)
+    elseif (p.powers[pw_shield] & ~(SH_FORCEHP|SH_STACK)) == SH_FORCE
+    and not (p.pflags & PF_THOKKED) then
+        -- Stop dead horizontally and keep falling. SRB2 also stops the fall.
+        p.pflags = $|PF_THOKKED
+        -- move() resumes from rmom, which P_MovePlayer took before this.
+        mo.momx,mo.momy,p.rmomx,p.rmomy,mo.x32move = 0,0,0,0,nil
+        if mo.x32jump then mo.x32jump.recoil = true end
+        S_StartSound(mo,sfx_ngskid)
+        local flash = P_SpawnMobj(mo.x,mo.y,mo.z,MT_GHOST)
+        if flash and flash.valid then flash.state = S_FORC21 end
+    elseif shield == SH_ELEMENTAL and not (mo.x32jump and mo.x32jump.slam and mo.momz < 0) then
+        -- Elemental can stomp again after a rebound, even with homing spent.
+        p.pflags = ($ & ~(PF_SPINNING|PF_STARTJUMP|PF_NOJUMPDAMAGE))|PF_THOKKED
+        mo.momx,mo.momy,p.rmomx,p.rmomy,mo.x32move = 0,0,0,0,nil
+        P_SetObjectMomZ(mo,-28*FRACUNIT*HZ/TICRATE,false)
+        mo.x32jump = {slam=true,cut=true,left=TICRATE,remainder=0}
+        S_StartSound(mo,sfx_x3243)
+    else
+        return false
+    end
+    return true
 end
-addHook("ShieldSpecial",function(p)
-    if p.mo.skin == "sonic32x" and elemental(p) then return true end
-end)
 
--- A fresh Spin cancels homing without refunding it. Elemental can
--- stomp again after a rebound, even with the homing attack spent.
+-- A fresh Spin also cancels homing without refunding it.
 addHook("JumpSpinSpecial",function(p)
     local mo = p.mo
     if mo.skin != "sonic32x" or p.pflags & PF_SPINDOWN then return end
+    local used = shieldAction(p, mo)
     if p.homing or mo.x32lock then
         p.homing,mo.tracer,mo.x32lock = 0,nil,nil
         S_StartSound(mo,sfx_x32ngs)
     end
-    if not elemental(p) then return end
-    if mo.x32jump and mo.x32jump.slam and mo.momz < 0 then return true end
-    p.pflags = ($ & ~(PF_SPINNING|PF_STARTJUMP|PF_NOJUMPDAMAGE))|PF_THOKKED
-    mo.momx,mo.momy = 0,0
-    P_SetObjectMomZ(mo,-28*FRACUNIT*HZ/TICRATE,false)
-    mo.x32jump = {slam=true,cut=true,left=TICRATE,remainder=0}
-    S_StartSound(mo,sfx_x3243)
-    return true
+    if used then return true end
 end)
+
+-- The cartridge shows no lock-on marker, and has no Elemental fire trail.
+-- Markers are scenery, and SRB2 names their player only after spawning.
+local markers = {}
+addHook("MobjSpawn",function(marker) markers[#markers+1] = marker end,MT_LOCKON)
+addHook("PostThinkFrame",function()
+    for i,marker in ipairs(markers) do
+        local p = marker.valid and marker.drawonlyforplayer
+        if p and p.mo and p.mo.valid and p.mo.skin == "sonic32x" then
+            marker.flags2 = $|MF2_DONTDRAW
+        end
+        markers[i] = nil
+    end
+end)
+addHook("MobjThinker",function(fire)
+    local owner = fire.target
+    if owner and owner.valid and owner.player and owner.skin == "sonic32x" then
+        P_RemoveMobj(fire)
+        return true
+    end
+end,MT_SPINFIRE)
 
 -- SRB32X treats both grab-chain sizes as spinning carries. Grab only
 -- on descent, then let the engine move the player with the chain.
@@ -304,8 +348,9 @@ local function homeToChain(p,mo)
     return true
 end
 
+-- P_PlayerThink kills the controls while exiting, but movement goes on.
 local function active(p, mo)
-    return mo.health and not p.spectator and not p.exiting
+    return mo.health and not p.spectator
         and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
         and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
         and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
@@ -323,10 +368,14 @@ end
 addHook("PreThinkFrame",function()
     for p in players.iterate do
         local cmd,mo = p.cmd,p.mo
+        if p.exiting and mo and mo.valid and mo.skin == "sonic32x" then
+            cmd.forwardmove,cmd.sidemove,cmd.buttons = 0,0,0
+            continue
+        end
         if not (cmd.buttons & BT_CUSTOM1) or cmd.forwardmove or cmd.sidemove then continue end
         if not mo or not mo.valid or mo.skin != "sonic32x" or not active(p,mo)
         or p.homing or mo.x32lock or mo.standingslope or p.pflags & PF_SPINNING then continue end
-        if not inputLocked(mo) then cmd.forwardmove = 50 end
+        if not inputLocked(mo) then cmd.forwardmove,mo.x32pedal = 50,leveltime end
     end
 end)
 
@@ -366,6 +415,10 @@ addHook("ThinkFrame", function()
                 mo.momx,mo.momy = mo.momx*2,mo.momy*2
             end
             roll(p,mo)
+        end
+        -- P_PlayerHitFloor ends the score chain unless Sonic stays rolling.
+        if mo.eflags & MFE_JUSTHITFLOOR and not (p.pflags & PF_SPINNING) then
+            p.scoreadd = 0
         end
         if not mo.health or p.powers[pw_carry] or P_IsObjectOnGround(mo)
         or P_PlayerInPain(p) then
@@ -421,7 +474,8 @@ local function vertical(p, mo)
         j.v = mo.momz*TICRATE/HZ
     elseif (j.slam or j.recoil) and j.expected == nil then
         -- Contacts can run on either side of this tic's vertical movement.
-        j.v = mo.momz*TICRATE/HZ
+        -- A Whirlwind jump sets its cartridge velocity directly.
+        if j.v == nil then j.v = mo.momz*TICRATE/HZ end
     elseif j.launch != nil and mo.momz == j.launch then
         j.launch = nil -- spring fired after movement, first step still pending
         return
@@ -437,6 +491,11 @@ local function vertical(p, mo)
         -- instead, retaining our gravity clock for the rest of the arc.
         j.v = FixedMul(j.v,111855)
         j.left = TICRATE
+    elseif j.expected < 0 and mo.momz > 0 and abs(mo.momz+j.expected) <= 2*abs(gravity) then
+        -- An enemy or monitor reversed the descent, before or after this
+        -- tic's gravity. P_TouchSpecialThing reverses the 30 Hz velocity, so
+        -- keep the cartridge arc instead of SRB2's lower 35 Hz rebound.
+        j.v,j.left,j.remainder,j.cut,j.pending = mo.momz*TICRATE/HZ,TICRATE,0,true,false
     elseif mo.momz != j.expected then
         -- The engine hit a ceiling or applied another external impulse.
         mo.x32jump = nil
@@ -545,9 +604,67 @@ addHook("ShouldDamage",function(mo,inflictor,source,damage,kind)
     and fitGap(mo.player,mo) then return false end
 end,MT_PLAYER)
 
+local function step()
+    return leveltime*HZ/TICRATE != (leveltime-1)*HZ/TICRATE
+end
+
+-- P_MovePlayer's skid is only dust and a sound: no skid state, and only
+-- above 12.5 units per tick with the controls more than 90 degrees back.
+local function skid(p, mo)
+    if not step() then return end
+    local cmd,t = p.cmd,max(0,(mo.x32skid or 0)-1)
+    if P_IsObjectOnGround(mo) and not (p.pflags & (PF_JUMPED|PF_SPINNING)) then
+        if t > 0 then
+            if t & 1 then
+                local dust = P_SpawnMobj(mo.x,mo.y,mo.z,MT_SPINDUST)
+                if dust and dust.valid then P_SetObjectMomZ(dust,FRACUNIT*HZ/TICRATE,false) end
+            end
+        -- ControlDirection ignores the pedal's added forward input.
+        elseif (cmd.forwardmove or cmd.sidemove) and mo.x32pedal != leveltime
+        and P_AproxDistance(p.rmomx,p.rmomy)*TICRATE/HZ >= 25*FRACUNIT/2 then
+            local input = (cmd.angleturn<<16)
+                + R_PointToAngle2(0,0,cmd.forwardmove*FRACUNIT,-cmd.sidemove*FRACUNIT)
+            local turn = input - R_PointToAngle2(0,0,p.rmomx,p.rmomy)
+            if turn > ANGLE_90 or turn < -ANGLE_90 then
+                t = HZ/2
+                S_StartSound(mo,sfx_skid)
+            end
+        end
+    end
+    mo.x32skid = t
+end
+
+-- P_DoPlayerPain hops 6.9 units per 30 Hz tick (4 underwater) and throws
+-- Sonic back six units against his own motion, not away from the hazard.
+addHook("MobjDamage",function(mo)
+    if mo.skin != "sonic32x" then return end
+    mo.x32hurt = (mo.momx or mo.momy) and R_PointToAngle2(0,0,mo.momx,mo.momy) or mo.angle
+end,MT_PLAYER)
+
+local function hurt(p, mo)
+    local j = mo.x32pain
+    if not P_PlayerInPain(p) or mo.scale != FRACUNIT or mo.eflags & MFE_VERTICALFLIP
+    or mo.flags2 & MF2_TWOD or twodlevel or (j and j.done) then return end
+    if not j then
+        if mo.x32hurt == nil then return end
+        -- SRB2 has already moved one tic with its own launch.
+        j = {v=(mo.eflags & MFE_UNDERWATER) and 4*FRACUNIT or 452198,
+            left=TICRATE-HZ,remainder=0,cut=true}
+        mo.x32pain = j
+        P_InstaThrust(mo,mo.x32hurt,-6*FRACUNIT*HZ/TICRATE)
+    elseif mo.momz != j.expected then
+        j.done = true
+        return
+    end
+    advanceVertical(mo,j,P_GetMobjGravity(mo))
+end
+
 addHook("PlayerThink", function(p)
     local mo = p.mo
     if not (mo and mo.valid and mo.skin == "sonic32x") then return end
+    -- The cartridge homes for 2*TICRATE*2 of its 30 Hz ticks.
+    if p.homing == 3*TICRATE then p.homing = 4*TICRATE end
+    if not (p.pflags & PF_STARTDASH) then p.mindash = skins[mo.skin].mindash end
     if p.powers[pw_carry] == CR_MACESPIN then
         mo.x32carried = true
     elseif mo.x32carried then
@@ -566,22 +683,41 @@ addHook("PlayerThink", function(p)
     end
     if not active(p, mo) or p.homing or mo.standingslope then
         mo.x32jump, mo.x32move, mo.x32charge, mo.x32ground = nil, nil, nil, nil
-        mo.x32shell = nil
-        mo.x32lock = nil
+        mo.x32shell, mo.x32lock, mo.x32dash, mo.x32skid = nil, nil, nil, nil
+        hurt(p, mo)
+        mo.x32hurt = nil
         return
     end
+    mo.x32pain, mo.x32hurt = nil, nil
     if mo.x32lock and homeToChain(p,mo) then return end
     -- The cartridge's clearance check also runs while airborne.
     fitGap(p,mo)
     vertical(p, mo)
+    skid(p, mo)
     if p.pflags & PF_STARTDASH then
         mo.x32move = nil
-        mo.x32charge = min((mo.x32charge or 0) + 1, 2*TICRATE)
-        local charge = min(60, 1 + (mo.x32charge - 1)*HZ/TICRATE)
+        mo.x32charge = (mo.x32charge or 0) + 1
+        local ticks = (mo.x32charge - 1)*HZ/TICRATE
+        local charge = min(60, 1 + ticks)
         p.dashspeed = charge*FRACUNIT*HZ/TICRATE
+        -- SRB2 revs at its own sixths of the dash range. Silence those.
+        p.mindash = p.maxdash
+        if mo.x32dash == nil then
+            -- The default cartridge option faces the camera, then Left and
+            -- Right turn the charge 2.8125 degrees per tick. Forward does not.
+            mo.x32dash = p.cmd.angleturn << 16
+        elseif ticks != (mo.x32charge - 2)*HZ/TICRATE then
+            mo.x32dash = $ - p.cmd.sidemove*((1<<25)/50)
+            if 6*charge/60 != 6*min(60,ticks)/60 then S_StartSound(mo,sfx_spndsh) end
+        end
+        mo.angle, p.drawangle = mo.x32dash, mo.x32dash
     elseif mo.x32charge then
-        -- Keep SRB2's launch impulse on the release tick.
-        mo.x32charge = nil
+        -- Keep SRB2's launch impulse on the release tick, along the charge.
+        if mo.x32dash != nil and not (p.cmd.buttons & BT_SPIN) and p.pflags & PF_SPINNING then
+            P_InstaThrust(mo, mo.x32dash, p.speed)
+            mo.angle, p.drawangle = mo.x32dash, mo.x32dash
+        end
+        mo.x32charge, mo.x32dash = nil, nil
         mo.friction = FRACUNIT
     else
         if mo.x32ground and p.speed < 5*FRACUNIT then
