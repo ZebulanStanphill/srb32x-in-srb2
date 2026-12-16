@@ -416,14 +416,20 @@ class DemoTests(unittest.TestCase):
             self.assertIn(f"Graphics/{key}.png", files)
         for key in ("XINGG0", "XIGNA0", "XIGND0", "XUS1A0", "XWR2J0", "XYSRA1"):
             self.assertIn(f"Sprites/{key}.png", files)
-        for key, source in (("SPRING", "B1"), ("ITEMUP", "33"), ("POP", "3D"), ("SPIN", "3C"),
-                            ("JUMP", "62"), ("SPNDSH", "AB")):
+        for key, source in (("SPRING", "B1"), ("ITEMUP", "33"), ("POP", "3D"), ("X323C", "3C"),
+                            ("X3262", "62"), ("X32AB", "AB")):
             effect = files[f"Sounds/DS{key}.wav"]
             samples = decode_adpcm(lookup["S3K_"+source].read())
             self.assertEqual(effect[44:], struct.pack(f"<{len(samples)}h", *samples))
             if key != "ITEMUP":
                 self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
+        for event in ("JUMP", "SPIN", "SPNDSH", "SKID", "GASP", "THOK", "ZOOM", "DROWN",
+                      "NGSKID", "WDJUMP", "DWNIND", "SHLDLS", "S3K4A", "S3K43"):
+            self.assertNotIn(f"Sounds/DS{event}.wav", files)
+        for event, sample in re.findall(r"^(DS\w+) = (DS\w+)$", files["Skins/32X/S_SKIN"].decode(), re.M):
+            self.assertTrue(sample.startswith("DSX32"), event)
+            self.assertIn(f"Sounds/{sample}.wav", files)
         for i in range(64):
             self.assertIn(f"Graphics/X32C{i}.png", files)
         for key in ("NBRACKET", "LTZZWARN", "LTZZTEXT", "LTZIGZAG", "LTZIGRED",

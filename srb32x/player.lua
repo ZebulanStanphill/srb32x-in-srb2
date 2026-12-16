@@ -1,6 +1,26 @@
 local HZ = 30
 local shortLock = (HZ/4)*TICRATE/HZ
 
+-- SRB2 routes jump, roll, dash, pain etc. through S_SKIN. These events
+-- have no skin slot. Only redirect sounds emitted by 32X Sonic himself.
+freeslot("sfx_x32ngs","sfx_x32wdj","sfx_x32dwn","sfx_x323b","sfx_x3235","sfx_x3243")
+local playerSounds = {
+    [sfx_ngskid]=sfx_x32ngs, [sfx_wdjump]=sfx_x32wdj, [sfx_dwnind]=sfx_x32dwn,
+    [sfx_drown]=sfx_x323b, [sfx_shldls]=sfx_x3235, [sfx_s3k43]=sfx_x3243
+}
+addHook("PostThinkFrame",function()
+    for p in players.iterate do
+        local mo = p.mo
+        if not mo or not mo.valid or mo.skin != "sonic32x" then continue end
+        for original,sample in pairs(playerSounds) do
+            if S_SoundPlaying(mo,original) then
+                S_StopSoundByID(mo,original)
+                S_StartSound(mo,sample)
+            end
+        end
+    end
+end)
+
 -- P_LookForEnemies doesn't include the grab ends of swinging chains.
 local function chainTarget(mo, target)
     local function distance(t)
@@ -33,7 +53,7 @@ addHook("AbilitySpecial", function(p)
         S_StartSound(p.mo,sfx_thok)
         return true
     elseif not enemy then
-        S_StartSound(p.mo, sfx_ngskid)
+        S_StartSound(p.mo, sfx_x32ngs)
         return true
     end
     -- SRB2 divides actionspd by 1.5 for CA_HOMINGTHOK.
@@ -223,7 +243,7 @@ local function homeToChain(p,mo)
     if not (chain and chain.valid and chain.tracer and (p.pflags & PF_THOKKED)
     and (p.pflags & PF_JUMPED)) or P_IsObjectOnGround(mo)
     or cancel or leveltime >= mo.x32lockend then
-        if cancel then S_StartSound(mo,sfx_ngskid) end
+        if cancel then S_StartSound(mo,sfx_x32ngs) end
         mo.x32lock = nil
         return false
     end

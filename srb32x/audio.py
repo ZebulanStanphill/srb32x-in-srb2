@@ -202,14 +202,17 @@ def audio(lumps, files, music_codec):
             header = pack("<4sI8sIHHIIHH4sI", b"RIFF", 36+len(pcm), b"WAVEfmt ", 16,
                           1, 1, 11025, 22050, 2, 16, b"data", len(pcm))
             files[f"Sounds/{name}.wav"] = header + pcm
-    # Use the native event names directly when nothing calls the numbered
-    # slot. Keep both names where actors or the skin also use that slot.
-    for source, event in {"B1": "SPRING", "3D": "POP", "63": "STRPST", "62": "JUMP",
-                          "3C": "SPIN", "AB": "SPNDSH", "36": "SKID", "38": "GASP",
-                          "3B": "DROWN"}.items():
+    # Character effects have private lumps. Naming these DSJUMP etc. would
+    # replace the default samples for every character, including vanilla Sonic.
+    for source in ("35", "36", "38", "3B", "3C", "43", "4A", "62", "AB", "B6", "B9"):
+        files[f"Sounds/DSX32{source}.wav"] = files.pop(f"Sounds/DSS3K{source}.wav")
+    for source, suffix in (("THOK", "THK"), ("NGSKID", "NGS"), ("WDJUMP", "WDJ"), ("DWNIND", "DWN")):
+        files[f"Sounds/DSX32{suffix}.wav"] = files.pop(f"Sounds/DS{source}.wav")
+    # Shared map objects use their original SRB2 event names for all players.
+    for source, event in {"B1": "SPRING", "3D": "POP", "63": "STRPST"}.items():
         files[f"Sounds/DS{event}.wav"] = files.pop(f"Sounds/DSS3K{source}.wav")
     files["Sounds/DSSPRONG.wav"] = files["Sounds/DSSPRING.wav"]
-    for alias, source in {"ITEMUP": "33", "ZOOM": "B6", "DMPAIN": "6E", "SHLDLS": "35"}.items():
+    for alias, source in {"ITEMUP": "33", "DMPAIN": "6E"}.items():
         files[f"Sounds/DS{alias}.wav"] = files[f"Sounds/DSS3K{source}.wav"]
     tempo = None
     for lump in group(lumps, "68"):
