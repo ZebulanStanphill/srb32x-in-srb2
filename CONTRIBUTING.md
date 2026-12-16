@@ -47,7 +47,7 @@ See [enemies and bosses](FEATURES.md#enemies-and-bosses) for examples of 32X ene
 
 ### Moving skies
 
-The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
+The converter preserves the 256- and 320-pixel sky scroll widths. For [moving skies](FEATURES.md#graphics-sound-and-presentation), `srb32x/skies.py` stores the art once as shared patches. Each SRB2 `TEXTURES` entry places those patches at the offsets for a range of camera heights. The converter checks every offset, including the map defaults, before trimming rows hidden behind opaque foreground. It uses a 512-pixel texture when both halves of every layer match. `srb32x/skies.lua` follows the displayed view after camera and demo updates. SRB2 caches the compositions it draws, so visiting many heights uses more texture memory. Split-screen shares the primary view’s sky.
 
 ### Audio
 

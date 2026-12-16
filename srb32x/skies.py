@@ -50,26 +50,50 @@ def _indices(palette):
     return nearest
 
 
-def _layers(files, name, layers, nearest, low, high):
-    patches = []
+def _trim_layers(planes, heights):
+    """Remove rows that are behind opaque foreground at every camera height."""
+    # The planes are padded through the bottom of the texture. Walk from
+    # front to back, keeping the first fully covered row at each height.
+    covered = [1024] * len(heights)
+    for top, step, rows in reversed(planes):
+        offsets = [top + z//step for z in heights]
+        end = max(edge-y for edge, y in zip(covered, offsets))
+        opaque = len(rows)
+        while opaque and 255 not in rows[opaque-1]:
+            opaque -= 1
+        for i, y in enumerate(offsets):
+            covered[i] = min(covered[i], y+opaque)
+        del rows[max(0, end):]
+
+
+def _layers(files, name, layers, nearest, heights):
+    planes = []
     for layer, (rate, top, rgb) in enumerate(layers):
         step = 1 << (16-rate)
         rows = [bytes(map(nearest, row)) for row in rgb]
         # Clamp the gradient above the scene, and all planes below it.
         # Include enough padding for both ends of the camera's range.
         if layer == 0:
-            pad = max(0, top+high//step)
+            pad = max(0, top+max(heights)//step)
             rows = [rows[0]]*pad + rows
             top -= pad
-        rows += [rows[-1]]*max(0, 1024-top-low//step-len(rows))
+        rows += [rows[-1]]*max(0, 1024-top-min(heights)//step-len(rows))
+        planes.append((top, step, rows))
+
+    _trim_layers(planes, heights)
+    # Both renderers wrap narrower skies at their native width. Only
+    # shorten a turn when every layer repeats exactly, including holes.
+    width = 512 if all(row[:512] == row[512:] for _, _, rows in planes for row in rows) else 1024
+    patches = []
+    for layer, (top, step, rows) in enumerate(planes):
         for start in range(0, len(rows), 254):
             part = rows[start:start+254]
             if all(row == b'\xff'*1024 for row in part):
                 continue
             key = f"X{name[3:]}L{layer}{start//254}"
-            files[f"Patches/{key}"] = _patch(part)
+            files[f"Patches/{key}"] = _patch([row[:width] for row in part])
             patches.append((key, top+start, step))
-    return patches
+    return width, patches
 
 
 def build_skies(lookup, palette, files, stages, info, slots):
@@ -94,24 +118,27 @@ def build_skies(lookup, palette, files, stages, info, slots):
                    for m in maps}
         spans = [s for sectors in outdoor.values() for s in sectors]
         low, high = min(s[0] for s in spans), max(s[1] for s in spans)
-        layers = sky_layers(lookup, name, palette, fields)
-        patches = _layers(files, name, layers, nearest, low, high)
-        step = min(p[2] for p in patches)
+        layers = list(sky_layers(lookup, name, palette, fields))
+        step = min(1 << (16-rate) for rate, _, _ in layers)
         first, last = low//step, high//step
+        defaults = {}
+        for m, sectors in outdoor.items():
+            z = int(median(s[0] for s in sectors))+81 if sectors else 0
+            defaults.setdefault(sky_id(m, info[m]), z)
+        heights = [band*step for band in range(first, last+1)]
+        width, patches = _layers(files, name, layers, nearest, heights+list(defaults.values()))
 
         def texture(number, z):
             body = " ".join(f"Patch {key}, 0, {y+z//div}" for key, y, div in patches)
-            textures.append(f"Texture SKY{number}, 1024, 1024 {{ {body} }}")
+            textures.append(f"Texture SKY{number}, {width}, 1024 {{ {body} }}")
 
         # Store just the offsets. SRB2 builds the full textures on demand.
-        for band in range(first, last+1):
-            texture(next_id+band-first, band*step)
-        defaults = set()
+        for i, z in enumerate(heights):
+            texture(next_id+i, z)
+        for number, z in defaults.items():
+            texture(number, z)
         for m, sectors in outdoor.items():
             number = sky_id(m, info[m])
-            if number not in defaults:
-                defaults.add(number)
-                texture(number, int(median(s[0] for s in sectors))+81 if sectors else 0)
             if sectors:
                 plans.append(f"MAP{slots[m]}={{{number},{next_id},{step},{first},{last}}}")
         next_id += last-first+1

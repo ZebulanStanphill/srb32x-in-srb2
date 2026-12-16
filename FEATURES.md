@@ -292,6 +292,10 @@ These checks cover missing handlers, targets and trigger sources. They do not es
 
 Collision timing, random enemy choices, boss sequences, audio mixing and lighting can differ from hardware. During demos, live objects and pickups can change what appears on the HUD.
 
+### Renderer switches
+
+SRB2 can pause while it initializes OpenGL. Each renderer also builds moving skies as the camera reaches new heights, which can cause brief stutters even after the switch. The converter skips the parts of each layer that are always hidden. Castle Eggman and Special Stages 4 and 5 reuse the identical halves of their panoramas.
+
 ### Shared resources
 
 Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.

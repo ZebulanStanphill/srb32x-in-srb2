@@ -15,7 +15,7 @@ from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, p
 from srb32x.audio import audio, clock_ratio, decode_adpcm, load_gme, music_id, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
-from srb32x.skies import _patch
+from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, load, Lump, maps
 from srb32x.sky_colors import shaders
 
@@ -248,6 +248,29 @@ class CodecTests(unittest.TestCase):
         # Two opaque posts. Index zero is white in SRB2, not a hole.
         self.assertEqual(data[left:center], bytes([0, 2, 0, 7, 8, 0, 3, 1, 0, 0, 0, 255]))
 
+    def test_hidden_sky_rows(self):
+        # The front plane moves faster and has a hole just before its
+        # opaque tail. Test both sides of zero and a partial step.
+        heights = [-4, -1, 0, 2, 4]
+        layers = [(-1, 4, [b"ab"]*1026),
+                  (2, 2, [b"c\xff", b"\xffd"]+[b"ef"]*1024),
+                  (6, 1, [b"\xffg"]+[b"hi"]*1024)]
+
+        def render(z):
+            image = bytearray(2048)
+            for top, step, rows in layers:
+                for y, row in enumerate(rows, top+z//step):
+                    if 0 <= y < 1024:
+                        for x, pixel in enumerate(row):
+                            if pixel != 255:
+                                image[2*y+x] = pixel
+            return image
+
+        expected = [render(z) for z in heights]
+        _trim_layers(layers, heights)
+        self.assertEqual([render(z) for z in heights], expected)
+        self.assertEqual([len(rows) for _, _, rows in layers], [6, 7, 1022])
+
     def test_sky_alignment(self):
         # At angle zero the center samples column 128. Put a single
         # pixel there one line above the console's waterline.
@@ -389,8 +412,14 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(set(plans), {"MAPX4", "MAPX5", "MAPX7", "MAPY1", "MAPY3", "MAPY4", "MAPY5"})
         self.assertEqual(plans["MAPX4"][1:], plans["MAPY1"][1:])
         self.assertEqual(plans["MAPX7"][1:], plans["MAPY3"][1:])
-        defs = {int(number): {key: int(y) for key, y in re.findall(r"Patch (\w+), 0, (-?\d+)", body)}
-                for number, body in re.findall(r"Texture SKY(\d+), 1024, 1024 [{](.*)[}]", files["TEXTURES"].decode())}
+        defs = {}
+        for line in files["TEXTURES"].decode().splitlines():
+            number, width, body = re.fullmatch(r"Texture SKY(\d+), (\d+), 1024 [{](.*)[}]", line).groups()
+            parts = {key: int(y) for key, y in re.findall(r"Patch (\w+), 0, (-?\d+)", body)}
+            for key in parts:
+                self.assertEqual(int(width), 512 if key.startswith(("X4L", "X5L")) else 1024)
+                self.assertEqual(struct.unpack_from("<H", files["Patches/"+key])[0], int(width))
+            defs[int(number)] = parts
         for base, first, step, low, high in plans.values():
             self.assertIn(base, defs)
             for n in range(first, first+high-low+1):
