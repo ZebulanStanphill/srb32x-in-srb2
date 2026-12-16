@@ -551,12 +551,34 @@ addHook("PlayerThink", function(p)
     end
 end)
 
+-- The 32X timer spends one extra tic when submerged. The host deducts
+-- five extra even at the surface, before ThinkFrame, and can end the stage.
+local function sphereStage()
+    return gamestate == GS_LEVEL and gamemap >= sstage_start and gamemap < sstage_start+6
+end
+
+addHook("PlayerThink",function(p)
+    if not sphereStage() or p.spectator or p.exiting or not p.nightstime then return end
+    local flags = p.mo.eflags
+    local protection = (flags & MFE_TOUCHLAVA) and SH_PROTECTFIRE or SH_PROTECTWATER
+    if flags & (MFE_TOUCHWATER|MFE_UNDERWATER) and not (p.powers[pw_shield] & protection) then
+        p.nightstime = $+5
+    end
+    if flags & MFE_UNDERWATER then p.nightstime = $-1 end
+end)
+
+-- The cartridge switches straight to the jingle on the last sphere.
+-- Leave the award and exit to the engine, without the NiGHTS orbit.
+addHook("MobjSpawn",function(mo)
+    if sphereStage() then mo.flags2 = $|MF2_DONTDRAW end
+end,MT_GOTEMERALD)
+
 -- Award the short cartridge jingle on a successful sphere collection.
 local previousEmeralds
 addHook("MapLoad", function() previousEmeralds = emeralds end)
 addHook("ThinkFrame", function()
-    if gamemap >= sstage_start and gamemap < sstage_start+6
-    and previousEmeralds != nil and emeralds > previousEmeralds then
+    if sphereStage() and previousEmeralds != nil and emeralds > previousEmeralds then
+        S_StopSoundByID(nil,sfx_cgot)
         S_ChangeMusic("32CHAO", false)
     end
     previousEmeralds = emeralds

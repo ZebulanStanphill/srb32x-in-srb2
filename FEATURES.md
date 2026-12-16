@@ -20,7 +20,7 @@ All 14 maps from the demo are included. Seven are campaign acts, six are special
 | Staff cards | MAPXC | Credits and emerald results |
 
 - The converter reads the level geometry, object placements, textures, sky, weather and music assignments from the cartridge. Boss acts include the warning title, ten starting rings and post-boss music.
-- Campaign tokens grant access to the special stages. Each stage uses its own time limit and sphere quota. Earning an emerald plays the cartridge jingle.
+- Campaign tokens grant access to the special stages. Each stage uses its own time limit and sphere quota. The timer runs twice as fast when submerged and at normal speed when skimming the surface. The last required sphere triggers the emerald jingle without SRB2’s orbiting emerald.
 
 | Special stage | Add-on | Seconds | Blue spheres required |
 | --- | --- | ---: | ---: |
