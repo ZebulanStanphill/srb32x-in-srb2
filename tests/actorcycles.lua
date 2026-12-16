@@ -1,11 +1,11 @@
--- Run X1, X5 and X7 with +wait 170, 265 and 205. Track one placed
+-- Run X1, X5 and X7 with +wait 170, 265 and 245. Track one placed
 -- instance of each actor from target acquisition through its last frame.
 local plans = {
     MAPX1 = {finish=145,[MT_BLUECRAWLA]={SPR_XOSS,3,4},[MT_REDCRAWLA]={SPR_XPOS,3,1},
         [MT_GFZFISH]={SPR_XISH,2}},
     MAPX5 = {finish=250,[MT_GOLDBUZZ]={SPR_XUZZ,2,2},[MT_REDBUZZ]={SPR_XBUZ,2,2},
         [MT_SPRINGSHELL]={SPR_XSHL,2,4},[MT_TURRET]={SPR_XRET,1}},
-    MAPX7 = {finish=185,[MT_EGGGUARD]={SPR_XPSH,10},[MT_FACESTABBER]={SPR_XBFS,3},
+    MAPX7 = {finish=225,[MT_EGGGUARD]={SPR_XPSH,10},[MT_FACESTABBER]={SPR_XBFS,3},
         [MT_ROBOHOOD]={SPR_XRCH,3}}
 }
 local plan,actors,shield,shots,bursts,arrow
@@ -31,8 +31,12 @@ addHook("MapLoad",function()
         if kind != "finish" then check(actors[kind],"missing actor "..kind) end
     end
 end)
-addHook("MobjSpawn",function(mo)
-    if plan == plans.MAPX7 then arrow = mo end
+-- The shooter sets target after spawning the arrow. Other archers can
+-- still be firing when the selected one's arrow has already landed.
+addHook("MobjThinker",function(mo)
+    if plan == plans.MAPX7 and not arrow and mo.target == actors[MT_ROBOHOOD].mo then
+        arrow = mo
+    end
 end,MT_ARROW)
 addHook("MobjSpawn",function()
     if plan == plans.MAPX5 then shots[#shots+1] = leveltime*30/TICRATE end
@@ -63,6 +67,12 @@ addHook("ThinkFrame",function()
             P_SetOrigin(p,mo.x,mo.y,mo.z)
         elseif kind == MT_ROBOHOOD and leveltime == 48 then
             P_SetOrigin(p,mo.x+512*FRACUNIT,mo.y,mo.z)
+        elseif kind == MT_ROBOHOOD then
+            -- Allow for its randomized wake-up, jump, cooldown and windup.
+            if leveltime == 160 then
+                check(arrow,"archer never fired")
+                P_KillMobj(mo,p,p)
+            end
         elseif leveltime == 115 then
             P_KillMobj(mo,p,p)
         end
