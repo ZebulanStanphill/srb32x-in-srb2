@@ -123,7 +123,7 @@ srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic +map MAP
 srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic32x +map MAPX1 +wait 22 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/objects.lua +cheats on +skin sonic32x +map MAPX1 +wait 125 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/sign.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/lifts.lua +cheats on +skin sonic32x +map MAPX2 +wait 475 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/lifts.lua +cheats on +skin sonic32x +map MAPX2 +wait 475 +map MAPX4 +wait 475 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/greenflower.lua +cheats on +skin sonic32x +map MAPX1 +wait 195 +map MAPX2 +wait 195 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/secrets.lua +cheats on +skin sonic32x +map MAPX1 +wait 30 +map MAPX2 +wait 52 +map MAPXC +wait 12 +map MAPX1 +wait 235 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPX1 +wait 24 +map MAPX2 +wait 24 +map MAPX3 +wait 24 +map MAPX4 +wait 24 +map MAPX5 +wait 24 +map MAPX6 +wait 24 +map MAPX7 +wait 24 +quit
@@ -144,7 +144,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Sounds | Enable sound effects. Check seven character slots and the underwater countdown with both characters. |
 | Objects | Shield cycles, Force strength and stop, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
 | Sign | All seven spin steps, a 150-unit arc and the final face after landing |
-| Lifts | Check the limits of all four lifts in Greenflower Act 2, the rider position and the fixed ceilings. |
+| Lifts | Check all six lifts in Greenflower Act 2 and Techno Hill Act 1, the rider position and the fixed ceilings. Techno Hill’s lifts travel farther on the first trip. |
 | Greenflower | Breakable wall, scenery, underwater token ledge, lake and all three diagonal springs with directional input held |
 | Secrets | All three walls and the Act 1 gate before and after credits. Expect `32X secrets failures = 0` on arrival in Castle Eggman with no token detour. |
 | Graphics | Placed sprites and duplicate tree branches and banners |
