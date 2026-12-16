@@ -13,7 +13,12 @@ local function check(ok,msg)
     if not ok then print("32X FAIL "..G_BuildMapName(gamemap).." "..msg) end
 end
 addHook("MapChange",function() plan = nil end)
+local spark
+addHook("MobjThinker",function(mo)
+    if mo.sprite == SPR_XFRT then spark = true end
+end,MT_THOK)
 addHook("MapLoad",function()
+    spark = false
     plan = plans[G_BuildMapName(gamemap)]
     actors,shield,shots,bursts,arrow = {},nil,{},0,nil
     if not plan then return end
@@ -107,6 +112,7 @@ addHook("PostThinkFrame",function()
         check(bursts == 8,"turret burst count "..bursts)
     elseif plan == plans.MAPX7 then
         check(arrow and not arrow.valid,"arrow impact")
+        check(spark,"Facestabber death sparks")
     end
     print("32X cycles "..G_BuildMapName(gamemap))
 end)

@@ -1,7 +1,12 @@
 -- Run MAPX3 then MAPX6, with +wait 535 on each.
 local beams, firing, goop, pogo, pop
 local boss, frames, jets, pain, fire
+local spark
+addHook("MobjThinker",function(mo)
+    if mo.sprite == SPR_XFRT then spark = true end
+end,MT_THOK)
 addHook("MapLoad",function()
+    spark = false
     boss,frames,jets,pain,fire = nil,{},{},0,nil
     beams, firing, goop, pogo, pop = 0,false,0,false,false
 end)
@@ -60,6 +65,7 @@ addHook("ThinkFrame",function()
         for _,frame in ipairs(first and {1,4,7,9,12,15,17,18,19,20,21} or {0,1,2,3,5,6}) do
             if not frames[frame] then print("32X FAIL missing boss frame "..frame) end
         end
+        if not spark then print("32X FAIL missing flee spark") end
         if not (jets[0] and jets[MF2_DONTDRAW]) then print("32X FAIL exhaust blink") end
         if pain != (first and 1 or 7) then print("32X FAIL boss pain count "..pain) end
         if first and not (frames.fire and frames.extinguished) then print("32X FAIL laser fire") end

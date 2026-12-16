@@ -452,7 +452,23 @@ local function bossFrame(mo)
     local frame = min(mo.frame & FF_FRAMEMASK, first and 21 or 6)
     mo.frame = ($ & ~FF_FRAMEMASK) | frame
 end
+
+-- A_BossScream also emits a two-tic spark at the supplied height.
+-- Use the final state transition so a skipped tic never spawns it twice.
+freeslot("SPR_XFRT")
+local sparks = {[S_FACESTABBER_DIE1]=1,[S_FACESTABBER_DIE2]=1,
+    [S_EGGMOBILE_FLEE1]=90,[S_EGGMOBILE2_FLEE1]=90}
 local function contactFrame(mo)
+    if mo.health <= 0 and mo.state != mo.x32lastdeath then
+        mo.x32lastdeath = mo.state
+        local height = sparks[mo.state]
+        if height then
+            local spark = P_SpawnMobjFromMobj(mo,0,0,height*F,MT_THOK)
+            local now = (leveltime-1)*30/TICRATE
+            spark.sprite,spark.frame = SPR_XFRT,0
+            spark.tics = ((now+2)*TICRATE+29)/30 - (leveltime-1)
+        end
+    end
     if mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2 then
         bossFrame(mo)
     elseif mo.type == MT_FACESTABBER and mo.sprite == SPR_CBFS then
