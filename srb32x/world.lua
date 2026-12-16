@@ -237,17 +237,15 @@ end,MT_SIGN)
 -- third frame. Use cosmetic randomness so blinks never affect gameplay.
 local intro = (90*TICRATE+30)/60 -- DemoDelayTime, in SRB2 tics
 local idleStart = intro
-local titleTick,sonic,tails,knuckles,fist = -1,110,25,76,5
+local titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
 hud.add(function(v)
     -- The title map restarts after each attract demo. Use its clock so
     -- rendering fewer frames cannot stretch the opening palette flash.
-    local t = (leveltime-intro)*20/TICRATE
-    local last = titleTick
-    if t < last then
-        sonic,tails,knuckles,fist = 110,25,76,5
+    local t = max(0,(leveltime-intro)*20/TICRATE)
+    if t < titleTick then
+        titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
         idleStart = intro
     end
-    titleTick = t
     if leveltime < intro then
         -- I_DrawMenuFire measures the two palette ramps in 60 Hz VBlanks.
         local elapsed = leveltime*60/TICRATE
@@ -260,13 +258,16 @@ hud.add(function(v)
     end
     local rolling = CV_FindVar("rollingdemos")
     if menuactive or not rolling or not rolling.value then idleStart = leveltime end
-    if t != last and t & 1 then
+    -- M_Drawer advances the counters on every odd title tick. A slow
+    -- renderer can skip several of those ticks between HUD draws.
+    for tick=titleTick+1+(titleTick&1),t,2 do
         sonic,tails,knuckles,fist = sonic-1,tails-1,knuckles-1,fist-1
         if sonic <= -3 then sonic = v.RandomKey(128) end
         if tails <= -3 then tails = v.RandomKey(128) end
         if knuckles <= -3 then knuckles = v.RandomKey(128) end
         if fist <= -7 then fist = v.RandomRange(20,40) end
     end
+    titleTick = t
     local function draw(name,x,y) v.draw(40+x,8+y,v.cachePatch(name)) end
     local frame = (t-t/3)/2
     draw("M_HAND"..(frame%5+1),123,32)
