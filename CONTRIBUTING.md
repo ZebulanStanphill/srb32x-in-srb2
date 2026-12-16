@@ -86,9 +86,40 @@ python3 tools/check_game.py /path/to/srb2 --logs build/checks
 python3 tools/check_game.py /path/to/srb2 --only poses sign animated actorcycles bosses rebound rebound-stock demos
 ```
 
-The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. For cases with maps, a generated driver script changes maps and quits after the listed number of game tics instead of using `+wait`. Under CPU load SRB2 runs several tics per frame, so a frame count could let a level end and send the next `+map` into the intermission. The title and credits checks exercise the scripts inside the supplied pack. The demos check runs the natural title cycle until all three recordings have played. Allow about three minutes for that case alone.
+The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. For cases with maps, a generated driver script changes maps and quits after the listed number of game tics instead of using `+wait`. Under CPU load SRB2 runs several tics per frame, so a frame count could let a level end and send the next `+map` into the intermission. The title and credits checks exercise the scripts inside the supplied pack. The demos check runs the natural title cycle until all three recordings have played. It is the longest case, so the runner starts it first. On a 4-core, 8-thread Intel Mac the whole suite takes about five minutes with the defaults, against about 23 minutes for one case at a time in real time.
 
 The default pack is `build/SCL_SRB32X.pk3`. Use `--pack` for another build, `--data` for the directory containing the base game data, or `--help` for test names. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. The runner uses its sibling Resources directory. The OpenGL comparison below is separate.
+
+#### Speed, parallel sessions and seeds
+
+The runner compiles [`tools/preload.c`](tools/preload.c) with the system C compiler into a temporary directory and loads it into every session with `DYLD_INSERT_LIBRARIES` on macOS or `LD_PRELOAD` on Linux. The engine must allow library injection, as the unsigned SRB2 2.2.15 macOS app does. The library does three things, each switched on by an environment variable that the runner sets.
+
+- `SRB32X_SPEED` lets the game run faster than real time. SRB2 times its tics and frame cap with SDL’s performance counter, which reads `mach_absolute_time` on macOS and `clock_gettime` on Linux, and `SDL_Delay` sleeps with `nanosleep`. The library gives the engine and SDL, but not system libraries, a clock that advances by what the main thread sleeps and barely moves while it works. With the frame cap at 35, every frame then lasts exactly one tic, however long it really takes. SRB2 never builds two tics from one sample of input or turns a late frame into a single tic, as it does under CPU load in real time, so a busy machine slows a case down without changing it. The sleeps really last a third of their length at speed 3, so the game runs at that speed or as fast as the CPU allows. Other threads, such as the dummy audio driver, sleep until the game’s clock has advanced as far, but never longer than real time, so music and sound effects keep up with the game.
+- `SRB32X_SEED` replaces the bytes SRB2 reads from `/dev/urandom` with a fixed stream. SRB2 seeds its random numbers from that file once, and each new game takes its seed from them, so the same seed repeats every random choice.
+- `SRB32X_KEYS` types menu keys for the `savedata` case. See [Save slots](#save-slots).
+
+On macOS, the library also keeps SRB2’s error message box off the screen. A failed start then ends the session with the error in the log instead of waiting for a click.
+
+| Option | Effect |
+| --- | --- |
+| `-j N`, `--jobs N` | Runs N sessions at once, three quarters of the CPU threads by default. Each has its own home directory and network port. The longest cases start first. Results print in the usual order with each case’s duration. |
+| `--speed F` | Sets the speed limit, 3 by default. The suite already uses all the CPU at that speed on a 4-core machine, so a higher value saves little. `--speed 1` leaves SRB2’s clock alone, so it runs in real time and may run several tics in one frame. |
+| `--seed N` | Sets the seed, 1 by default. The runner prints it before the results. |
+| `--seeds K` | Runs the cases whose results depend on random numbers (`RANDOM` in the runner), or the `--only` cases, with K seeds from `--seed` up. Each result line names its seed. |
+
+With the same seed and speed, a case replays tic for tic, map changes included, however busy the machine is. Only `savedata`, whose menus follow the key timing, and `titlemusic` vary from run to run. The `titlemusic` case always runs at real speed after all the others, on its own. It compares the song position with the game clock across the loading wipe. The other cases count game tics. New tests should count tics too, since `getTimeMicros` follows the faster clock.
+
+```sh
+python3 tools/check_game.py /path/to/srb2 --seeds 20 --logs build/seeds
+```
+
+To reproduce a failure, run the case alone with the seed from its result line. The runner prints the command after the results. Add `--speed 1` to rule out the faster clock.
+
+```sh
+python3 tools/check_game.py /path/to/srb2 --only lightning --seed 7 -j 1 --logs build/checks
+```
+
+Without the library, on other systems, every case runs at real speed with SRB2’s own random seed, and the `savedata` case fails.
 
 #### Individual checks
 
@@ -150,7 +181,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 
 #### Save slots
 
-Only SRB2’s menus can pick a save slot, so the `savedata` case types menu keys into the unmodified engine. The runner compiles [`tools/keys.c`](tools/keys.c) with the system C compiler into the case’s temporary directory and loads it with `DYLD_INSERT_LIBRARIES` on macOS or `LD_PRELOAD` on Linux. Once the title screen is up, the test script writes key names to `luafiles/keys.txt` with `io.openlocal`. The library types them through the engine’s own `SDL_PushEvent`, so they reach the menus like a real keyboard, even with the dummy video driver. The engine must allow library injection and expose `SDL_PushEvent`, as the unsigned SRB2 2.2.15 macOS app does. Neither session uses cheats or `+map`. Cheats stop SRB2 from saving, and `+map` starts a game without a save slot.
+Only SRB2’s menus can pick a save slot, so the `savedata` case types menu keys into the unmodified engine. It uses the runner’s [preload library](#speed-parallel-sessions-and-seeds). Once the title screen is up, the test script writes key names to `luafiles/keys.txt` with `io.openlocal`. The library types them through the engine’s own `SDL_PushEvent`, so they reach the menus like a real keyboard, even with the dummy video driver. The engine must expose `SDL_PushEvent`, as the SRB2 2.2.15 macOS app does. Neither session uses cheats or `+map`. Cheats stop SRB2 from saving, and `+map` starts a game without a save slot.
 
 The first session starts a new game in slot 3 as 32X Sonic, collects the Greenflower 1 token, exits, clears the special stage and quits in Act 2. The second session loads slot 3 in the same home directory, checks that Act 2 resumes with the saved lives, score and emerald, then clears it and quits in Act 3. After each session the runner decodes `srb32x3.ssg` and checks the next act, emeralds, lives, score, character and the `srb32x` save name. It also checks that the home directory holds only that save and `srb32x.dat`, with no `gamedata.dat`. A pack without `SaveGame` in its level headers, or with a missing or different `GameData` name, fails the case.
 

@@ -67,12 +67,23 @@ end
 local function bubbles()
     local p,t,s = consoleplayer,leveltime,state
     local mo = p.mo
+    -- Note each tick the spawner enters a state that runs A_BubbleSpawn.
+    local spawner = s.spawner
+    if spawner and spawner.valid then
+        if spawner.state != s.spawnerState and (spawner.state == S_BUBBLES1 or spawner.state == S_BUBBLES3) then
+            s.chances = $ or {}
+            s.chances[t] = true
+        end
+        s.spawnerState = spawner.state
+    end
     if t == 3 then
         P_SetOrigin(mo,8936*F,6808*F,352*F)
         mo.momx,mo.momy,mo.momz = 0,0,0
         mo.flags = $|MF_NOCLIPTHING
         for spawner in mobjs.iterate() do
-            if spawner.type == MT_BUBBLES and spawner.x == 8640*F then s.spawner = spawner end
+            if spawner.type == MT_BUBBLES and spawner.x == 8640*F then
+                s.spawner,s.spawnerState = spawner,spawner.state
+            end
         end
         return
     end
@@ -163,16 +174,30 @@ local function bubbles()
     end
     -- p_enemy.c:1648-1680 A_BubbleSpawn runs on S_BUBBLES1 and S_BUBBLES3,
     -- seven ticks each. The extra-large bubble fills leveltime % 90 < 8.
+    -- Otherwise P_Random picks a small, a medium or no bubble, so check
+    -- each bubble against the spawner's states rather than a count.
     if t == 195 then
-        local last,count = nil,0
+        local last,count,made,chances = nil,0,{},s.chances or {}
         for _,e in ipairs(spawned) do
             if not s.spawner or e.x != s.spawner.x or e.y != s.spawner.y or e.z != s.spawner.z+4*F then continue end
             count = $+1
+            made[e.time] = e.type
+            check(chances[e.time],"bubble outside A_BubbleSpawn at tick "..e.cart)
             check((e.type == MT_EXTRALARGEBUBBLE) == (e.cart%90 < 8),"bubble type "..e.type.." at tick "..e.cart)
             if last then check((e.cart-last)%14 == 0,"spawn interval "..(e.cart-last)) end
             last = e.cart
         end
-        check(count >= 4,"spawner made "..count.." bubbles")
+        local actions = 0
+        for time in pairs(chances) do
+            actions = $+1
+            if (time*30/TICRATE)%90 < 8 then
+                check(made[time] == MT_EXTRALARGEBUBBLE,"no extra-large bubble at tick "..time*30/TICRATE)
+            end
+        end
+        -- Each chance makes a bubble 158 times in 256, so all eleven
+        -- come up empty about once in 40,000 seeds.
+        check(actions == 11,"spawner acted "..actions.." times")
+        check(count >= 1,"spawner made no bubbles")
         check(s.split and s.large.done and s.rise.done and s.surface.done,"bubble checks incomplete")
     end
 end
