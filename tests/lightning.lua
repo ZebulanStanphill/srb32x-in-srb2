@@ -26,7 +26,12 @@ addHook("ThinkFrame",function()
     stepped = leveltime*30/TICRATE != (leveltime-1)*30/TICRATE
 end)
 addHook("PostThinkFrame",function()
-    if not sky or leveltime < 140 then prev = sky and sky.lightlevel return end
+    if not sky or leveltime < 140 then
+        prev = sky and sky.lightlevel
+        -- Know the normal sky for a strike on the first watched tic.
+        if sky and sky.lightlevel == base then normal = levelskynum end
+        return
+    end
     local light = sky.lightlevel
     if stepped then
         if light != max(base,prev-6) then

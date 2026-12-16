@@ -1,6 +1,8 @@
 """Run the SRB2 Lua integration tests in disposable, offscreen sessions."""
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, wait
+import itertools
 import os
 from pathlib import Path
 import random
@@ -9,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,10 +106,10 @@ addHook("IntermissionThinker",tick)
 """
 
 
-def run(args, name, maps, markers, home):
+def run(args, name, maps, markers, home, env, log_name):
     kind = name.split("-")[0]
     if kind == "savedata":
-        return run_saves(args, home)
+        return run_saves(args, log_name, home, env)
     script = ROOT / "tests" / (kind+".lua")
     if kind == "demos":
         with zipfile.ZipFile(args.pack) as archive:
@@ -154,16 +157,20 @@ def run(args, name, maps, markers, home):
         cmd += ["+map", "MAP"+maps[0][0]]
     else:
         cmd += ["+quit"]
-    log, code = launch(args, name, home, files, cmd)
+    log, code = launch(args, log_name, home, files, cmd, env)
     return check_output(log, markers, code)
 
 
-def launch(args, name, home, files, options, env=()):
-    cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(random.randrange(16000, 32000)),
+PORTS = itertools.count(random.randrange(16000, 30000, 1000))
+
+
+def launch(args, name, home, files, options, env):
+    # Give concurrent sessions different ports.
+    cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(next(PORTS)),
            "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
            "-nosplash", "-skipintro", "+fpscap", "35", *options]
     env = dict(os.environ, HOME=str(home), SDL_MAC_BACKGROUND_APP="1",
-               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", **dict(env))
+               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", **env)
     result = subprocess.run(cmd, cwd=args.data, env=env, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=360)
     log = result.stdout.decode(errors="replace")
@@ -172,19 +179,21 @@ def launch(args, name, home, files, options, env=()):
     return log, result.returncode
 
 
-def build_keys(home):
-    """Compile tools/keys.c into a library that types menu keys (see the file)."""
-    source = ROOT / "tools" / "keys.c"
+def build_preload(folder):
+    """Compile tools/preload.c, the clock, seed and key hooks (see the file).
+
+    Returns the environment that loads it, or None on other systems."""
+    source = ROOT / "tools" / "preload.c"
     if sys.platform == "darwin":
-        lib, variable = home / "keys.dylib", "DYLD_INSERT_LIBRARIES"
-        cmd = ["clang", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib"]
+        lib, variable = folder / "preload.dylib", "DYLD_INSERT_LIBRARIES"
+        cmd = ["clang", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib", "-lobjc"]
     elif sys.platform.startswith("linux"):
-        lib, variable = home / "keys.so", "LD_PRELOAD"
+        lib, variable = folder / "preload.so", "LD_PRELOAD"
         cmd = ["cc", "-shared", "-fPIC", "-pthread"]
     else:
-        raise SystemExit("the savedata case needs macOS or Linux")
+        return None
     subprocess.run([*cmd, "-O2", "-o", lib, source, "-ldl"], check=True)
-    return {variable: str(lib), "SRB32X_KEYS": str(home / "srb2" / "luafiles" / "keys.txt")}
+    return {variable: str(lib)}
 
 
 def map_name(number):
@@ -216,10 +225,12 @@ def read_save(path):
                 skin=skin, lives=lives, score=score)
 
 
-def run_saves(args, home):
+def run_saves(args, log_name, home, env):
     """Start a new game in save slot 3 through the real menus, then load it."""
-    env = build_keys(home)
+    if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+        return ["the savedata case needs macOS or Linux"]
     data = home / "srb2"
+    env = dict(env, SRB32X_KEYS=str(data / "luafiles" / "keys.txt"))
     pattern = re.compile(r"32X savedata (\w+) (MAP\w+)(?: \w+)? lives (-?\d+) score (\d+) emeralds (\d+)$")
     errors, saves = [], []
     for phase, markers in (
@@ -230,7 +241,7 @@ def run_saves(args, home):
     ):
         script = home / f"savedata-{phase}.lua"
         script.write_text(f'local phase = "{phase}"\n' + (ROOT/"tests"/"savedata.lua").read_text())
-        log, code = launch(args, "savedata-"+phase, home, [args.pack, script],
+        log, code = launch(args, f"{log_name}-{phase}", home, [args.pack, script],
                            ["+tutorialprompt", "off", "-nosound"], env)
         errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
         lines = {(m[1], m[2]): dict(lives=int(m[3]), score=int(m[4]), emeralds=int(m[5]))
@@ -277,6 +288,45 @@ def check_output(log, markers, returncode):
     return errors
 
 
+# The title music check compares the song position with the game clock
+# while the game is still loading, so it needs real time and an idle CPU.
+# It runs alone at real speed after the others. See CONTRIBUTING.md.
+REAL_TIME = {"titlemusic"}
+ALONE = {"titlemusic"}
+# Cases whose checks meet P_Random: lightning, boss and enemy decisions,
+# ring spill, debris, goop and Flicky releases. Title demos replay their
+# own seeds, so the seed does not change them.
+RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
+          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "objects",
+          "chain", "greenflower", "progress"}
+SPEED = 3
+SEED = 1
+
+
+def cost(item):
+    """Rough game tics, so the longest cases start first."""
+    name, maps, _markers, _seed = item
+    kind = name.split("-")[0]
+    tics = sum(t for _, t in maps) + 70*len(maps) + {"demos": 5450, "savedata": 4000}.get(kind, 105)
+    return tics * (SPEED if name in REAL_TIME else 1)
+
+
+def attempt(args, item, preload):
+    name, maps, markers, seed = item
+    env = {}
+    if preload:
+        env = dict(preload, SRB32X_SEED=str(seed),
+                   SRB32X_SPEED=str(1 if name in REAL_TIME else args.speed))
+    label = name if args.seeds == 1 else f"{name}.{seed}"
+    began = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="srb32x-") as temp:
+        try:
+            errors = run(args, name, maps, markers, Path(temp), env, label)
+        except subprocess.TimeoutExpired:
+            errors = ["timed out"]
+    return errors, time.monotonic() - began
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine", type=Path, help="path to the SRB2 executable")
@@ -284,7 +334,17 @@ def main():
     parser.add_argument("--pack", type=Path, default=ROOT/"build/SCL_SRB32X.pk3")
     parser.add_argument("--logs", type=Path, help="save one log per test")
     parser.add_argument("--only", nargs="+", choices=[c[0] for c in cases()])
+    parser.add_argument("-j", "--jobs", type=int, default=max(1, (os.cpu_count() or 1)*3//4),
+                        help="sessions to run at once (default: three quarters of the CPU threads)")
+    parser.add_argument("--speed", type=float, default=SPEED,
+                        help=f"game clock factor for cases that allow it (default {SPEED})")
+    parser.add_argument("--seed", type=int, default=SEED,
+                        help=f"seed for SRB2's random numbers (default {SEED})")
+    parser.add_argument("--seeds", type=int, default=1, metavar="K",
+                        help="run the random-sensitive cases, or --only, with K seeds from --seed")
     args = parser.parse_args()
+    if args.jobs < 1 or args.seeds < 1 or args.speed < 1:
+        parser.error("--jobs, --seeds and --speed must be at least 1")
     args.engine = args.engine.resolve(strict=True)
     args.pack = args.pack.resolve(strict=True)
     if not args.data:
@@ -293,17 +353,43 @@ def main():
             args.data = args.data.parent / "Resources"
     if args.logs:
         args.logs.mkdir(exist_ok=True, parents=True)
-    failed = 0
-    for name, maps, markers in cases():
-        if args.only and name not in args.only:
-            continue
-        with tempfile.TemporaryDirectory(prefix="srb32x-") as temp:
-            try:
-                errors = run(args, name, maps, markers, Path(temp))
-            except subprocess.TimeoutExpired:
-                errors = ["timed out"]
-        print("FAIL" if errors else "PASS", name, *errors[:6], flush=True)
-        failed += bool(errors)
+    chosen = [c for c in cases() if c[0] in args.only] if args.only else list(cases())
+    if args.seeds > 1 and not args.only:
+        chosen = [c for c in chosen if c[0] in RANDOM]
+    items = [(*case, seed) for case in chosen for seed in range(args.seed, args.seed+args.seeds)]
+    with tempfile.TemporaryDirectory(prefix="srb32x-preload-") as temp:
+        preload = build_preload(Path(temp))
+        if preload:
+            print(f"seed {args.seed}" + (f" to {args.seed+args.seeds-1}" if args.seeds > 1 else "")
+                  + f", speed {args.speed:g}, {args.jobs} jobs", flush=True)
+        else:
+            print("no preload library on this system: real speed, unseeded", flush=True)
+        failed = []
+        with ThreadPoolExecutor(args.jobs) as pool, ThreadPoolExecutor(1) as solo:
+            order = sorted(range(len(items)), key=lambda n: cost(items[n]), reverse=True)
+            futures = {n: pool.submit(attempt, args, items[n], preload)
+                       for n in order if items[n][0] not in ALONE}
+            others = list(futures.values())
+
+            def after_others(item):
+                wait(others)
+                return attempt(args, item, preload)
+            for n in order:
+                if items[n][0] in ALONE:
+                    futures[n] = solo.submit(after_others, items[n])
+            # Report in case order as results arrive.
+            for n, item in enumerate(items):
+                errors, seconds = futures[n].result()
+                name, seed = item[0], item[3]
+                label = name if args.seeds == 1 else f"{name} seed {seed}"
+                print("FAIL" if errors else "PASS", label, f"({seconds:.0f} s)", *errors[:6], flush=True)
+                if errors:
+                    failed.append(item)
+    if failed and preload:
+        print("Reproduce a failure alone with:")
+        for name, _maps, _markers, seed in failed:
+            speed = "" if args.speed == SPEED or name in REAL_TIME else f" --speed {args.speed:g}"
+            print(f"  python3 tools/check_game.py ENGINE --only {name} --seed {seed} -j 1{speed}")
     raise SystemExit(bool(failed))
 
 

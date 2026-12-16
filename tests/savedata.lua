@@ -1,6 +1,6 @@
 -- Two sessions in one home directory, driven through SRB2's own menus.
 -- The runner prepends `local phase`, starts SRB2 without cheats or +map
--- and loads tools/keys.c, which types the keys this script writes to
+-- and loads tools/preload.c, which types the keys this script writes to
 -- luafiles/keys.txt.
 -- new:  1 Player -> Start Game -> slot 3 -> 32X Sonic. Pick up the
 --       Greenflower 1 token and exit, clear the special stage, quit in Act 2.
