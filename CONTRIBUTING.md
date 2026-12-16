@@ -127,6 +127,12 @@ srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPY
 
 Use a fresh home directory with Software selected and an OpenGL-capable video driver. Leave out `-software` and `-opengl` because those flags lock the renderer for the session. The dummy video driver used by the automated suite cannot switch to OpenGL.
 
+#### Title screen and Video Options
+
+Start with `srb2 -file tests/renderers.lua build/SCL_SRB32X.pk3`. From the title screen, open **Options → Video Options** and change **Renderer** in both directions with the arrow keys. Repeat with F10 while the menu is open, then again on the title screen. Each change should produce a `32X menu` or `32X title` log entry with the old and new modes and the gap between HUD draws. Compare the first OpenGL switch and subsequent switches separately. Repeat without the pack for a baseline, and with OpenGL saved as the starting mode to check the reverse order.
+
+#### Techno Hill
+
 ```sh
 srb2 -file tests/renderers.lua build/SCL_SRB32X.pk3 +con_hudtime 0 +cheats on +skin sonic +map MAPX4 +wait 95 +renderer OpenGL +wait 275 +renderer Software +wait 40 +renderer OpenGL +wait 40 +renderer Software +wait 75 +quit
 ```

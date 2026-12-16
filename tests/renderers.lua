@@ -1,4 +1,16 @@
 -- Load before the pack. See CONTRIBUTING.md for the switch schedule.
+-- Keep the title and gameplay measurements independent. The title menu
+-- can start in either mode, including a saved OpenGL preference.
+local titleMode,titleTime
+hud.add(function(v)
+    local now,cur = getTimeMicros(),v.renderer()
+    if titleMode and cur != titleMode then
+        local where = menuactive and "menu" or "title"
+        print("32X "..where.." "..titleMode.." to "..cur.." gap "..((now-titleTime)/1000).." ms")
+    end
+    titleMode,titleTime = cur,now
+end,"title")
+
 -- The first ascent visits 32 different skies. The descent revisits them.
 local start
 local climb = 31*3
