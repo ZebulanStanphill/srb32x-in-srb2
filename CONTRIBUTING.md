@@ -136,6 +136,9 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `lives` | before | Extra lives at 100 and 200 rings and from a 1-up monitor broken by a homing attack |
 | `shields` | before | Shields from real monitors: Whirlwind’s single uncurled jump, Force stopping horizontal motion, the Elemental slam without horizontal speed or fire trail, Armageddon after a homing attack, and no Attraction ability |
 | `homing`, `lockon` | after | Spin cancelling a lock, a rolling score chain of 100, 200, 500 and 1000, the chain ending on landing or a new jump, hidden lock-on markers and the homing time of 119 cartridge ticks (`p_user.c` sets 120 and counts down in the same tick) |
+| `chain` | before | A jump and homing press at a small grab chain: the 30-unit cartridge homing step, the grab while falling with the rolled 31-unit carry, and the release on a fresh Jump press with `PF_JUMPED` and `TICRATE>>2` ticks of flashing (`p_user.c:1092-1097`). It also checks an uncurled fall onto a large chain and the forced roll in a gap too low to stand. |
+| `handling` | before | Whole-second distances for acceleration, coasting to rest, reversing and a right-angle turn. Spin rolls just above 5 cartridge units per tick and stops dead on unrolling. Below that, Spin starts a spindash from rest even if Forward is released on the same tic. Under a 44-unit ceiling, Sonic gets the 8-unit push and another once roll friction slows him. A rolling landing keeps the roll and its speed. |
+| `rebound`, `rebound-stock` | before | The Elemental slam: 28 units per tick down with no horizontal speed, the descent pose and a plain landing on bare floor. On a Crawla and a monitor it reverses fully into the 30 Hz gravity arc. A plain jump onto a Crawla bounces into the same arc. If Jump was released before the contact, the bounce is halved on the next tick. A homing kill halves Sonic’s speed, rebounds at 8 units or more and restores the air move. Also checks Spin cancellation, relocking after landing, and the Facestabber’s first and last hits and both Eggman bosses reversing horizontal speed with the attack spent. On an Egg Guard shield, the front turns Sonic along its facing at his own speed and the back shatters at half speed. Both halve and reverse vertical speed once. `rebound-stock` checks regular Sonic’s piercing stomp. |
 | `dash` | before, sound | Spindash steering of 2.8125° per cartridge tick, the rev every 10 ticks, the launch speed, skid sound and dust only for a reversal above 12.5 units per tick, and landing a roll versus landing uncurled |
 | `springlock` | before | Holding Forward into a real diagonal spring is ignored for 30 cartridge ticks |
 | `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement), and spilled rings bounce without friction |
@@ -183,8 +186,6 @@ srb2 -opengl -file tests/sky_colors.lua build/SCL_SRB32X.pk3 +cheats on +skin so
 ```sh
 srb2 -file build/SCL_SRB32X.pk3 tests/movement.lua +cheats on +skin sonic32x +map MAPX1 +wait 315 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/curl.lua +cheats on +skin sonic32x +map MAPX1 +wait 155 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/chain.lua +cheats on +skin sonic32x +map MAPX1 +wait 95 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/handling.lua +cheats on +skin sonic32x +map MAPX1 +wait 380 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/castle.lua +cheats on +skin sonic32x +map MAPX7 +wait 144 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/steam.lua +cheats on +skin sonic32x +map MAPX4 +wait 125 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic +map MAPX1 +wait 22 +quit
@@ -205,16 +206,14 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 
 | Test | What to check |
 | --- | --- |
-| Movement, curl and chain | Jumps, a 150-unit ledge, chained attacks, springs, both sizes of grab chain and low clearance |
-| Rebound | Both Eggman bosses, the Facestabber’s first and last hits, both guard shield faces, Spin cancellation, landing and relocking, repeated Elemental stomps on a Crawla and a monitor, and a bare landing. Run `rebound-stock` to check regular Sonic’s piercing stomp. |
+| Movement and curl | Jumps, a 150-unit ledge, chained attacks and springs |
 | Poses | 400 samples across standing, foot taps, charging, rolling, jumping, walking and running |
 | Title | Opening ring, both palette ramps, 64 logo colors, all hand and tail frames, fist movement and blinks with skipped draws |
 | Title music | A live title entry checks that the song waits through the wipe and reaches the drum hit on time. The title test also simulates delayed, missing and stale playback positions. |
 | Demos | All 3,150 playback ticks, including player position, direction, pose, visibility, camera heading and each return to the title |
 | Animated | Frame order, duration and mirroring through the longest flower cycle, monitor flicker, torches and pickups |
-| Actor cycles | Enemy attack, recovery, shield break, the selected archer’s shot through impact, the complete turret burst and destruction, and Flicky releases from nine enemy types |
+| Actor cycles | Enemy timing and movement measured on cartridge ticks. Covers Crawla and Spring Shell walk periods and steps, including `P_Move`’s 47000 diagonal, and Buzz aim and speed. Also covers fish jumps, the Egg Guard’s walk, anger and run, the Facestabber’s rev, hurl, brake and pain, and the Robohood’s retreat, windup and recovery. It also follows the selected archer’s shot through impact, the complete turret burst and destruction, and Flicky releases from nine enemy types. |
 | Spheres | All six timers on dry ground, at the surface and underwater, the last sphere and jingle, and surplus tokens after emerald six |
-| Handling | Acceleration, stopping distance, reversing, turning, rolling and landing against the cartridge rules |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
 | Steam | Vent period, every frame of the 29-tick steam cycle and the 410-unit launch in Techno Hill |
 | Sounds | Enable sound effects. Check seven character slots and the underwater countdown with both characters. |
@@ -226,4 +225,4 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Graphics | Placed sprites and duplicate tree branches and banners |
 | Music | Enable digital music and the 1-up jingle. The test seeks near the end of GFZ2 and checks looping and a late-song jingle resume. |
 | Bosses | Enable sound effects. Check all three center beams, eight hits on Egg Slimer, goop, pogo jumps and both capsule pops and exits. Check all 16 Flickies and their paired explosions in each arena, including the release timing, visibility and movement. |
-| Enemies | Two census lines per map, counts, sprites, update rates, guard shields and Egg Slimer’s orbit |
+| Enemies | Two census lines per map, counts, sprites and guard shields. Every enemy holds still on SRB2’s skipped tics, the selected walkers move, and Egg Slimer’s orbit advances 3° per cartridge tick. |

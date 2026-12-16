@@ -39,6 +39,20 @@ local function look(mo, limit, around)
     end
 end
 
+-- p_enemy.c:95 P_Move steps diagonals by 47000/65536 of a unit per axis
+-- for each point of speed. SRB2's table uses 46341.
+local diagonals = {[1]={1,1},[3]={-1,1},[5]={-1,-1},[7]={1,-1}}
+local function step(mo, speed)
+    local d = diagonals[mo.movedir]
+    if not d or not mo.health then return P_Move(mo,speed) end
+    if P_TryMove(mo,mo.x+d[1]*speed*47000,mo.y+d[2]*speed*47000,false) then
+        mo.flags2 = $ & ~MF2_INFLOAT
+        return true
+    end
+    -- Let a blocked floater rise or sink as P_Move does.
+    return mo.valid and mo.flags & MF_FLOAT != 0 and P_Move(mo,speed)
+end
+
 -- SRB2's P_NewChaseDir takes a first step at the PC enemy's speed.
 -- Use the cartridge's speed on direction changes as well as straight runs.
 local function turn(mo, speed)
@@ -49,7 +63,7 @@ local function turn(mo, speed)
     local function try(dir)
         if dir == 8 then return false end
         mo.movedir = dir
-        if not P_Move(mo,speed) then return false end
+        if not step(mo,speed) then return false end
         mo.movecount = P_RandomByte() & 15
         return true
     end
@@ -78,7 +92,7 @@ local function chase(mo, speed)
         mo.angle = $ + min(ANGLE_45,max(-ANGLE_45,delta))
     end
     mo.movecount = $-1
-    if mo.movecount < 0 or mo.movedir >= 8 or not P_Move(mo,speed) then
+    if mo.movecount < 0 or mo.movedir >= 8 or not step(mo,speed) then
         turn(mo,speed)
     end
 end

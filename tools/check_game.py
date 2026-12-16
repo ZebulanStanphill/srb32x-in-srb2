@@ -17,8 +17,8 @@ SPECIAL = [f"Y{i}" for i in range(6)]
 def cases():
     # Require positive completion markers. SRB2 can return success even if
     # a Lua script fails to load or a +wait ends before the last assertion.
-    for name, ticks in (("movement", 315), ("handling", 380), ("curl", 155),
-                        ("chain", 95), ("objects", 125), ("pedal", 90)):
+    for name, ticks in (("movement", 315), ("handling", 520), ("curl", 155),
+                        ("chain", 220), ("objects", 125), ("pedal", 90)):
         yield name, [("X1", ticks)], [name + " failures = 0"]
     yield "poses", [("X1", 455)], ["poses 400 failures = 0"]
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
@@ -53,10 +53,10 @@ def cases():
     ):
         yield name, [(m, ticks) for m in maps], [
             f"{marker} MAP{m} {t}" for m in maps for t in ((8, 90) if name == "enemies" else ("",))]
-    yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 245)], [
+    yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 490)], [
         "cycles MAPX1", "cycles MAPX5", "cycles MAPX7"]
-    yield "rebound-stock", [("X1", 22)], ["stock rebound failures = 0"]
-    yield "rebound", [("X1", 180), ("X3", 35), ("X6", 35), ("X7", 22)], [
+    yield "rebound-stock", [("X1", 90)], ["stock rebound failures = 0"]
+    yield "rebound", [("X1", 560), ("X3", 70), ("X6", 70), ("X7", 130)], [
         f"rebound MAP{m} failures = 0" for m in ("X1", "X3", "X6", "X7")]
     # Behavior checks driven by real input (see CONTRIBUTING.md).
     yield "damage", [("X1", 620)], ["damage failures = 0"]
@@ -128,7 +128,7 @@ def run(args, name, maps, markers, home):
         files.append(driver)
     # These scripts set p.cmd before the pack's own PreThinkFrame hook.
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
-                "progress", "springlock"):
+                "progress", "springlock", "chain", "handling", "rebound"):
         files.reverse()
     cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(random.randrange(16000, 32000)),
            "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
