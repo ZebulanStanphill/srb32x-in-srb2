@@ -297,12 +297,9 @@ def sky_layers(lumps, name, palette, info):
         yield int(info.get("skybitmapscrollrate", 0)), origin+int(info.get("skybitmapoffsety", 0)), rows
 
 
-def sky(lumps, name, palette, info, eye_z=0):
+def sky_rows(lumps, name, palette, info):
     """Flatten a fixed sky, extending edge colors to leave room for pitch."""
-    layers = [(top + (eye_z >> (16-rate)), rows)
-              for rate, top, rows in sky_layers(lumps, name, palette, info)]
-    image = []
-    colors = set()
+    layers = [(top, rows) for _, top, rows in sky_layers(lumps, name, palette, info)]
     for y in range(1024):
         top, rows = layers[0]
         row = rows[max(0, min(len(rows)-1, y-top))].copy()
@@ -311,17 +308,7 @@ def sky(lumps, name, palette, info, eye_z=0):
                 for x, pixel in enumerate(rows[min(len(rows)-1, y-top)]):
                     if pixel:
                         row[x] = pixel
-        image.append(row)
-        colors.update(row)
-    raw = b"".join(b"\0" + b"".join(row) for row in image)
-    rgb = _encode_png(1024, 1024, 8, 2, b"", raw)
-    if len(colors) > 256:
-        return rgb
-    colors = sorted(colors)
-    indices = {color: i for i, color in enumerate(colors)}
-    indexed = _indexed_png([bytes(map(indices.__getitem__, row)) for row in image],
-                           b"".join(colors))
-    return min(rgb, indexed, key=png_size)
+        yield row
 
 
 # Index within PLAY maps to an animation and frame in the SRB2 skin namespace.

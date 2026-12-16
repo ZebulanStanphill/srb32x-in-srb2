@@ -294,7 +294,7 @@ Collision timing, random enemy choices, boss sequences, audio mixing and lightin
 
 ### Renderer switches
 
-SRB2 can pause while it initializes OpenGL. Each renderer also builds moving skies as the camera reaches new heights, which can cause brief stutters even after the switch. The converter skips the parts of each layer that are always hidden. Castle Eggman and Special Stages 4 and 5 reuse the identical halves of their panoramas.
+SRB2 can pause on the first switch to OpenGL, especially while it builds the palette lookup table. The title, Greenflower and Special Stages 1 and 3 use preconverted sky patches so the renderer can skip decoding a full panorama from PNG. Each renderer also builds moving skies as the camera reaches new heights, which can cause brief stutters even after the switch. The converter skips the parts of each layer that are always hidden. Castle Eggman and Special Stages 4 and 5 reuse the identical halves of their panoramas.
 
 ### Shared resources
 

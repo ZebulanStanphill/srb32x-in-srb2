@@ -41,9 +41,13 @@ The reader locates the embedded WAD, follows its directory offsets and expands L
 
 The converter decodes the Castle Eggman chain vectors at build time.
 
-For each indexed PNG, the converter trims the palette, reserves the transparent index when needed and tries every bit depth that fits (1, 2, 4 or 8 bits per pixel). It compares each PNG stored directly in the PK3 and compressed with ZIP Deflate, then keeps the smallest entry. For fixed skies with up to 256 colors, the converter also compares the indexed versions with the original RGB image. Skies with more colors stay RGB.
+For each indexed PNG, the converter trims the palette, reserves the transparent index when needed and tries every bit depth that fits (1, 2, 4 or 8 bits per pixel). It compares each PNG stored directly in the PK3 and compressed with ZIP Deflate, then keeps the smallest entry.
 
 See [enemies and bosses](FEATURES.md#enemies-and-bosses) for examples of 32X enemy behavior and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
+
+### Fixed skies
+
+The converter flattens the fixed skies into native SRB2 patches. It aligns the strips with the first change in the artwork so the title, Greenflower and Special Stage 1 can share their landscape at different elevations. Their lower strips retain the water color specified by each map.
 
 ### Moving skies
 

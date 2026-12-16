@@ -5,7 +5,7 @@ import re
 from statistics import median
 from struct import iter_unpack, pack
 
-from .art import sky, sky_layers
+from .art import sky_layers, sky_rows
 from .geometry import records
 from .sky_colors import shaders
 
@@ -48,6 +48,21 @@ def _indices(palette):
             return 255
         return min(range(255), key=lambda i: sum((v-c)**2 for v, c in zip(colors[i], rgb)))
     return nearest
+
+
+def _fixed_texture(files, cache, number, rows):
+    """Give both renderers native posts, avoiding an in-game PNG conversion."""
+    # Align the strips to the artwork, independent of the horizon. The
+    # title and Greenflower share 160 rows before their water colors differ.
+    first = next((y for y, row in enumerate(rows) if row != rows[0]), len(rows))
+    parts = []
+    for start, end in ((0, first), (first, len(rows))):
+        for y in range(start, end, 160):
+            data = _patch(rows[y:min(y+160, end)])
+            key = cache.setdefault(data, f"XFIX{len(cache)}")
+            files[f"Patches/{key}"] = data
+            parts.append(f"Patch {key}, 0, {y}")
+    return f"Texture SKY{number}, 1024, 1024 {{ {' '.join(parts)} }}"
 
 
 def _trim_layers(planes, heights):
@@ -107,12 +122,14 @@ def build_skies(lookup, palette, files, stages, info, slots):
 
     nearest = _indices(palette)
     textures, plans = [], []
+    fixed = {}
     next_id = 32000
     for (name, _), maps in groups.items():
         fields = info[maps[0]]
         md = lookup.get(name+"MD")
         if not md or not any(md.read()[16:20]):
-            files[f"Textures/SKY{sky_id(maps[0], fields)}.png"] = sky(lookup, name, palette, fields)
+            rows = [bytes(map(nearest, row)) for row in sky_rows(lookup, name, palette, fields)]
+            textures.append(_fixed_texture(files, fixed, sky_id(maps[0], fields), rows))
             continue
         outdoor = {m: [s for s in records(stages[m], "SECTORS", "<hh5Bx") if s[3] == 255]
                    for m in maps}

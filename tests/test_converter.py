@@ -11,7 +11,7 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import build, SLOTS, write_pk3
-from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky, sky_mix
+from srb32x.art import flat_rows, gradient, overlay, patch, player_frame, png, png_size, sky_mix, sky_rows
 from srb32x.audio import audio, clock_ratio, decode_adpcm, load_gme, music_id, percussion, split_music
 from srb32x.demo import inputs, poses
 from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
@@ -279,22 +279,13 @@ class CodecTests(unittest.TestCase):
         lumps = {"SKY": Lump("SKY", len(data), False, memoryview(data))}
         palette = b"".join(bytes([i])*3 for i in range(256))
         for level, offset, waterline in (("30", -52, 13), ("1", -30, 8)):
-            png = sky(lumps, "SKY", palette, dict(mapnumber=level, skyoffsety=offset,
-                                                  skytopcolor=2, skybottomcolor=3))
-            width, height = struct.unpack_from(">II", png, 16)
-            self.assertEqual(width, 1024)
-            chunks = png_chunks(png)
-
-            def rgb(y):
-                row = png_row(chunks, y)
-                if b"PLTE" in chunks:
-                    return b"".join(chunks[b"PLTE"][i*3:i*3+3] for i in row)
-                return row
-
-            line = height//2+waterline
-            self.assertEqual(rgb(line-1)[:6], bytes([1]*3+[2]*3))
-            self.assertEqual(rgb(line)[:3], bytes([3]*3))
-            self.assertGreaterEqual(height//2, 256)
+            info = dict(mapnumber=level, skyoffsety=offset, skytopcolor=2, skybottomcolor=3)
+            rows = list(sky_rows(lumps, "SKY", palette, info))
+            self.assertEqual(len(rows), 1024)
+            self.assertEqual(len(rows[0]), 1024)
+            line = len(rows)//2+waterline
+            self.assertEqual(rows[line-1][:2], [bytes([1])*3, bytes([2])*3])
+            self.assertEqual(rows[line][0], bytes([3])*3)
 
     def test_pk3_order(self):
         files = {"Maps/A": b"", "Textures/B": b"", "Maps/C": b"",
@@ -412,10 +403,11 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(set(plans), {"MAPX4", "MAPX5", "MAPX7", "MAPY1", "MAPY3", "MAPY4", "MAPY5"})
         self.assertEqual(plans["MAPX4"][1:], plans["MAPY1"][1:])
         self.assertEqual(plans["MAPX7"][1:], plans["MAPY3"][1:])
-        defs = {}
+        defs, strips = {}, {}
         for line in files["TEXTURES"].decode().splitlines():
             number, width, body = re.fullmatch(r"Texture SKY(\d+), (\d+), 1024 [{](.*)[}]", line).groups()
-            parts = {key: int(y) for key, y in re.findall(r"Patch (\w+), 0, (-?\d+)", body)}
+            strips[int(number)] = re.findall(r"Patch (\w+), 0, (-?\d+)", body)
+            parts = {key: int(y) for key, y in strips[int(number)]}
             for key in parts:
                 self.assertEqual(int(width), 512 if key.startswith(("X4L", "X5L")) else 1024)
                 self.assertEqual(struct.unpack_from("<H", files["Patches/"+key])[0], int(width))
@@ -432,8 +424,21 @@ class DemoTests(unittest.TestCase):
             zero = first-low
             for key, y in defs[zero].items():
                 self.assertEqual(defs[zero+128//step][key]-y, shifts[int(key[-2])], key)
-        for fixed in (3201, 3230, 3260, 3262):
-            self.assertIn(f"Textures/SKY{fixed}.png", files)
+        # No PNG decoding on a renderer switch. Each fixed texture must
+        # cover the full height, even where two strips reuse one patch.
+        fixed = {}
+        for number in (3201, 3230, 3260, 3262):
+            self.assertNotIn(f"Textures/SKY{number}.png", files)
+            y = 0
+            fixed[number] = {}
+            for key, offset in strips[number]:
+                self.assertEqual(int(offset), y)
+                fixed[number][y] = key
+                y += struct.unpack_from("<H", files["Patches/"+key], 2)[0]
+            self.assertEqual(y, 1024)
+        self.assertEqual(fixed[3201][360], fixed[3230][365])
+        self.assertEqual(fixed[3201][360], fixed[3260][390])
+        self.assertNotEqual(fixed[3201][520], fixed[3230][525])
         self.assertNotIn("PLAYPAL", files)
         gameplay, title = files["Lua/world.lua"].split(b"-- The 32X title")
         self.assertNotIn(b"fadeScreen", gameplay)
