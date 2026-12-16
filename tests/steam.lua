@@ -1,6 +1,6 @@
 -- Stand on the middle steam vent in Techno Hill Act 1 without a replay.
 local F = FRACUNIT
-local peak, launch, first, bursts = 0,nil,0,0
+local peak, launch, first, bursts, start = 0,nil,0,0,nil
 local failures = 0
 
 local function check(ok, label)
@@ -27,6 +27,17 @@ addHook("ThinkFrame",function()
             if jet.frame == 0 and not (jet.flags2 & MF2_DONTDRAW) and tick-first > 2 then
                 if bursts then check(tick-first == 29,"steam period") end
                 bursts,first = bursts+1,tick
+                start = $ or tick
+            end
+            -- Cartridge S_STEAM1-S_STEAM8: seven two-tic frames, then 15 hidden tics.
+            if start then
+                local phase = (tick-start)%29
+                if phase < 14 then
+                    check(jet.frame == phase/2 and not (jet.flags2 & MF2_DONTDRAW),
+                        "steam frame "..jet.frame.." at phase "..phase)
+                else
+                    check(jet.flags2 & MF2_DONTDRAW,"visible steam at phase "..phase)
+                end
             end
         end
         if t == 110 then

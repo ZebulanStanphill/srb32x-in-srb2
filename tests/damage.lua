@@ -1,0 +1,192 @@
+-- Load BEFORE the pack on MAPX1. Walk 32X Sonic into a real Crawla again
+-- and again and check ring loss, the pain hop, invulnerability and shields
+-- against SRB32X p_inter.c P_DamageMobj and p_user.c P_PlayerRingBurst.
+local F = FRACUNIT
+local HZ = 30
+local failures = 0
+local function check(ok,label)
+    if not ok then
+        failures = $+1
+        print("32X FAIL damage "..leveltime.." "..label)
+    end
+end
+
+local X,Y = -48*F,-272*F
+local crawla,other
+local phase,hit,landed,peak,touched,collected,held = 0
+local walking = false
+local rings = {}
+
+-- Put Sonic 70 units short of the Crawla, offset 30 units to the side so a
+-- knock-back away from the hazard would differ from one against his motion.
+local function approach(p)
+    local mo = p.mo
+    -- Clear earlier spills so Sonic cannot pick them up on the way.
+    for ring in mobjs.iterate() do
+        if ring.type == MT_FLINGRING then P_RemoveMobj(ring) end
+    end
+    P_ResetPlayer(p)
+    P_SetOrigin(mo,crawla.x-30*F,crawla.y-90*F,0)
+    mo.momx,mo.momy,mo.momz = 0,0,0
+    mo.angle = ANGLE_90
+    walking,hit,landed,peak = true,nil,nil,0
+end
+
+addHook("PreThinkFrame",function()
+    local p = consoleplayer
+    if not p or not p.mo or gamemap != spstage_start then return end
+    local cmd = p.cmd
+    cmd.forwardmove,cmd.sidemove,cmd.buttons,cmd.angleturn = 0,0,0,0
+    if walking then cmd.angleturn,cmd.forwardmove = 16384,50 end
+end)
+
+local function flung()
+    local list = {}
+    for mo in mobjs.iterate() do
+        if mo.type == MT_FLINGRING and not rings[mo] then list[#list+1] = mo end
+    end
+    return list
+end
+
+local function spilled(count,seconds)
+    local list = flung()
+    check(#list == count,"spilled "..#list.." rings, expected "..count)
+    for _,ring in ipairs(list) do
+        rings[ring] = true
+        -- tests/momentum.lua checks how fast the rings travel.
+        -- Lifetime (8-lossCount)*TICRATE, lossCount += 2 per hit (p_user.c:195,222).
+        check(ring.fuse <= seconds*TICRATE and ring.fuse >= seconds*TICRATE-2,
+            "ring lifetime "..ring.fuse.." expected "..seconds.."s")
+    end
+end
+
+-- Returns true on the tick the hit lands.
+local function onHit(p,mo,t)
+    if hit or not P_PlayerInPain(p) then return false end
+    hit,walking = t,false
+    return true
+end
+
+addHook("ThinkFrame",function()
+    local p = consoleplayer
+    if not p or not p.mo or gamemap != spstage_start then return end
+    local mo,t = p.mo,leveltime
+    if t == 7 then
+        crawla = P_SpawnMobj(X+30*F,Y+120*F,0,MT_BLUECRAWLA)
+        crawla.flags = $|MF_NOTHINK
+        p.rings = 10
+        approach(p)
+        phase = 1
+        return
+    end
+    if phase == 1 then
+        if onHit(p,mo,t) then
+            check(p.rings == 0 and mo.health,"10 rings lost, still alive")
+            check(p.powers[pw_flashing] == flashingtics,"flashing starts at 3 seconds")
+            return
+        end
+        if not hit then
+            check(t < 60,"never reached the Crawla")
+            return
+        end
+        if t == hit+1 then
+            -- P_DoPlayerPain: six units per 30 Hz tick against Sonic's own
+            -- +Y motion (p_inter.c:609-611), not away from the Crawla.
+            check(abs(mo.momx) < 2 and abs(mo.momy+6*F*HZ/TICRATE) < 2,
+                "knock-back "..mo.momx.." "..mo.momy)
+            spilled(10,8)
+        end
+        peak = max(peak,mo.z)
+        if P_PlayerInPain(p) then
+            -- Flashing holds until the pain state ends (p_mobj.c:200-204).
+            check(p.powers[pw_flashing] == flashingtics,"flashing during hop")
+        elseif not landed then
+            landed = t
+            -- 6.9 units per 30 Hz tick, 0.5 gravity: 14 rising steps total
+            -- 51.1 units and 29 cartridge ticks (33.8 tics) to land. SRB2's
+            -- own hop lands after 28 tics. The engine's first tic allows ~1 unit.
+            local rise = 14*452198-32768*13*14/2
+            check(peak >= rise and peak <= rise+5*F/4,"hop apex "..peak)
+            check(landed-hit >= 32 and landed-hit <= 35,"hop airtime "..(landed-hit))
+            check(P_IsObjectOnGround(mo) and p.powers[pw_flashing] == flashingtics-1,
+                "flashing counts down after landing")
+            local ring = P_SpawnMobj(mo.x,mo.y,mo.z,MT_RING)
+            ring.flags = $|MF_NOGRAVITY
+        elseif not collected and p.rings > 0 then
+            collected = t
+            -- No pickups for the first quarter of FLASHINGTICS (p_inter.c:58).
+            check(t-landed >= 25 and t-landed <= 28,"pickup delay "..(t-landed))
+        end
+        if landed and t == landed+30 then
+            approach(p)
+            hit,phase,touched,held = nil,2,false,p.rings
+        end
+        return
+    end
+    if phase == 2 then
+        -- Touch the Crawla while flashing. Nothing happens.
+        check(collected,"ring never collected")
+        if not touched and abs(mo.x-crawla.x) < mo.radius+crawla.radius
+        and abs(mo.y-crawla.y) < mo.radius+crawla.radius then touched = t end
+        if touched and t > touched+10 then walking = false end
+        check(not P_PlayerInPain(p) and p.rings >= held and p.powers[pw_flashing],
+            "damaged while flashing")
+        if p.powers[pw_flashing] == 1 then
+            check(touched,"no contact while flashing")
+            p.rings = 3
+            approach(p)
+            phase = 3
+        end
+        return
+    end
+    -- Later hits: a collected ring resets the loss count, then each hit
+    -- takes another two seconds off (p_inter.c:211, p_user.c:222).
+    if phase >= 3 then
+        if onHit(p,mo,t) then
+            check(p.powers[pw_flashing] == flashingtics,"flashing "..phase)
+            if phase == 3 then
+                check(p.rings == 0,"hit 2 rings")
+            elseif phase == 4 then
+                check(p.rings == 0,"hit 3 rings")
+            elseif phase == 5 then
+                check(p.powers[pw_shield] == SH_FORCE and p.rings == 5,"Force loses one hit")
+            elseif phase == 6 then
+                check(p.powers[pw_shield] == SH_NONE and p.rings == 5,"Force breaks")
+            elseif phase == 7 then
+                -- P_ShieldDamage detonates Armageddon (p_inter.c:655-658).
+                check(p.powers[pw_shield] == SH_NONE and p.rings == 5,"Armageddon breaks")
+                check(not (crawla.valid and crawla.health) and not (other.valid and other.health),
+                    "Armageddon blast")
+            end
+            return
+        end
+        if not hit then
+            check(t < 1000,"no hit in phase "..phase)
+            if phase >= 5 then check(p.rings == 5,"rings "..p.rings) end
+            return
+        end
+        if t == hit+1 then
+            if phase == 3 then spilled(3,8)
+            elseif phase == 4 then spilled(3,6)
+            else spilled(0,8) end
+        end
+        if not P_PlayerInPain(p) and P_IsObjectOnGround(mo) then
+            phase = $+1
+            -- The first cycle already timed the flashing.
+            p.powers[pw_flashing] = 0
+            if phase == 4 then p.rings = 3
+            elseif phase == 5 then P_SwitchShield(p,SH_FORCE|1) p.rings = 5
+            elseif phase == 6 then
+            elseif phase == 7 then
+                P_SwitchShield(p,SH_ARMAGEDDON)
+                other = P_SpawnMobj(crawla.x+400*F,crawla.y,0,MT_BLUECRAWLA)
+                other.flags = $|MF_NOTHINK
+            else
+                print("32X damage failures = "..failures)
+                phase = -1
+                return
+            end
+            approach(p)
+        end
+    end
+end)

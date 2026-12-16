@@ -80,7 +80,7 @@ python3 tools/check_game.py /path/to/srb2 --logs build/checks
 python3 tools/check_game.py /path/to/srb2 --only poses sign animated actorcycles bosses rebound rebound-stock demos
 ```
 
-The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. The title and credits checks exercise the scripts inside the supplied pack. The demos check runs the natural title cycle until all three recordings have played. Allow about three minutes for that case alone.
+The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. For cases with maps, a generated driver script changes maps and quits after the listed number of game tics instead of using `+wait`. Under CPU load SRB2 runs several tics per frame, so a frame count could let a level end and send the next `+map` into the intermission. The title and credits checks exercise the scripts inside the supplied pack. The demos check runs the natural title cycle until all three recordings have played. Allow about three minutes for that case alone.
 
 The default pack is `build/SCL_SRB32X.pk3`. Use `--pack` for another build, `--data` for the directory containing the base game data, or `--help` for test names. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. The runner uses its sibling Resources directory. The OpenGL comparison below is separate.
 
@@ -109,7 +109,7 @@ srb2 -file build/SCL_SRB32X.pk3 tests/camera.lua +cheats on +skin sonic32x +map 
 
 ### Gas pedal
 
-Load the pedal test **before** the pack so it can supply input before the movement code runs. It checks acceleration, steering, reversing, rolling, landing and spring control locks. Repeat with `+skin sonic` to check that Custom 1 leaves ordinary Sonic stationary.
+Load the pedal test **before** the pack so it can supply input before the movement code runs. It checks acceleration, steering, reversing, rolling with a real Spin press and landing. The spring control lock has its own test below. Repeat with `+skin sonic` to check that Custom 1 leaves ordinary Sonic stationary.
 
 ```sh
 srb2 -file tests/pedal.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic32x +map MAPX1 +wait 90 +quit
@@ -123,6 +123,26 @@ Load the sky test before the pack with ordinary Sonic in chase view. It moves th
 srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPX1 +wait 21 +map MAPX4 +wait 21 +map MAPX5 +wait 21 +map MAPX6 +wait 21 +map MAPX7 +wait 21 +quit
 srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPY0 +wait 21 +map MAPY1 +wait 21 +map MAPY2 +wait 21 +map MAPY3 +wait 21 +map MAPY4 +wait 21 +map MAPY5 +wait 21 +quit
 ```
+
+### Behavior checks
+
+These cases drive 32X Sonic with real input through `p.cmd` and compare the results with values derived from the SRB32X v0.2a source. Load the scripts marked *before* ahead of the pack so their PreThinkFrame hook runs first. Enable sound effects for the cases marked *sound*, because `S_SoundPlaying` only reports sounds when sound is on.
+
+| Case | Load | What it checks |
+| --- | --- | --- |
+| `damage` | before | Walking into a Crawla: ring loss, knock-back against Sonic’s motion, the 30 Hz pain hop, three seconds of flashing, harmless contact while flashing, ring lifetimes after repeated hits, the Force shield’s two hits and the Armageddon blast when hit |
+| `death` | before | A starpost, a 0-ring hit, a crushing ceiling (a low one only forces a roll), a Castle Eggman pit, respawns, lives and rings |
+| `drown`, `drownmusic` | after, sound | Air on entry, the countdown numbers, drowning and its sound. `drownmusic` checks that the drowning music starts with 12 seconds of air left. |
+| `lives` | before | Extra lives at 100 and 200 rings and from a 1-up monitor broken by a homing attack |
+| `shields` | before | Shields from real monitors: Whirlwind’s single uncurled jump, Force stopping horizontal motion, the Elemental slam without horizontal speed or fire trail, Armageddon after a homing attack, and no Attraction ability |
+| `homing`, `lockon` | after | Spin cancelling a lock, a rolling score chain of 100, 200, 500 and 1000, the chain ending on landing or a new jump, hidden lock-on markers and the four-second homing time |
+| `dash` | before, sound | Spindash steering of 2.8125° per cartridge tick, the rev every 10 ticks, the launch speed, skid sound and dust only for a reversal above 12.5 units per tick, and landing a roll versus landing uncurled |
+| `springlock` | before | Holding Forward into a real diagonal spring is ignored for 30 cartridge ticks |
+| `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement) |
+| `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage and the return to the next act |
+| `savedata` | none | The title map loads after a session and the add-on writes `srb32x.dat` rather than `gamedata.dat` |
+
+Save slots cannot be tested offscreen because neither Lua nor the command line can pick a slot.
 
 ### Switching renderers
 
@@ -186,9 +206,9 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Spheres | All six timers on dry ground, at the surface and underwater, the last sphere and jingle, and surplus tokens after emerald six |
 | Handling | Acceleration, stopping distance, reversing, turning, rolling and landing against the cartridge rules |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
-| Steam | Vent period and the 410-unit launch in Techno Hill |
+| Steam | Vent period, every frame of the 29-tick steam cycle and the 410-unit launch in Techno Hill |
 | Sounds | Enable sound effects. Check seven character slots and the underwater countdown with both characters. |
-| Objects | Shield cycles, Force strength and stop, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
+| Objects | Shield cycles frame by frame from the first frame, Force strength and stop, Elemental slam, monitor rewards, ring pickup, sparkles, springs and starposts |
 | Sign | The real exit sectors on all five signpost maps, every pose of the 150-unit arc and the final face after landing |
 | Lifts | Check all six lifts in Greenflower Act 2 and Techno Hill Act 1, the rider position and the fixed ceilings. Techno Hill’s lifts travel farther on the first trip. |
 | Greenflower | Breakable wall, scenery, underwater token ledge, lake and all three diagonal springs with directional input held |

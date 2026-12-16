@@ -9,7 +9,7 @@ local cases = {
     {61,SH_WHIRLWIND,"XWND",0,4},
     {75,SH_ELEMENTAL,"XELE",4,1}
 }
-local failed,index,seen = 0,0,{}
+local failed,index,seen,orbs = 0,0,{},{}
 local function check(pass,msg)
     if pass then return end
     if not failed then print("32X FAIL "..leveltime.." "..msg) end
@@ -80,8 +80,13 @@ addHook("PostThinkFrame",function()
             elseif mo.flags2 & MF2_SHIELD and mo.target == consoleplayer.mo then
                 check(sprnames[mo.sprite] == step[3],"wrong orb")
                 check(mo.dispoffset < mo.target.dispoffset,"orb in front")
-                check(mo.frame >= step[4] and mo.frame < step[4]+step[5],"wrong frame "..mo.frame)
-                seen[index] = ($ or 0)|(1<<mo.frame)
+                -- The cartridge's orb states start at their first frame and
+                -- advance one frame per 30 Hz tick (info.c S_FORCA1..S_ARMA8).
+                orbs[mo] = $ or leveltime
+                local frame = mo.frame & FF_FRAMEMASK
+                local want = step[4]+(leveltime-orbs[mo])*30/TICRATE%step[5]
+                check(frame == want,"shield frame "..frame.." expected "..want)
+                seen[index] = ($ or 0)|(1<<frame)
             end
         end
     end
