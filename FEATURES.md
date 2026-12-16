@@ -99,7 +99,7 @@ The original rotation axes drive 56 swinging hazards, 143 links and eight grab p
 
 #### Boss exits
 
-Both arenas raise a capsule and yellow button after the boss dies. Landing on the button opens the capsule and ends the act.
+Both arenas raise a capsule and yellow button after the boss dies. Landing on the button plays the cartridge pop, opens the capsule and ends the act.
 
 #### Items and scenery
 
@@ -124,7 +124,7 @@ All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz beh
 | Area | Examples of 32X behavior |
 | --- | --- |
 | Greenflower | With three hits left, the Eggmobile fires three center beams in succession. |
-| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. Turrets fire up to 14 shots per burst, eight 32X ticks apart. |
+| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. Turrets fire up to 14 shots per burst, eight 32X ticks apart. Egg Slimer becomes vulnerable again when his 24-tick pain animation ends during the orbit. |
 | Castle Eggman | A charging Castlebot Facestabber blocks attacks within 45° of straight ahead. Its sides and back remain vulnerable. |
 
 ### Graphics, sound and presentation

@@ -8,7 +8,7 @@ addHook("ThinkFrame",function()
     if not consoleplayer or not consoleplayer.mo then return end
     if leveltime == 4 then consoleplayer.powers[pw_invulnerability] = 500 end
     for mo in mobjs.iterate() do
-        if leveltime == 355 and (mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2) then
+        if leveltime == 355 and mo.type == MT_EGGMOBILE then
             P_KillMobj(mo,consoleplayer.mo,consoleplayer.mo)
         elseif mo.type == MT_EGGMOBILE then
             if leveltime == 8 then
@@ -24,7 +24,14 @@ addHook("ThinkFrame",function()
                 print("32X Eggmobile center beams "..beams)
             end
         elseif mo.type == MT_EGGMOBILE2 then
-            if leveltime == 115 then mo.health = 3 end
+            -- Exercise real damage and recovery through both phases.
+            if leveltime >= 10 and leveltime <= 150 and (leveltime-10)%35 == 0
+            or leveltime == 185 or leveltime == 270 or leveltime == 355 then
+                local hp = mo.health
+                P_DamageMobj(mo,consoleplayer.mo,consoleplayer.mo,1)
+                if mo.valid and mo.health != hp-1 then print("32X FAIL Egg Slimer hit "..leveltime) end
+                if not mo.valid then continue end
+            end
             if mo.state == S_EGGMOBILE2_POGO4 and mo.momz > 0 then pogo = true end
             if leveltime == 350 then
                 if not goop or not pogo then print("32X FAIL Egg Slimer") end

@@ -365,8 +365,14 @@ end
 -- Egg Slimer circles a fixed 256-unit axis at three degrees per tick.
 -- At three hits left the shared pogo/landing and death states take over.
 addHook("BossThinker",function(mo)
-    if not campaign() or not mo.x32 or mo.health <= 3
-    or mo.state != S_EGGMOBILE2_STND then return end
+    if not campaign() or not mo.x32 then return end
+    -- P_Boss2Thinker clears the cartridge's flash on the last pain tic.
+    -- Our orbit replaces the PC thinker that would count down movecount.
+    if mo.state == S_EGGMOBILE2_PAIN and mo.tics == 1 then
+        mo.flags2 = $ & ~(MF2_FRET|MF2_SKULLFLY)
+        mo.movecount, mo.momx, mo.momy, mo.momz = 0,0,0,0
+    end
+    if mo.health <= 3 or mo.state != S_EGGMOBILE2_STND then return end
     local s = mo.x32
     if s.cx == nil then
         for point in mapthings.iterate do

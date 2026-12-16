@@ -71,6 +71,8 @@ addHook("ThinkFrame",function()
         pressed = true
         button.floorheight = $-8*F
         outer.floorheight = $-(gamemap == spstage_start+2 and 64 or 80)*F
+        -- The release starts as soon as the button drops.
+        S_StartSound(mo,sfx_pop)
         if trap and trap.valid then trap.fuse = TICRATE end
         P_DoPlayerExit(p,true)
         break
