@@ -31,6 +31,20 @@ addHook("MapLoad",function()
         if kind != "finish" then check(actors[kind],"missing actor "..kind) end
     end
 end)
+-- Include delayed releases such as the Facestabber explosion.
+for _,kind in ipairs({MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12}) do
+    addHook("MobjSpawn",function(mo)
+        if not plan then return end
+        for _,r in pairs(actors) do
+            local bot = r.mo
+            if bot.valid and bot.x == mo.x and bot.y == mo.y and not bot.health then
+                check(not r.animal and mo.z == bot.z+bot.height/2,"Flicky origin")
+                r.animal = mo
+                break
+            end
+        end
+    end,kind)
+end
 -- The shooter sets target after spawning the arrow. Other archers can
 -- still be firing when the selected one's arrow has already landed.
 addHook("MobjThinker",function(mo)
@@ -111,6 +125,11 @@ addHook("PostThinkFrame",function()
             end
         end
         if leveltime == plan.finish then
+            if kind != MT_TURRET then
+                local animal = r.animal
+                check(animal and animal.valid and animal.target == consoleplayer.mo
+                    and not (animal.flags2 & MF2_DONTDRAW),"missing Flicky "..kind)
+            end
             for f=0,def[2]-1 do check(r.seen[f],"missing pose "..kind.."/"..f) end
             for f=0,5 do check(r.blast[f],"missing explosion "..kind.."/"..f) end
         end

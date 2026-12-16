@@ -146,7 +146,7 @@ srb2 -file build/SCL_SRB32X.pk3 tests/secrets.lua +cheats on +skin sonic32x +map
 srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPX1 +wait 24 +map MAPX2 +wait 24 +map MAPX3 +wait 24 +map MAPX4 +wait 24 +map MAPX5 +wait 24 +map MAPX6 +wait 24 +map MAPX7 +wait 24 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPY0 +wait 24 +map MAPY1 +wait 24 +map MAPY2 +wait 24 +map MAPY3 +wait 24 +map MAPY4 +wait 24 +map MAPY5 +wait 24 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/music.lua +cheats on +skin sonic32x +map MAPX2 +wait 235 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 535 +map MAPX6 +wait 535 +quit
+srb2 -file build/SCL_SRB32X.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 595 +map MAPX6 +wait 595 +quit
 srb2 -file build/SCL_SRB32X.pk3 tests/enemies.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +map MAPX2 +wait 100 +map MAPX3 +wait 100 +map MAPX4 +wait 100 +map MAPX5 +wait 100 +map MAPX6 +wait 100 +map MAPX7 +wait 100 +quit
 ```
 
@@ -160,7 +160,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Title music | A live title entry checks that the song waits through the wipe and reaches the drum hit on time. The title test also simulates delayed, missing and stale playback positions. |
 | Demos | All 3,150 playback ticks, including player position, direction, pose, visibility, camera heading and each return to the title |
 | Animated | Frame order, duration and mirroring through the longest flower cycle, monitor flicker, torches and pickups |
-| Actor cycles | Enemy attack, recovery, shield break, the selected archer’s shot through impact, the complete turret burst and destruction |
+| Actor cycles | Enemy attack, recovery, shield break, the selected archer’s shot through impact, the complete turret burst and destruction, and Flicky releases from nine enemy types |
 | Spheres | All six timers on dry ground, at the surface and underwater, the last sphere and jingle, and surplus tokens after emerald six |
 | Handling | Acceleration, stopping distance, reversing, turning, rolling and landing against the cartridge rules |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
@@ -173,5 +173,5 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Secrets | All three walls and the Act 1 gate before and after credits. Expect `32X secrets failures = 0` on arrival in Castle Eggman with no token detour. |
 | Graphics | Placed sprites and duplicate tree branches and banners |
 | Music | Enable digital music and the 1-up jingle. The test seeks near the end of GFZ2 and checks looping and a late-song jingle resume. |
-| Bosses | Enable sound effects. Check all three center beams, eight hits on Egg Slimer, goop, pogo jumps and both capsule pops and exits. |
+| Bosses | Enable sound effects. Check all three center beams, eight hits on Egg Slimer, goop, pogo jumps and both capsule pops and exits. Check all 16 Flickies and their paired explosions in each arena, including the release timing, visibility and movement. |
 | Enemies | Two census lines per map, counts, sprites, update rates, guard shields and Egg Slimer’s orbit |

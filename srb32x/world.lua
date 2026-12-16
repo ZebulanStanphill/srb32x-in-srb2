@@ -55,8 +55,35 @@ end
 addHook("BossDeath",victory,MT_EGGMOBILE)
 addHook("BossDeath",victory,MT_EGGMOBILE2)
 
+-- p_base.c advances the capsule's counter from 1 through 60 and then
+-- back to 0. Every fourth count, including 0, releases one animal and
+-- an explosion on the opposite side. SRB2's own dead-trap fuse instead
+-- emits three pairs per tic, so leave the map marker alive.
+local animals = {MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12}
+local function release()
+    local elapsed = leveltime-pressed.start
+    local t = elapsed*30/TICRATE
+    if t > 60 or t == (elapsed-1)*30/TICRATE then return end
+    if t <= 4 then button.floorheight = $-2*F end
+    if (t+1)%4 and t != 60 then return end
+    local radius = (48+(P_RandomByte()&63))*F
+    trap.angle = $+P_RandomByte()*ANG1
+    local dx,dy = FixedMul(radius,cos(trap.angle)),FixedMul(radius,sin(trap.angle))
+    local z = button.floorheight-80*F
+    P_SpawnMobj(trap.x-dx,trap.y-dy,z+(P_RandomByte()&31)*F,MT_EXPLODE)
+    local kind = animals[P_RandomKey(4)+1]
+    local animal = P_SpawnMobj(trap.x+dx,trap.y+dy,z+(P_RandomByte()&31)*F,kind)
+    local rescuer = pressed.rescuer
+    if rescuer.valid then animal.target = rescuer end
+    S_StartSound(animal.target or trap,sfx_pop)
+end
+
 addHook("ThinkFrame",function()
-    if rise == nil or pressed then return end
+    if rise == nil then return end
+    if pressed then
+        if trap and trap.valid then release() end
+        return
+    end
     if outer.floorheight < rise+128*F then
         if leveltime*30/TICRATE != (leveltime-1)*30/TICRATE then
             outer.floorheight = $+2*F
@@ -68,12 +95,15 @@ addHook("ThinkFrame",function()
         local mo = p.mo
         if not mo or not mo.valid or not mo.health or p.spectator then continue end
         if mo.subsector.sector != button or mo.z != button.floorheight then continue end
-        pressed = true
-        button.floorheight = $-8*F
+        pressed = {start=leveltime,rescuer=mo}
         outer.floorheight = $-(gamemap == spstage_start+2 and 64 or 80)*F
-        -- The release starts as soon as the button drops.
-        S_StartSound(mo,sfx_pop)
-        if trap and trap.valid then trap.fuse = TICRATE end
+        -- Re-anchor the exposed lower texture as the cartridge does
+        -- with ML_DONTPEGBOTTOM and a 96-unit offset from the ceiling.
+        for line in lines.iterate do
+            if line.frontsector == outer and line.backsector then
+                line.backside.rowoffset = line.backsector.ceilingheight-outer.floorheight+96*F
+            end
+        end
         P_DoPlayerExit(p,true)
         break
     end

@@ -1,12 +1,12 @@
--- Run MAPX3 then MAPX6, with +wait 535 on each.
+-- Run MAPX3 then MAPX6, with +wait 595 on each.
 local beams, firing, goop, pogo, pop
 local boss, frames, jets, pain, fire
-local spark
+local spark,opened,animals,blasts
 addHook("MobjThinker",function(mo)
     if mo.sprite == SPR_XFRT then spark = true end
 end,MT_THOK)
 addHook("MapLoad",function()
-    spark = false
+    spark,opened,animals,blasts = false,nil,{},{}
     boss,frames,jets,pain,fire = nil,{},{},0,nil
     beams, firing, goop, pogo, pop = 0,false,0,false,false
 end)
@@ -59,6 +59,7 @@ addHook("ThinkFrame",function()
             end
         end
     end
+    if leveltime > 495 and not opened and consoleplayer.exiting then opened = leveltime end
     if leveltime > 495 and S_SoundPlaying(consoleplayer.mo,sfx_pop) then pop = true end
     if leveltime == 495 then
         local first = gamemap == spstage_start+2
@@ -114,4 +115,46 @@ addHook("PostThinkFrame",function()
     elseif frames.fire and not fire.valid then
         frames.extinguished = true
     end
+end)
+
+-- Follow the whole two-second release, not just the switch and exit.
+local species = {[MT_FLICKY_01]=SPR_FL01,[MT_FLICKY_02]=SPR_FL02,
+    [MT_FLICKY_03]=SPR_FL03,[MT_FLICKY_12]=SPR_FL12}
+for kind in pairs(species) do
+    addHook("MobjSpawn",function(mo)
+        if opened then
+            animals[#animals+1] = {mo=mo,x=mo.x,y=mo.y,time=leveltime-opened}
+        end
+    end,kind)
+end
+addHook("MobjSpawn",function(mo)
+    if opened then blasts[#blasts+1] = {x=mo.x,y=mo.y,time=leveltime-opened} end
+end,MT_EXPLODE)
+addHook("PostThinkFrame",function()
+    if not opened or leveltime <= opened then return end
+    for _,a in ipairs(animals) do
+        local mo = a.mo
+        if not mo.valid or mo.sprite != species[mo.type] or mo.flags2 & MF2_DONTDRAW
+        or mo.target != consoleplayer.mo or mo.frame & FF_FRAMEMASK > 3 then
+            print("32X FAIL missing or hidden Flicky")
+            return
+        end
+        if mo.z >= mo.floorz and mo.z+mo.height <= mo.ceilingz then a.visible = true end
+        -- A hop aimed at Sonic may be blocked sideways by the button.
+        if mo.momz > 0 and mo.frame & FF_FRAMEMASK then a.hopped = true end
+        if mo.x != a.x or mo.y != a.y then a.moved = true end
+    end
+    if leveltime != 584 then return end
+    assert(#animals == 16 and #blasts == 16,"incomplete capsule release")
+    local moved = 0
+    for i,a in ipairs(animals) do
+        local b = blasts[i]
+        local tick = min(60,i*4-1)
+        assert(a.time == (tick*TICRATE+29)/30 and b.time == a.time,"release timing")
+        assert(a.x == -b.x and a.y == -b.y,"opposite explosion")
+        if a.moved then moved = $+1 end
+        assert(a.visible and (i > 9 or a.hopped),"Flicky never emerged or hopped "..i)
+    end
+    assert(moved,"no animals moved toward Sonic")
+    print("32X capsule "..G_BuildMapName(gamemap).." animals 16 explosions 16")
 end)

@@ -112,15 +112,6 @@ local function draw(mo)
         mo.flags2 = $|MF2_DONTDRAW
     elseif kind == MT_SMOKE and (gamemap == spstage_start+2 or gamemap == spstage_start+5) then
         mo.flags2 = $|MF2_DONTDRAW
-    elseif kind == MT_FLICKY_01 or kind == MT_FLICKY_03 or kind == MT_FLICKY_12 then
-        -- Start the repeating flap/run only after the animal is released.
-        -- The chicken's B frame and the PC's extra E frame have no 32X art.
-        if mo.state == mo.info.spawnstate then mo.frame = 0
-        elseif kind == MT_FLICKY_03 then mo.frame = 2 + (age(mo)/4)%2
-        elseif kind == MT_FLICKY_01 then mo.frame = 1 + (age(mo)/4)%3
-        else mo.frame = 1 + (age(mo)/2)%3 end
-    elseif kind == MT_FLICKY_02 and (mo.frame & FF_FRAMEMASK) == 1 then
-        mo.frame = 0
     elseif mo.state == S_SPRK1 or mo.sprite == SPR_SPRK then
         -- The PC alternates between an immediate sparkle and a one-tic
         -- blank before a second variant. Both start at A on the cartridge.
@@ -138,6 +129,79 @@ local function campaign()
     return gamestate == GS_LEVEL and ((gamemap >= spstage_start and gamemap < spstage_start+7)
         or (gamemap >= sstage_start and gamemap < sstage_start+6))
 end
+
+-- The enemy death state already chooses a species from FlickyList.
+-- Match its spawn to the defeated robot, including delayed explosions,
+-- to preserve the rescuing player and the cartridge's half-height launch.
+local rescues = {}
+addHook("MapChange",function() rescues = {} end)
+addHook("MobjDeath",function(mo,inflictor,source)
+    if campaign() and mo.flags & MF_ENEMY and source and source.player then
+        rescues[mo] = source
+    end
+end)
+local function rescue(mo)
+    if not campaign() then return end
+    for robot,source in pairs(rescues) do
+        if not robot.valid or not source.valid then
+            rescues[robot] = nil
+        elseif robot.x == mo.x and robot.y == mo.y and robot.z == mo.z then
+            mo.z = $+robot.height/2
+            mo.x32rescuer = source
+            rescues[robot] = nil
+            break
+        end
+    end
+end
+
+-- SRB32X A_FlickyCheck and A_FlickyFly. The animals face the player
+-- on landing. Only the rabbit keeps its launch velocity between hops.
+local F = FRACUNIT
+local species = {
+    [MT_FLICKY_01]={speed=2*F,jump=4*F,check=2,period=4,frames={1,2,3}},
+    [MT_FLICKY_02]={speed=2*F,jump=4*F,check=4,period=4,frames={3}},
+    [MT_FLICKY_03]={speed=3*F/2,jump=3*F,check=4,period=4,frames={2,3}},
+    [MT_FLICKY_12]={speed=3*F,jump=2*F,check=4,period=2,frames={1,2,3}}
+}
+local function animal(mo)
+    if not campaign() then return end
+    local def = species[mo.type]
+    if not mo.x32animal then
+        mo.x32animal = {wait=def.check}
+        mo.fuse,mo.tics = 0,-1
+        if mo.x32rescuer and mo.x32rescuer.valid then
+            mo.target,mo.momz = mo.x32rescuer,4*F
+            mo.x32rescuer = nil
+        end
+    end
+    if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return true end
+    local s = mo.x32animal
+    s.wait = $-1
+    if s.wait then return end
+    local ground = P_IsObjectOnGround(mo)
+    if not s.frame then
+        if not ground then s.wait = def.check return end
+        s.life = max(90,P_RandomByte())
+        s.frame = 1
+    else
+        s.frame = $%#def.frames+1
+    end
+    s.wait,mo.frame = def.period,def.frames[s.frame]
+    if mo.type == MT_FLICKY_12 and s.frame != 1 then return end
+    if ground then
+        if mo.target then mo.angle = R_PointToAngle2(mo.x,mo.y,mo.target.x,mo.target.y) end
+        mo.momz = def.jump
+        if mo.type == MT_FLICKY_02 then s.wait,mo.frame = 16,2 end
+    end
+    if ground or mo.type != MT_FLICKY_02 then P_InstaThrust(mo,mo.angle,def.speed) end
+    s.life = $-1
+    if not s.life then P_RemoveMobj(mo) end
+end
+for kind in pairs(species) do
+    addHook("MobjSpawn",rescue,kind)
+    addHook("MobjThinker",animal,kind)
+end
+
 local function queue(mo)
     if campaign() then pending[#pending+1] = mo end
 end
@@ -151,7 +215,7 @@ for kind in pairs(icons) do watch(kind) end
 for _,kind in ipairs({MT_OVERLAY,MT_GHOST,MT_SPINFIRE,MT_SPINDUST,MT_JETFUME1,MT_DROWNNUMBERS,
     MT_ARROW,MT_PARTICLE,MT_EGGMOBILE_FIRE,MT_BOSSJUNK,MT_GOOPTRAIL,MT_SMOKE,
     MT_SMALLBUBBLE,MT_MEDIUMBUBBLE,MT_EXTRALARGEBUBBLE,MT_SPLISH,MT_IVSP,
-    MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12,MT_SPARK,MT_FLINGBLUESPHERE}) do watch(kind) end
+    MT_SPARK,MT_FLINGBLUESPHERE}) do watch(kind) end
 for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE}) do
     -- Track only collected items, not every ring on the map.
     addHook("MobjDeath",function(mo)

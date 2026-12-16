@@ -99,7 +99,7 @@ The original rotation axes drive 56 swinging hazards, 143 links and eight grab p
 
 #### Boss exits
 
-Both arenas raise a capsule and yellow button after the boss dies. Landing on the button plays the cartridge pop, opens the capsule and ends the act.
+Both arenas raise a capsule and yellow button after the boss dies. Landing on the button lowers it in four steps and opens the capsule. Over the next two seconds, 16 Flickies emerge. Each release plays the cartridge pop and sets off an explosion on the opposite side.
 
 #### Items and scenery
 
@@ -137,7 +137,7 @@ Walls, floors, sprites and effects use the low-resolution cartridge artwork. The
 
 The five shields cycle through cartridge frames behind the character. Force switches frames when it loses a hit and flashes when it stops the player. Elemental uses its own descending frame. The shields retain SRB2’s abilities. Elemental’s damaging fire uses the cartridge torch so its hitbox stays visible.
 
-Ring pickups and water splashes use nine frames each. Invincibility sparkles use all 32 frames. Starposts spin for 23 ticks before flashing. Rescued animals come from the four species with cartridge art. 32X Sonic leaves an afterimage when homing and no trail when spinning.
+Ring pickups and water splashes use nine frames each. Invincibility sparkles use all 32 frames. Starposts spin for 23 ticks before flashing. Defeated robots release a Flicky from halfway up the body. The four species use their cartridge speeds, jumps and animation cycles and turn toward the rescuer when they land. 32X Sonic leaves an afterimage when homing and no trail when spinning.
 
 #### Vertical sky parallax
 
