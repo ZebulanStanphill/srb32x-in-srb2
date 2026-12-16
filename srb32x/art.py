@@ -152,9 +152,9 @@ def materials(lumps, files, palette, patches):
     # Adjacent source frames remain adjacent within each PK3 namespace.
     # ANIMDEFS only accepts whole tics. Five at 35 Hz is closest to
     # four at the cartridge’s nominal 30 Hz.
-    # The last two ranges deliberately overlap. The cartridge updates
-    # STATIC2 -> REDEGG2, then REDEGG2 -> REDEGG3, so the latter pair
-    # alternates independently without ever displaying static.
+    # The final ranges overlap. STATIC2 and REDEGG2 are both noise,
+    # so STATIC2 walls stay on static. Only the second pair flashes
+    # Eggman’s face (REDEGG3). The order sets REDEGG2’s final cycle.
     files["ANIMDEFS"] = b"""flat XF009 range XF016 tics 5
 flat XF018 range XF021 tics 5
 flat XF022 range XF029 tics 5
