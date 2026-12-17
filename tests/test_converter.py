@@ -719,7 +719,8 @@ class DemoTests(unittest.TestCase):
         self.assertIn("realname = 32X_Sonic", skin)
         self.assertIn("hudname = 32X_Sonic", skin)
         self.assertIn("name = sonic32x", skin)
-        self.assertIn("NextLevel = X7", soc.split("Level X6\n")[1].split("\n\n")[0])
+        # Techno Hill 3 ends in the credits unless credits.lua finds all six emeralds.
+        self.assertIn("NextLevel = XC", soc.split("Level X6\n")[1].split("\n\n")[0])
         self.assertIn("LevelName = Castle Eggman", soc)
         castle = soc.split("Level X7\n")[1].split("\n\n")[0]
         self.assertIn("NextLevel = XC", castle)
@@ -746,6 +747,8 @@ class DemoTests(unittest.TestCase):
             card = files[f"Graphics/X32CR{i}.png"]
             self.assertEqual(struct.unpack_from(">II", card, 16), (320, 200))
         self.assertNotEqual(files["Graphics/X32CR8.png"], files["Graphics/X32CR9.png"])
+        # The cartridge life face doubles as SRB2's continue icon (XTRA frame C).
+        self.assertIn("Skins/32X/XTRAC0.png", files)
         for i in range(1, 7):
             frames = {files[f"Graphics/X32E{i}{j}.png"] for j in range(3)}
             self.assertEqual(len(frames), 3)

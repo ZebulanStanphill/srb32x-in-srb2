@@ -431,6 +431,11 @@ def sprites(lumps, files, palette, patches):
     files["Skins/32X/XTRAA0.png"] = png(icon, palette, (0, 0), True, zoom=2)
     files["Skins/32X/XTRAB0.png"] = files["Graphics/X32CHAR.png"]
     files["Skins/32X/LIFEA0.png"] = png(icon, palette, (8, 8), True)
+    # The cartridge has no continues. SRB2 draws XTRA frame C for each one in
+    # the special-stage tally and on the Continue screen, and falls back to
+    # its own star without it. Use the life face, bottom-aligned like the
+    # stock icons: v_video.c V_DrawContinueIcon draws it at its offsets.
+    files["Skins/32X/XTRAC0.png"] = png(icon, palette, (8, 13), True)
     files["Skins/32X/SIGNA0.png"] = png(icon, palette, (8, 8), True, zoom=2)
 
 

@@ -39,6 +39,8 @@ def cases():
     yield "lightning", [("X7", 1400)], ["lightning "]
     yield "secrets", [("X1", 30), ("X2", 52), ("XC", 12), ("X1", 235)], ["secrets failures = 0"]
     yield "credits", [("XC", 15)], ["emerald masks passed"]
+    yield "creditskip", [("XC", 3000)], ["creditskip passed"]
+    yield "route", [("X6", 4000)], ["route failures = 0"]
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
     yield "demos", [], [f"demo MAP{m} 1050" for m in ("X1", "X4", "Y1")]
@@ -112,6 +114,11 @@ def run(args, name, maps, markers, home, env, log_name):
     kind = name.split("-")[0]
     if kind == "savedata":
         return run_saves(args, log_name, home, env)
+    if kind == "creditskip":
+        # tools/preload.c types the Enter key the script asks for.
+        if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+            return ["the creditskip case needs macOS or Linux"]
+        env = dict(env, SRB32X_KEYS=str(home / "srb2" / "luafiles" / "keys.txt"))
     script = ROOT / "tests" / (kind+".lua")
     if kind == "demos":
         with zipfile.ZipFile(args.pack) as archive:
@@ -142,7 +149,7 @@ def run(args, name, maps, markers, home, env, log_name):
         files.append(driver)
     # These scripts set p.cmd before the pack's own PreThinkFrame hook.
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
-                "progress", "springlock", "chain", "handling", "rebound", "splash"):
+                "progress", "springlock", "chain", "handling", "rebound", "splash", "creditskip"):
         files.reverse()
     cmd = ["+skin", "sonic" if name.endswith("-stock") else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.

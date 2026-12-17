@@ -29,12 +29,17 @@ Edit the sources below and rebuild the pack to test your changes.
 | Rising floors, moving floors and crushers | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
 | Conveyors and lightning | [world.lua](srb32x/world.lua), [geometry.py](srb32x/geometry.py) and [skies.py](srb32x/skies.py) |
 | Level objects and title animation | [world.lua](srb32x/world.lua) |
+| Campaign ending, credit cards and the credits skip | [credits.lua](srb32x/credits.lua), [credits.py](srb32x/credits.py) and the level headers in [`__main__.py`](srb32x/__main__.py) |
 | Special-stage thumbnail cameras | [thumbnails.py](srb32x/thumbnails.py) and [thumbnails.lua](srb32x/thumbnails.lua) |
 | Added level-title glyphs | `TITLE_GLYPHS` in [art.py](srb32x/art.py) |
 
 ## Regenerating title demos
 
 The CSV files in `srb32x/routes` contain the source tic, player x/y/z and yaw, view x/y/z, yaw and pitch, and player animation state. Angles use 65536 units per turn. The converter checks the IDMO hashes and interpolates the samples at 35 Hz. To regenerate the tracks, compile `tools/capture.c` against the [PicoDrive libretro core](https://github.com/libretro/picodrive/tree/1890c2932234c9d30f4cd3851d02228baae8f09e) with its libretro-common include directory. Run the executable with a raw v0.2a ROM path and an empty output directory. The sampler uses the v0.2a SH-2 memory layout and is optional for normal builds.
+
+## Measuring the credit cards
+
+`tools/cardtimes.c` links against the same PicoDrive core and takes the raw ROM path. It enters the title cheat (Up, Down, Down, Down, Up) while the logo fades in, opens **About** and presses Mode and C, which v0.2a answers with the credits. It reads F_Ticker’s `cardTimer` and `curCard` from SDRAM 0x87e4 and 0x87e6 after every frame and prints the 60 Hz frames each card lasts. The button timing suits this core. `frames` in [credits.lua](srb32x/credits.lua) and `measured` in [the credits test](tests/credits.lua) hold the results.
 
 ## Conversion details
 
@@ -96,7 +101,7 @@ The runner compiles [`tools/preload.c`](tools/preload.c) with the system C compi
 
 - `SRB32X_SPEED` lets the game run faster than real time. SRB2 times its tics and frame cap with SDL’s performance counter, which reads `mach_absolute_time` on macOS and `clock_gettime` on Linux, and `SDL_Delay` sleeps with `nanosleep`. The library gives the engine and SDL, but not system libraries, a clock that advances by what the main thread sleeps and barely moves while it works. With the frame cap at 35, every frame then lasts exactly one tic, however long it really takes. SRB2 never builds two tics from one sample of input or turns a late frame into a single tic, as it does under CPU load in real time, so a busy machine slows a case down without changing it. The sleeps really last a third of their length at speed 3, so the game runs at that speed or as fast as the CPU allows. Other threads, such as the dummy audio driver, sleep until the game’s clock has advanced as far, but never longer than real time, so music and sound effects keep up with the game.
 - `SRB32X_SEED` replaces the bytes SRB2 reads from `/dev/urandom` with a fixed stream. SRB2 seeds its random numbers from that file once, and each new game takes its seed from them, so the same seed repeats every random choice.
-- `SRB32X_KEYS` types menu keys for the `savedata` case. See [Save slots](#save-slots).
+- `SRB32X_KEYS` types menu keys for the `savedata` and `creditskip` cases. See [Save slots](#save-slots).
 
 On macOS, the library also keeps SRB2’s error message box off the screen. A failed start then ends the session with the error in the log instead of waiting for a click.
 
@@ -129,7 +134,7 @@ To jump directly to a map while testing, enable cheats in a disposable session a
 
 ### Credits
 
-The credits test checks all 1,928 card ticks, all 64 emerald combinations, both flash frames and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
+The credits test checks every tic of the eight cards against the [measured card lengths](#measuring-the-credit-cards): each card’s first and last tic, the order and length of every fade step, the black hold after the last card, all 64 emerald combinations, both flash frames and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
 
 ```sh
 cat tests/credits.lua srb32x/credits.lua > build/testcredits.lua
@@ -181,7 +186,9 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `splash` | before | Charging a spindash in a 24-unit pool splashes on every fifth cartridge tick at Sonic’s own position and the water’s top. SRB2’s own splashes behind him are removed. Every splash meets the [cartridge’s conditions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1534-L1544), and a slow underwater run makes none |
 | `springlock` | before | Holding Forward into a real diagonal spring is ignored for 30 cartridge ticks |
 | `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement), and spilled rings bounce without friction |
-| `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage and the return to the next act |
+| `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage, its ring bonus, 32X Sonic’s continue icon frame and the return to the next act |
+| `route` | after | Techno Hill 3 without all six emeralds ends in the credits map. With five and a token it goes to the sixth special stage and from there to Castle Eggman 1, as it does directly with all six. Castle Eggman 1 ends in the credits. |
+| `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 2,868, after their 4,915 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
 | `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
 
 #### Save slots
