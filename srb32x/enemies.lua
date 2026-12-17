@@ -768,7 +768,13 @@ end,MT_GOOP)
 -- takes one off each tick after that, so pickups resume 23 cartridge
 -- ticks after the landing tick. SRB2's 105-tic timer allows them 26 tics
 -- after it, up to a tic early.
+-- This lockout is 32X Sonic's own. Other characters keep SRB2's
+-- P_CanPickupItem, for the goop as well.
 local PICKUP_LOCK = (90-1) - (90/4)*3
+-- player_t fields outlive the player's object. leveltime restarts with
+-- every map load, including a death reload, so a landing tic left over
+-- from the previous map would refuse pickups until leveltime passed it.
+addHook("PlayerSpawn",function(p) p.x32inpain,p.x32landed = nil,nil end)
 addHook("PlayerThink",function(p)
     if not (p.mo and p.mo.valid) then return end
     local pain = P_PlayerInPain(p)
@@ -779,18 +785,23 @@ end)
 local function canPickup(p)
     if not p.mo.health or P_PlayerInPain(p) or p.x32inpain then return false end
     local landed = p.x32landed
-    return landed == nil or leveltime*30/TICRATE - landed*30/TICRATE >= PICKUP_LOCK
+    return landed == nil or landed >= leveltime
+        or leveltime*30/TICRATE - landed*30/TICRATE >= PICKUP_LOCK
+end
+local function cartPlayer(mo)
+    return mo.player and mo.skin == "sonic32x"
 end
 -- p_inter.c:205 and 417 refuse rings, tokens, spheres, fling rings and
 -- air bubbles with the same lockout. SRB2's own lockout never ends later.
 for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE,MT_EXTRALARGEBUBBLE}) do
     addHook("TouchSpecial",function(special,toucher)
-        if campaign() and toucher.player and not canPickup(toucher.player) then return true end
+        if campaign() and cartPlayer(toucher) and not canPickup(toucher.player) then return true end
     end,kind)
 end
 addHook("ShouldDamage",function(mo,inflictor)
-    if campaign() and inflictor and inflictor.valid and inflictor.x32goop
-    and mo.player and canPickup(mo.player) then
+    if not (campaign() and inflictor and inflictor.valid and inflictor.x32goop and mo.player) then return end
+    if cartPlayer(mo) and canPickup(mo.player)
+    or not cartPlayer(mo) and P_CanPickupItem(mo.player,false) then
         inflictor.x32spent = true
     end
 end,MT_PLAYER)

@@ -147,14 +147,18 @@ addHook("MobjThinker",function(jet)
         or mo.z < jet.z or mo.z > jet.z+8*FRACUNIT
         or P_AproxDistance(mo.x-jet.x,mo.y-jet.y) > jet.radius+mo.radius then continue end
         P_ResetPlayer(p)
-        mo.state = S_PLAY_FALL
         if mo.skin == "sonic32x" then
+            mo.state = S_PLAY_FALL
             local j = {v=20*FRACUNIT,left=TICRATE,remainder=0,cut=true}
             mo.x32jump,mo.x32ground,mo.x32shell = j,false,nil
             advanceVertical(mo,j,P_GetMobjGravity(mo))
             j.launch = mo.momz
         else
-            mo.momz = 20*FRACUNIT
+            -- The vent fires on the cartridge's cycle. Its push on other
+            -- characters is SRB2's own (p_inter.c:413-433).
+            mo.eflags = $|MFE_SPRUNG
+            mo.momz = P_MobjFlip(jet)*FixedMul(jet.info.mass,FixedSqrt(FixedMul(jet.scale,mo.scale)))
+            if p.panim != PA_FALL then mo.state = S_PLAY_FALL end
         end
     end
     return true
@@ -787,6 +791,23 @@ local function hurt(p, mo)
     end
     advanceVertical(mo,j,P_GetMobjGravity(mo))
 end
+
+-- 32X Sonic's movement state. Fields on player_t outlive map loads and
+-- deaths, and fields on his object outlive a skin change, so start both
+-- afresh whenever either happens.
+local cartFields = {"x32jump","x32move","x32charge","x32ground","x32shell","x32lock",
+    "x32lockend","x32lockuntil","x32spinheld","x32dash","x32skid","x32pain","x32hurt",
+    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet"}
+addHook("PlayerSpawn",function(p)
+    p.x32homing = nil
+    if p.mo and p.mo.valid then p.mo.x32skin = p.mo.skin end
+end)
+addHook("PlayerThink",function(p)
+    local mo = p.mo
+    if not (mo and mo.valid) or mo.x32skin == mo.skin then return end
+    for _,field in ipairs(cartFields) do mo[field] = nil end
+    mo.x32skin,p.x32homing = mo.skin,nil
+end)
 
 addHook("PlayerThink", function(p)
     local mo = p.mo

@@ -422,6 +422,8 @@ end)
 -- air left; SRB2 waits until 11. By the time PlayerThink runs, SRB2 has
 -- checked 12*TICRATE+1 and counted it down. SRB2's own start a second
 -- later stops and replays the song, so carry on from where it was.
+-- Only 32X Sonic's air uses the cartridge timing; other characters keep
+-- SRB2's.
 local drownStart
 local function drowning(p)
     local air = p.powers[pw_underwater]
@@ -429,6 +431,10 @@ local function drowning(p)
 end
 addHook("PlayerThink",function(p)
     if p != consoleplayer or not campaign() then return end
+    if not (p.mo and p.mo.valid and p.mo.skin == "sonic32x") then
+        drownStart = nil
+        return
+    end
     if p.powers[pw_underwater] == 12*TICRATE then
         drownStart = leveltime
         P_PlayJingle(p,JT_DROWN)

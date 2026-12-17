@@ -51,7 +51,7 @@ A spindash starts facing the camera. **Left** and **Right** turn the charge by 2
 
 A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. Water changes the jump arc, and the boost on leaving the water carries through the rest of the jump. This matters at the underwater token ledge in Greenflower Act 2. Bouncing off an enemy or monitor keeps the cartridge arc.
 
-Damage throws Sonic six units per tick against his own motion, not away from the hazard, in a 6.9-unit hop (four underwater). The hop [loses half a unit of speed per tick from its first tick](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L598-L616) and peaks about 51 units up.
+Damage throws Sonic six units per tick against his own motion, not away from the hazard, in a 6.9-unit hop (four underwater). The hop [loses half a unit of speed per tick from its first tick](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L598-L616) and peaks about 51 units up. Until [23 cartridge ticks after he lands](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L56-L62), he cannot collect rings, tokens, spheres or air bubbles, up to a tic longer than SRB2 allows. Each map load and respawn starts without the lockout.
 
 #### Homing
 
@@ -81,6 +81,23 @@ With **32X Sonic** and **Automatic** selected, movement follows the chase camera
 - It tracks bosses, pulls back on grab chains and during exits, and follows a submerged Sonic below opaque water where there is room.
 - Three Techno Hill Act 2 triggers start, release or time a turn toward a marker while keeping Sonic in view.
 
+### Other characters
+
+Sonic, Tails, Knuckles, Amy, Fang and Metal Sonic keep SRB2 2.2.15’s own movement, jumps, abilities, pain, ring loss, pickups, shield actions, springs, grab chains, sounds and camera, in SRB2’s levels and in the converted ones. Everything under [32X Sonic](#32x-sonic), his scattered rings, splashes, bubbles and drowning-music timing, the camera and the Techno Hill 2 crush rule apply to the `sonic32x` character alone. In SRB2’s own levels the pack’s level hooks stay inactive, so nothing changes there for any character. See [shared resources](#shared-resources) for what the pack does replace.
+
+The converted levels themselves follow the cartridge for every character:
+
+| Shared behavior | What other characters meet |
+| --- | --- |
+| Enemies and bosses | The 32X routines, including a charging Facestabber that blocks hits from the front and Egg Slimer’s goop. The goop disappears on contact unless [SRB2’s own pickup lockout](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_inter.c#L150-L166) refuses it, since the cartridge treats it as a pickup. |
+| Scoring | A chain of enemies tops out at 1,000 points, as the cartridge awards them. |
+| Conveyors | The belts carry every player at the cartridge speed and leave no momentum. These maps have no SRB2 conveyors, so without this the belts would not move other characters at all. |
+| Steam vents | The vents fire on the cartridge’s 29-tick cycle and push with [SRB2’s own launch](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_inter.c#L413-L433). |
+| Moving floors and crushers | The planes move on cartridge ticks. Crushing follows [SRB2’s own rule](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_map.c#L4246-L4340). |
+| Level objects | Breakable walls open for any rolling player. Grab chains, lifts, the capsule, the sign, special-stage timers and all art and sounds work as for 32X Sonic. |
+
+The `stock` and `respawn-stock` [checks](CONTRIBUTING.md#behavior-checks) verify this.
+
 ### Level objects and setpieces
 
 #### Breakable walls
@@ -97,7 +114,7 @@ The Act 2 three-spring relay uses the cartridge launch arcs. Four lifts use the 
 
 #### Techno Hill
 
-The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks. The Act 2 turret block drops to its specified height. [Conveyors](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L82-L141) carry players twice their control line’s length per cartridge tick, at full speed at once. They carry nothing else, stop carrying in the air and [leave no momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1897-L1899) once you step off. Act 2’s moving floors, 3D floors and crushers use the cartridge’s [floor](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_floor.c#L180-L330) and [ceiling](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_ceilng.c#L17-L130) thinkers at 30 Hz, including the slowdown near each end. Nothing stops them. A player left with less room than their current height dies at once, [rings or not](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_change.c#L83-L101), even if a roll would fit. The Act 3 walls scroll by their control sectors’ floor and ceiling heights.
+The two Act 1 moving floors follow their own control sectors. Steam vents cycle every 29 cartridge ticks and launch 32X Sonic at 20 units per cartridge tick. The Act 2 turret block drops to its specified height. [Conveyors](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L82-L141) carry players twice their control line’s length per cartridge tick, at full speed at once. They carry nothing else, stop carrying in the air and [leave no momentum](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1897-L1899) once you step off. Act 2’s moving floors, 3D floors and crushers use the cartridge’s [floor](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_floor.c#L180-L330) and [ceiling](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_ceilng.c#L17-L130) thinkers at 30 Hz, including the slowdown near each end. Nothing stops them. 32X Sonic dies at once if left with less room than his current height, [rings or not](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_change.c#L83-L101), even if a roll would fit. The Act 3 walls scroll by their control sectors’ floor and ceiling heights.
 
 #### Castle Eggman
 
@@ -109,7 +126,7 @@ Both arenas raise a capsule and yellow button after the boss dies. Landing on th
 
 #### Items and scenery
 
-Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign. Rings, tokens and spheres placed at height zero float 24 units, and sideways springs stay on the floor. Lost rings scatter in the cartridge’s pattern at its speeds. Each hit before Sonic collects a ring takes two seconds off their eight-second lifetime, down to two. The sign starts spinning as soon as the player crosses the exit sector. It cycles through seven frames at 30 Hz, rises 150 units and lands on Sonic’s face.
+Cartridge art and frame sequences cover rings and scattered rings, tokens, blue spheres, starposts, springs, monitor icons and their static flicker, flowers, bushes, flames, statues, trees, banners and the single-piece spinning sign. Rings, tokens and spheres placed at height zero float 24 units, and sideways springs stay on the floor. 32X Sonic’s lost rings scatter in the cartridge’s pattern at its speeds. Each hit before he collects a ring takes two seconds off their eight-second lifetime, down to two. The sign starts spinning as soon as the player crosses the exit sector. It cycles through seven frames at 30 Hz, rises 150 units and lands on Sonic’s face.
 
 ### Greenflower secrets
 
@@ -169,7 +186,7 @@ With rolling demos enabled, 18 seconds of inactivity starts the three 30-second 
 
 #### Audio
 
-The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. 32X Sonic has his own jump, roll, dash, skid, homing, gasp and damage sounds. Other characters keep their own sounds. Shared objects such as springs and rings use cartridge sounds for everyone. Music keeps the source loops and resumes after jingles. Where drum hits ring past the loop end, the track plays on into a second pass and the loop starts later by the same amount, so the tails finish instead of cutting off. The final 2.9 milliseconds blend into the loop. The drowning and game-over jingles play once. The drowning music starts with [12 seconds of air left](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1768-L1772), a second earlier than in SRB2.
+The pack includes 16 music tracks and jingles with FM, PSG and sampled percussion, plus 69 cartridge sound effects. Events include springs, jumps, rolling, charging, skidding, checkpoints, item pickups and drowning. 32X Sonic has his own jump, roll, dash, skid, homing, gasp and damage sounds. Other characters keep their own sounds. Shared objects such as springs and rings use cartridge sounds for everyone. Music keeps the source loops and resumes after jingles. Where drum hits ring past the loop end, the track plays on into a second pass and the loop starts later by the same amount, so the tails finish instead of cutting off. The final 2.9 milliseconds blend into the loop. The drowning and game-over jingles play once. For 32X Sonic, the drowning music starts with [12 seconds of air left](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1768-L1772), a second earlier than in SRB2.
 
 #### Credits
 
@@ -314,6 +331,8 @@ SRB2 can pause on the first switch to OpenGL, especially while it builds the pal
 
 Some graphics, effects and music also replace SRB2 resources outside the converted maps for the session. Restart SRB2 to unload them.
 
+The pack’s main configuration also applies for the session: SRB2’s own special stages stop counting as special stages, and a token collected in SRB2’s own levels [leads to a 32X special stage](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/g_game.c#L4101-L4117). Player movement in those levels is unchanged.
+
 ### Test coverage
 
-The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) checks complete animation cycles, all five sign exits, both bosses, camera modes and setpieces. It follows all three title demos tick by tick and checks for a return to the title after each one. Each special-stage test supplies all but the last sphere and verifies the final pickup, timer, award and music. The credits test covers every card and emerald combination. The demo check follows recorded routes, and the pose and object checks set object states. Those test presentation rather than behavior. Behavior checks drive 32X Sonic with real input through damage, death, drowning, extra lives, shields, homing, grab chains, rolling, rebounds off enemies, bosses and shields, the spindash, spring locks, object momentum, token entry, the tally and saving. The save test picks a slot through SRB2’s own menus, clears Greenflower 1 and its special stage, then loads the slot in a new session and checks the act, lives, score, emerald and the add-on’s own save files. Full campaign completion on every route and multiplayer playthroughs remain unverified.
+The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) checks complete animation cycles, all five sign exits, both bosses, camera modes and setpieces. It follows all three title demos tick by tick and checks for a return to the title after each one. Each special-stage test supplies all but the last sphere and verifies the final pickup, timer, award and music. The credits test covers every card and emerald combination. The demo check follows recorded routes, and the pose and object checks set object states. Those test presentation rather than behavior. Behavior checks drive 32X Sonic with real input through damage, death, drowning, extra lives, shields, homing, grab chains, rolling, rebounds off enemies, bosses and shields, the spindash, spring locks, object momentum, token entry, the tally and saving. The save test picks a slot through SRB2’s own menus, clears Greenflower 1 and its special stage, then loads the slot in a new session and checks the act, lives, score, emerald and the add-on’s own save files. The `stock` check replays one input for Sonic, Tails and Knuckles in Greenflower 1 with and without the pack, and in MAPX1 with the pack and with its maps alone, and requires the same player on every tic. Full campaign completion on every route and multiplayer playthroughs remain unverified. These checks do not cover Amy, Fang, Metal Sonic or bots.

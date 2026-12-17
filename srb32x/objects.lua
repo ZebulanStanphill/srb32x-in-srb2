@@ -229,6 +229,7 @@ end
 -- takes two seconds off the eight-second lifetime, down to two seconds,
 -- and rings blink on alternate ticks for their last three. Scale the
 -- launch and the gravity so the 35 Hz arc takes the cartridge's time.
+-- This is 32X Sonic's own ring loss. Other characters keep SRB2's burst.
 local SLOW = FixedDiv(30,35)
 local spilled,flung = {},{}
 addHook("MapChange",function() spilled,flung = {},{} end)
@@ -251,7 +252,7 @@ local function spill()
     for _,entry in ipairs(spilled) do
         local mo = entry[1]
         local owner = mo.valid and mo.target
-        local p = owner and owner.valid and owner.player
+        local p = owner and owner.valid and owner.skin == "sonic32x" and owner.player
         if p and not mo.x32spill then
             local i = counts[p] or 0
             counts[p] = i+1
