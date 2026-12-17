@@ -113,9 +113,13 @@ def flat_rows(index, data):
     if not width or width*width != len(data):
         raise ValueError(f"flat {index}: expected square flat")
     if index in ROTATED_FLATS:
-        # R_MapPlane samples (v, -u) instead of (u, v). Bake the quarter
-        # turn into the pixels so floors, ceilings and FOFs all agree.
-        return [data[col::width] for col in reversed(range(width))]
+        # R_DrawPlanes2 maps these at (u, v) = (-y, -x) in half units,
+        # other flats at (x, -y), so the texel at world cell (x, y) is ROM
+        # row n-1-x, column n-1-y. SRB2 shows baked row n-1-y, column x.
+        # Bake row r, column c from ROM row n-1-c, column r, a clockwise
+        # quarter turn. A frozen-camera probe of the emulated cartridge
+        # confirms it (CONTRIBUTING.md).
+        return [data[col::width][::-1] for col in range(width)]
     return [data[p:p+width] for p in range(0, len(data), width)]
 
 

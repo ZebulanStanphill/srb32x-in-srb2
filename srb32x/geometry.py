@@ -1,6 +1,6 @@
 """Expand the compact map records into a classic SRB2 binary PWAD."""
 import math
-from struct import iter_unpack, pack, calcsize
+from struct import iter_unpack, pack, pack_into, unpack_from, calcsize
 
 # 32X stores some SRB2 executor and scroller numbers in a single byte.
 LINE_TYPES = {
@@ -55,7 +55,9 @@ def bounds(points):
     return max(ys), min(ys), min(xs), max(xs)
 
 
-def bsp(parts, vertices, lines):
+def bsp(parts, vertices, lines, remap=None):
+    """Convert the BSP. remap moves the seg on (line, side) to the front
+    of another line that runs along the seg's direction."""
     # Each subsector includes its sector number. The final entry is a sentinel.
     segs = records(parts, "SEGS", ">4H")
     subs = records(parts, "SSECTORS", ">HH")
@@ -70,6 +72,10 @@ def bsp(parts, vertices, lines):
         x, y = vertices[a]
         u, v = vertices[b]
         angle = round(math.atan2(v-y, u-x) * 65536 / math.tau) & 65535
+        # A back seg's offset runs from the line's second vertex, the first
+        # vertex of the reversed copy.
+        if remap and (line, side) in remap:
+            line, side = remap[line, side], 0
         output += pack("<6H", a, b, angle, line, side, packed >> 1)
 
     # Recompute exact child bounds from seg endpoints. The ROM only stores
@@ -164,6 +170,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
     linedefs = bytearray()
     inactive = INACTIVE_LINES.get(slot, ())
     actions = {}
+    executors, triggers = [], []
+    windowsides = {}
     water = {}
     adjacent = [set() for _ in sectors]
     for a, b, front, back in lines:
@@ -173,21 +181,20 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             a, b = sides[front][0], sides[back][0]
             adjacent[a].add(b)
             adjacent[b].add(a)
-    # The cartridge draws sky on closed, textureless window backs.
-    # SRB2 needs a real opening and a horizon at its far edge. Keep the
-    # original boundary solid, even for windows that meet the floor.
+    # R_WallEarlyPrep draws only sky through a closed sky sector and drops the
+    # near side's textures, whatever they are. SRB2 needs a real opening.
+    # Keep the original boundary solid, even for windows that meet the floor.
     windows = {}
     for _, _, front, back in lines:
         if back == 65535:
             continue
         for face, far in ((front, back), (back, front)):
-            near, index = sides[face][:2]
+            near = sides[face][0]
             sky = sides[far][0]
             floor, ceiling, f, c = sectors[sky][:4]
             if floor != ceiling or (f, c) != (255, 255) or sectors[near][3] == 255:
                 continue
-            if not textures[index][0]:
-                windows.setdefault(sky, set()).add(near)
+            windows.setdefault(sky, set()).add(near)
     for sky, neighbors in windows.items():
         floor = min(sectors[n][0] for n in neighbors)
         ceiling = max(sectors[n][1] for n in neighbors)
@@ -207,18 +214,21 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             bits |= 4
             if sides[front][0] in windows or sides[back][0] in windows:
                 bits |= 1
-                # A THZ2 sky sector also backs two solid metal walls.
-                # Keep their covering texture over the full opening.
-                face = back if sides[front][0] in windows else front
-                top, mid, bottom = textures[sides[face][1]]
-                if top and top == bottom and not mid:
-                    actions[len(sides)] = (walls[top], walls[bottom], walls[top])
-                    if face == back:
-                        back = len(sides)
-                    else:
+                # Seen from inside the window, the cartridge shows nothing
+                # but sky, even where the window joins another room. Give
+                # that side's seg its own one-sided horizon line.
+                side = int(sides[back][0] in windows)
+                windowsides[i, side] = (b, a) if side else (a, b)
+                # It drops the near side's middle texture too.
+                near = front if side else back
+                top, mid, bottom = textures[sides[near][1]]
+                if mid:
+                    actions[len(sides)] = (walls[top], walls[bottom], b"-")
+                    if side:
                         front = len(sides)
-                    sides.append(sides[face])
-                    bits |= 1024  # ML_WRAPMIDTEX
+                    else:
+                        back = len(sides)
+                    sides.append(sides[near])
         # Greenflower uses wall contact for secrets. SRB2 interprets
         # special 200 as a light block, so only export the line index.
         if code == 200 and slot in ("X1", "X2"):
@@ -330,16 +340,44 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                     conveyors[n] = (2*dx, 2*dy)
             special = 516 if controls else 510
         if code in (215, 221):
-            # Provide a private sidedef so a shared texture is not overwritten.
-            actions[len(sides)] = (b"X32DROP" if code == 215 else b"X32FOCUS", b"-", b"-")
-            sides.append(sides[front])
-            front = len(sides) - 1
+            # SRB2 clears every texture of a 443 sidedef to read the Lua
+            # function name from it, and two of these are THZ2 walls you
+            # can see. Keep the wall plain and move the executor to a copy
+            # of the line that the BSP never draws.
+            if back != 65535:
+                raise ValueError(f"{slot}: executor line {i} is two-sided")
+            executors.append((a, b, tag, front, code))
+            code = 0
+        if 230 <= code <= 239:
+            triggers.append((i, sides[front][0]))
         action = 0 if code in inactive else translate(LINE_TYPES, "line", code)
         if special is not None:
             action = special
         if horizon:
             action = 41
         linedefs += pack("<7H", a, b, bits, action, tag, front, back)
+
+    # P_LinedefExecute runs every line in the trigger's front sector, in
+    # index order. SRB2 walks the sector's outline from the trigger
+    # instead and never reaches a duplicate edge, unless the trigger has
+    # ML_WRAPMIDTEX. That flag does nothing else for a one-sided wall.
+    moved = {sides[front][0] for *_, front, _ in executors}
+    for i, sector in triggers:
+        if sector in moved:
+            if lines[i][3] != 65535:
+                raise ValueError(f"{slot}: trigger line {i} is two-sided")
+            bits, = unpack_from("<H", linedefs, i*14 + 4)
+            pack_into("<H", linedefs, i*14 + 4, bits | 1024)  # ML_WRAPMIDTEX
+    remap = {}
+    for (i, side), (a, b) in windowsides.items():
+        remap[i, side] = len(linedefs) // 14
+        linedefs += pack("<7H", a, b, 1, 41, 0, len(sides), 65535)
+        actions[len(sides)] = (b"-", b"-", b"-")
+        sides.append(sides[lines[i][2+side]])
+    for a, b, tag, front, code in executors:
+        linedefs += pack("<7H", a, b, 0, 443, tag, len(sides), 65535)
+        actions[len(sides)] = (b"X32DROP" if code == 215 else b"X32FOCUS", b"-", b"-")
+        sides.append(sides[front])
 
     # SRB2 applies 606 to every sector with the specified tag. Never
     # target tag zero (ordinary scenery). Preserve moving pools' tags,
@@ -381,7 +419,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         sector_data += pack("<hh8s8sHHH", floor, ceiling, flats[f], flats[c], light,
                             translate(SECTOR_TYPES, "sector", code), tag)
 
-    segs, subs, nodes = bsp(parts, vertices, lines)
+    segs, subs, nodes = bsp(parts, vertices, lines, remap)
     # Empty BLOCKMAP asks SRB2 to build a fresh collision grid on load.
     return pwad({
         "MAP" + slot: b"", "THINGS": thing_data, "LINEDEFS": linedefs,

@@ -159,7 +159,10 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     files["Maps/MAPXC.wad"] = convert_map("XC", stages["MAP30"], walls, flats, warnings, [])
     files["Lua/credits.lua"] = (HERE/"credits.lua").read_bytes()
     cards(lookup, files, palette)
-    files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS] + [CREDITS]).encode()
+    # The credits cover MAP30's geometry. Name its sky so no vanilla sky
+    # can show during a wipe.
+    credits = CREDITS + f"SkyNum = {sky_id('MAP30', info['MAP30'])}\n"
+    files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS] + [credits]).encode()
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     build_skies(lookup, palette, files, stages, info, SLOTS)
