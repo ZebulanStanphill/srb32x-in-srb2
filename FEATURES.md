@@ -57,7 +57,7 @@ Damage throws Sonic six units per tick against his own motion, not away from the
 
 A lock lasts up to [119 cartridge ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1110), just under four seconds, and SRB2’s lock-on marker stays hidden. A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.
 
-Hitting either Eggman boss or a Facestabber sends him back in a damaging curl. He keeps his 31-unit rolling height and has to land before homing again, even on the final hit. Either side of an Egg Guard shield cancels the lock and reverses half his vertical speed.
+Hitting either Eggman boss or a Facestabber sends him back in a damaging curl. He keeps his 31-unit rolling height and has to land before homing again, even on the final hit. As on the cartridge, an Egg Guard behind its shield and the shield itself, even shattered, are [targets](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L920-L991). SRB2 targets only the shield. Either side of a shield cancels the lock and [reverses half his vertical speed](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L349-L384). The back of a shattered shield shatters it again, relaunching it for another 15 ticks.
 
 #### Clearance
 
@@ -89,7 +89,7 @@ Rolling into one of the 23 breakable lines opens the floor or ceiling to the nei
 
 #### Water
 
-Pools stay opaque and extend to the lowest tagged floor. Underwater colors apply only to the pool control sectors.
+Pools stay opaque and extend to the lowest tagged floor. Underwater colors apply only to the pool control sectors. Under water, 32X Sonic breathes out a small bubble on [1 in 16 cartridge ticks, or else a medium one 1 time in 96](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1547-L1556). Going in while falling spills [up to eight bubbles around him](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L863-L938), and coming out spills none.
 
 #### Greenflower
 
@@ -130,8 +130,8 @@ All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz beh
 | Area | Examples of 32X behavior |
 | --- | --- |
 | Greenflower | With three hits left, the Eggmobile fires three center beams in succession. His laugh holds the first pose for 30 ticks, changes for two ticks and returns for two more. Both bosses blink their exhaust on alternate ticks. |
-| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. The turret fires up to 14 shots per burst, eight ticks apart. The falling block triggers eight explosions around it. Egg Slimer recovers after 24 ticks in both the orbit and pogo phases. With three hits left he [pogoes](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L678-L745): he bounces 11.25 units up to land on a player within 512 units. Otherwise he bounces 9 units up and wanders toward the player with 16 units of momentum, or away while the player has more than a second of flashing left. On the [first fall after each bounce](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L1494-L1530) he sprays eight goops, which stop where they land and last 255 ticks. Touching goop removes it, even during most of the flashing after a hit, and [his defeat clears it all](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L553-L559). He leaves no tank wreckage. |
-| Castle Eggman | A charging Castlebot Facestabber blocks hits from anywhere in front of it. It checks the player’s position before movement. A narrower angle determines when it brakes and throws up dust. |
+| Techno Hill | Spring Shells resume their two-frame walk immediately after a bounce. The turret fires up to 14 shots per burst, eight ticks apart. The falling block triggers eight explosions around it. Egg Slimer recovers after 24 ticks in both the orbit and pogo phases. With three hits left he [pogoes](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L678-L745): he bounces 11.25 units up to land on a player within 512 units. Otherwise he bounces 9 units up and wanders toward the player with 16 units of momentum, or away while the player has more than a second of flashing left. On the [first fall after each bounce](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L1494-L1530) he sprays eight goops, which stop where they land and last 255 ticks. Touching goop removes it, even while he flashes after a hit, except during the hop and the [23 cartridge ticks after it](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L56-L62), and [his defeat clears it all](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L553-L559). He leaves no tank wreckage. |
+| Castle Eggman | Every Castlebot Facestabber rev, the first included, [stands still for a tick with the rev sound, then backs up 2 units a tick for 19 ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L1901-L1932). A hit during a rev keeps its count, and the next rev resumes it silently. The charge [tops out at 26 units a tick](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c#L1969-L1972). A charging Facestabber blocks hits from anywhere in front of it. It checks the player’s position before movement. A narrower angle determines when it brakes and throws up dust. |
 
 ### Graphics, sound and presentation
 
@@ -302,6 +302,8 @@ These differences are known:
 
 - SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
 - Conveyors check the sectors under the player’s center and four corners. The cartridge checks every sector the player touches. A wall blocks a carry along one axis at a time.
+- Running across a water surface throws up SRB2’s splashes every five tics at almost any speed. The cartridge [splashes every five of its ticks, only above 25 units and with no vertical motion](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1534-L1544).
+- Rings use SRB2’s pickup lockout, 26 tics after the pain hop. The cartridge [locks rings out](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L205) for the 23 cartridge ticks it locks goop out, 26 or 27 tics.
 - Moving floors, 3D floors and crushers step on cartridge ticks, so they skip one SRB2 tick in seven, as the Greenflower and Techno Hill lifts do. SRB2 also crushes enemies under them. The cartridge only checks players.
 
 ### Renderer switches

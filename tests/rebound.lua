@@ -24,7 +24,7 @@ local function spin(t)
     for i = t,t+40 do press[i] = nil end
     press[t] = BT_SPIN
 end
-local pre,touched
+local pre,touched,shieldTouch
 local later = {}
 local step,base,s = 1,8,{}
 addHook("PreThinkFrame",function()
@@ -33,7 +33,12 @@ addHook("PreThinkFrame",function()
     cmd.forwardmove,cmd.sidemove = fwd[t] or 0,0
     cmd.buttons = press[t] or 0
     cmd.angleturn = turn and turn(mo) or 0
-    pre = {x=mo.x,y=mo.y,z=mo.z}
+    pre = {x=mo.x,y=mo.y,z=mo.z,spots={}}
+    if shield and shield.valid then
+        pre.spots.shield = {x=shield.x,y=shield.y,z=shield.z}
+        local g = shield.target
+        if g and g.valid then pre.spots.guard = {x=g.x,y=g.y,z=g.z} end
+    end
     -- The pack sets the pose in its own PostThinkFrame, after this
     -- script's. Check it at the start of the next tic.
     for i,f in ipairs(later) do f(mo) later[i] = nil end
@@ -46,6 +51,7 @@ addHook("TouchSpecial",function(special,toucher)
         touched = {thing=special,momx=toucher.momx,momy=toucher.momy,momz=toucher.momz,
             t=leveltime,health=special.health}
     end
+    if toucher.player == p and special == shield then shieldTouch = leveltime end
 end)
 
 -- Monitors pop in PIT_CheckThing without P_TouchSpecialThing. The player's
@@ -379,56 +385,178 @@ end
 
 -- The front of an Egg Guard's shield turns Sonic along its facing at his
 -- own speed. The back shatters and halves his speed (p_inter.c:349-385).
-local function guardSteps(p,mo,t)
-    if t == 6 or s.next == t then
-        local front = not s.front
-        if s.front == nil then front = true end
-        s.front,s.done,touched = front,nil,nil
-        local a = shield.target.angle
-        if not front then a = $+ANGLE_180 end
-        local x,y = shield.x+FixedMul(60*F,cos(a)),shield.y+FixedMul(60*F,sin(a))
-        P_ResetPlayer(p)
-        P_SetOrigin(mo,x,y,mo.z)
-        P_SetOrigin(mo,x,y,mo.floorz)
-        mo.momx,mo.momy,mo.momz = 0,0,0
-        local face = (a+ANGLE_180)>>16
-        turn = function() return face end
-        at(t+1,BT_JUMP,t+12)
-        for i = t+1,t+20 do fwd[i] = 50 end
-    elseif touched and not s.done and touched.thing == shield then
-        s.done = true
-        local th = max(F,P_AproxDistance(touched.momx,touched.momy))
-        if s.front then
-            check(near(mo.momx,FixedMul(th,cos(shield.target.angle)),F/16)
-                and near(mo.momy,FixedMul(th,sin(shield.target.angle)),F/16),
-                "shield deflection "..mo.momx.." "..mo.momy.." speed "..th)
-        else
-            check(near(mo.momx,-touched.momx/2,F/16) and near(mo.momy,-touched.momy/2,F/16),
-                "shatter recoil "..mo.momx.." from "..touched.momx)
+-- Both halve and reverse his vertical speed and end homing. The guard
+-- (MF2_ENEMY) and its shield (MF2_SHOOTABLE, one hit point) are homing
+-- targets (p_user.c:920-991), and so is a shattered shield, which keeps
+-- its hit point and can be shattered again (p_inter.c:370-384). That
+-- restarts its TICRATE/2 = 15 ticks and relaunches it at 3 units along its
+-- facing and 4 up. A second shield, alone, is approached from behind,
+-- where its guard is the nearer target.
+local function cartTick() return (leveltime-1)*HZ/TICRATE != (leveltime-2)*HZ/TICRATE end
+local function place(p,mo,sh,back,dist)
+    for i = leveltime,leveltime+80 do press[i],fwd[i] = nil,nil end
+    local a = sh.target.angle
+    if back then a = $+ANGLE_180 end
+    local x,y = sh.x+FixedMul(dist,cos(a)),sh.y+FixedMul(dist,sin(a))
+    P_ResetPlayer(p)
+    P_SetOrigin(mo,x,y,mo.z)
+    P_SetOrigin(mo,x,y,mo.floorz)
+    mo.momx,mo.momy,mo.momz = 0,0,0
+    local face = (a+ANGLE_180)>>16
+    turn = function() return face end
+end
+-- The homing step from the positions before this tic's movement.
+local function homedAt(mo,spot,label)
+    check(spot,label.." target missing")
+    if spot then homingStep(mo,spot,label) end
+end
+local function contact(p,mo,label,front)
+    local th = max(F,P_AproxDistance(touched.momx,touched.momy))
+    local a = shield.angle
+    if front then
+        check(near(mo.momx,FixedMul(th,cos(a)),F/16) and near(mo.momy,FixedMul(th,sin(a)),F/16),
+            label.." deflection "..mo.momx.." "..mo.momy.." speed "..th)
+    else
+        check(near(mo.momx,-touched.momx/2,F/16) and near(mo.momy,-touched.momy/2,F/16),
+            label.." recoil "..mo.momx.." from "..touched.momx)
+    end
+    check(near(mo.momz,-touched.momz/2,F/2),label.." bounce "..mo.momz.." from "..touched.momz)
+    check(not p.homing,label.." kept homing")
+    check(shield.valid and (shield.state == S_EGGSHIELDBREAK) == not front,label.." shield break")
+end
+local guardSteps
+local stages = {
+    -- A plain jump into the front, then into the back.
+    jump = function(p,mo,t,front)
+        if not s.start then
+            s.start = t
+            place(p,mo,shield,not front,60*F)
+            at(t+2,BT_JUMP,t+13)
+            for i = t+2,t+21 do fwd[i] = 50 end
+        elseif touched and touched.thing == shield then
+            contact(p,mo,front and "front" or "shatter",front)
+            for i = t,t+20 do fwd[i] = nil end
+            return true
+        elseif t > s.start+60 then
+            check(false,"shield never touched")
+            return true
         end
-        check(near(mo.momz,-touched.momz/2,F/2),"shield bounce "..mo.momz.." from "..touched.momz)
-        check(not p.homing,"shield kept homing")
-        check((shield.valid and shield.health > 0) == s.front,"shield break")
-        for i = t,t+20 do fwd[i] = nil end
-        if s.front then s.next = t+2 else finish("rebound MAPX7") end
-    elseif t > 120 then
-        check(false,"shield never touched")
-        finish("rebound MAPX7")
+    end,
+    -- Jump, then press Jump again in midair 160 units away.
+    home = function(p,mo,t,back,target,label)
+        if not s.start then
+            s.start = t
+            place(p,mo,shield,back,160*F)
+            at(t+2,BT_JUMP,t+7) at(t+11,BT_JUMP)
+        elseif t == s.start+12 then
+            homedAt(mo,pre.spots[target],label)
+        elseif touched and touched.thing == shield and not s.hit then
+            s.hit = t
+            contact(p,mo,label,not back)
+            s.away = {momx=mo.momx,momy=mo.momy}
+        elseif s.hit and (back or t == s.hit+2) then
+            -- No homing pulls him back toward the shield. Behind it he
+            -- keeps shattering it while they overlap.
+            if back then return true end
+            check(FixedMul(mo.momx,s.away.momx)+FixedMul(mo.momy,s.away.momy) > 0
+                and hspeed(mo) > hspeed(s.away)/2,label.." steered after the contact")
+            return true
+        elseif t > s.start+60 then
+            check(false,label.." never touched")
+            return true
+        end
+    end,
+    -- Right after the back shatter, home onto the shattered shield. The
+    -- guard goes, so the shield is the nearest target.
+    rehit = function(p,mo,t)
+        if not s.start then
+            s.start = t
+            P_RemoveMobj(shield.target)
+            for i = t,t+40 do press[i] = nil end
+            at(t+2,BT_JUMP)
+        elseif t == s.start+3 then
+            homedAt(mo,pre.spots.shield,"shattered shield")
+        elseif touched and touched.thing == shield and not s.hit then
+            s.hit = t
+            contact(p,mo,"second shatter",false)
+            -- P_RunMobjBase follows P_PlayerThink (p_tick.c:366-382), so in
+            -- a cartridge tick the shield already made its first move:
+            -- friction 0xd240 on the floor (p_base.c:385-411), then rise
+            -- and gravity GRAVITY/2 (p_base.c:481-583).
+            local sh, a, speed, up = shield, shield.angle, 3*F, 4*F
+            if cartTick() then
+                if pre.spots.shield.z <= shield.floorz then speed = FixedMul($,0xd240) end
+                up = $-F/2
+            end
+            later[#later+1] = function()
+                check(sh.valid and sh.momz == up and near(sh.momx,FixedMul(speed,cos(a)),2)
+                    and near(sh.momy,FixedMul(speed,sin(a)),2),
+                    "second shatter launch "..sh.momx.." "..sh.momy.." "..sh.momz
+                    .." expected speed "..speed.." up "..up)
+            end
+        end
+        if s.hit then
+            -- Each touch while they overlap shatters it again. Count the
+            -- cartridge ticks from the last one, which counts its own.
+            if shieldTouch == t-1 then s.ticks = 0 end
+            if cartTick() then s.ticks = $+1 end
+            if not shield.valid then
+                check(s.ticks == 15,"shattered again for "..s.ticks.." ticks, expected 15")
+                return true
+            end
+            check(s.ticks < 15,"second shatter outlived 15 ticks")
+        elseif t > s.start+40 then
+            check(false,"shattered shield never hit again")
+            return true
+        end
+    end,
+}
+local order = {
+    {stages.jump,true},
+    {stages.home,false,"shield","front homing"},
+    {stages.jump,false},
+    {stages.rehit},
+    {stages.home,true,"guard","back homing",true},
+}
+function guardSteps(p,mo,t)
+    if t < 6 then return end
+    local stage = order[s.stage or 1]
+    if not stage then return end
+    if stage[5] and shield != s.second then
+        shield = s.second
+    end
+    local f = stage[1]
+    if f(p,mo,t,stage[2],stage[3],stage[4]) then
+        local n = (s.stage or 1)+1
+        local second = s.second
+        s = {stage=n,second=second}
+        touched = nil
+        if not order[n] then finish("rebound MAPX7") end
     end
 end
 
 addHook("MapLoad",function()
     p,name,boss,shield,failures = consoleplayer,G_BuildMapName(gamemap),nil,nil,0
     step,base,s,press,fwd,turn,touched,later = 1,8,{},{},{},nil,nil,{}
+    local guards = {}
     for mo in mobjs.iterate() do
         if mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2 then boss = mo end
         if mo.type == MT_EGGSHIELD and not shield then shield = mo end
+        if mo.type == MT_EGGGUARD then guards[#guards+1] = mo end
     end
     -- Hold the guards still. A_EggShield keeps the shield in front.
-    if shield then
-        for g in mobjs.iterate() do
-            if g.type == MT_EGGGUARD then g.flags = $|MF_NOTHINK end
+    -- The second shield's guard is the one farthest from any other.
+    local far = 0
+    for _,g in ipairs(guards) do
+        g.flags = $|MF_NOTHINK
+        local gap
+        for _,o in ipairs(guards) do
+            if o != g then
+                local d = R_PointToDist2(g.x,g.y,o.x,o.y)
+                if not gap or d < gap then gap = d end
+            end
         end
+        if gap and gap > far and g.tracer != shield then far,s.second = gap,g.tracer end
     end
 end)
 

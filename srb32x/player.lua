@@ -21,18 +21,37 @@ addHook("PostThinkFrame",function()
     end
 end)
 
--- P_LookForEnemies doesn't include the grab ends of swinging chains.
-local function chainTarget(mo, target)
+local function isChain(t)
+    return t.type == MT_SMALLGRABCHAIN or t.type == MT_BIGGRABCHAIN
+end
+
+-- Cartridge homing targets that P_LookForEnemies leaves out: the grab ends
+-- of swinging chains, Egg Guards still behind their shields and the
+-- shields themselves, even shattered ones. p_user.c:920-991
+-- PIT_LookForTarget takes any MF2_ENEMY or MF2_SHOOTABLE object with
+-- health, and info.c gives the guard MF2_ENEMY and its shield
+-- MF2_SHOOTABLE and one hit point, which a shatter keeps. It takes the
+-- closest by 3D distance between bases within 512 units, not above the
+-- top of Sonic's hitbox and not behind him, without a sight check.
+local function cartTarget(mo, target)
     local function distance(t)
         return P_AproxDistance(P_AproxDistance(t.x-mo.x,t.y-mo.y), t.z-mo.z)
     end
     local best, limit = nil,512*FRACUNIT
     if target then limit = min(limit,distance(target)) end
     for t in mobjs.iterate() do
-        if t.type != MT_SMALLGRABCHAIN and t.type != MT_BIGGRABCHAIN then continue end
-        if not t.tracer or t.z > mo.z+mo.height then continue end
+        if isChain(t) then
+            if not t.tracer then continue end
+        elseif t.type == MT_EGGGUARD then
+            -- An unshielded guard is shootable, so SRB2 already finds it.
+            if t.health <= 0 or t.flags & MF_SHOOTABLE then continue end
+        elseif t.type != MT_EGGSHIELD or t.health <= 0 then
+            continue
+        end
+        if t.z > mo.z+mo.height then continue end
         local dist = distance(t)
-        if dist < limit and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
+        -- SRB2 itself aims at shields (MF2_INVERTAIMABLE), so keep its pick.
+        if (dist < limit or t == target) and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
             best, limit = t,dist
         end
     end
@@ -44,9 +63,10 @@ addHook("AbilitySpecial", function(p)
     if not (p.mo and p.mo.valid and p.mo.skin == "sonic32x") then return end
     if p.pflags & PF_THOKKED then return end
     local enemy = P_LookForEnemies(p, true, false)
-    local chain = chainTarget(p.mo,enemy)
-    if chain then
-        p.mo.x32lock = chain
+    local lock = cartTarget(p.mo,enemy)
+    if lock then
+        -- p_user.c:1108-1115: 2*TICRATE*2 ticks of homing.
+        p.mo.x32lock = lock
         p.mo.x32lockend = leveltime + 4*TICRATE
         p.mo.x32spinheld = p.cmd.buttons & BT_SPIN
         p.pflags = $|PF_THOKKED
@@ -229,16 +249,56 @@ addHook("MobjDamage",function(target,mo,source,damage,kind)
     mo.x32jump = {recoil=true,cut=true,left=TICRATE,remainder=0}
 end)
 
+-- p_inter.c:349-384: either face of an Egg Guard's shield ends homing and
+-- halves and reverses Sonic's vertical speed. The front pushes him along
+-- its facing at his own speed. The back shatters it and sends him back
+-- at half speed. The shield keeps its hit point and its MF_SPECIAL, so
+-- the shattered shield can be hit, blocked from the front and shattered
+-- again: p_inter.c:378-381 restarts S_EGGSHIELDBREAK's TICRATE/2 and
+-- relaunches it at 3 units along its facing and 4 up.
 addHook("TouchSpecial",function(shield,mo)
-    if mo.skin != "sonic32x" then return end
+    local broken = shield.state == S_EGGSHIELDBREAK
+    if mo.skin != "sonic32x" then
+        -- SRB2 has no contact with a shattered shield.
+        if broken then return true end
+        return
+    end
     -- p_inter.c:349-385 runs once per cartridge move. SRB2 finds the same
     -- overlap several times in one tic, and each pass would halve and
     -- reverse Z again. Keep the first.
     if mo.x32shield == leveltime then return true end
     mo.x32shield = leveltime
-    -- The engine reverses Z on either face, but only cancels a front lock.
-    mo.momz = $/2
-    mo.player.homing = 0
+    local p = mo.player
+    if mo.x32lock then
+        -- The homing step ends here. Fall on from the contact at 30 Hz.
+        mo.x32lock = nil
+        mo.x32jump = {recoil=true,cut=true,left=TICRATE,remainder=0}
+    end
+    p.homing = 0
+    local front = cos(R_PointToAngle2(shield.x,shield.y,mo.x,mo.y)-shield.angle) >= 0
+    if front and not broken then
+        -- The engine pushes, reverses Z and makes the guard recoil.
+        mo.momz = $/2
+        return
+    end
+    mo.momz = -mo.momz/2
+    if front then
+        local speed = max(FRACUNIT,P_AproxDistance(mo.momx,mo.momy))
+        mo.momx,mo.momy = P_ReturnThrustX(shield.angle,speed),P_ReturnThrustY(shield.angle,speed)
+        S_StartSound(mo,shield.info.painsound)
+    else
+        mo.momx,mo.momy = -mo.momx/2,-mo.momy/2
+        P_SetMobjStateNF(shield,S_EGGSHIELDBREAK)
+        -- Cartridge ticks, counted by the shield's thinker in enemies.lua,
+        -- which runs a late tick if it already thought this tic.
+        shield.tics = 15
+        shield.x32late = shield.x32thought == leveltime
+        P_InstaThrust(shield,shield.angle,3*FRACUNIT)
+        shield.momz = 4*FRACUNIT
+        shield.flags = $ & ~MF_NOGRAVITY
+        S_StartSound(mo,sfx_wbreak)
+    end
+    return true
 end,MT_EGGSHIELD)
 
 -- S_SKIN disables SRB2's shield actions, its Attraction dash and its
@@ -332,24 +392,26 @@ end
 addHook("TouchSpecial",grab,MT_BIGGRABCHAIN)
 addHook("TouchSpecial",grab,MT_SMALLGRABCHAIN)
 
-local function homeToChain(p,mo)
-    local chain = mo.x32lock
+-- p_user.c:1041-1082 P_HomingAttack: 30 units a tick toward the target's
+-- base. A chain end must still swing; anything else must keep its health.
+local function homeToLock(p,mo)
+    local target = mo.x32lock
     local spin = p.cmd.buttons & BT_SPIN
     local cancel = spin and not mo.x32spinheld
     mo.x32spinheld = spin
-    if not (chain and chain.valid and chain.tracer and (p.pflags & PF_THOKKED)
-    and (p.pflags & PF_JUMPED)) or P_IsObjectOnGround(mo)
-    or cancel or leveltime >= mo.x32lockend then
+    if not (target and target.valid and (p.pflags & PF_THOKKED) and (p.pflags & PF_JUMPED)
+    and (isChain(target) and target.tracer or not isChain(target) and target.health > 0))
+    or P_IsObjectOnGround(mo) or cancel or leveltime >= mo.x32lockend then
         if cancel then S_StartSound(mo,sfx_x32ngs) end
         mo.x32lock = nil
         return false
     end
-    local dx,dy,dz = chain.x-mo.x,chain.y-mo.y,chain.z-mo.z
+    local dx,dy,dz = target.x-mo.x,target.y-mo.y,target.z-mo.z
     local dist = max(FRACUNIT,P_AproxDistance(P_AproxDistance(dx,dy),dz))
     local speed = min(dist,30*FRACUNIT*HZ/TICRATE)
     mo.momx,mo.momy = FixedMul(FixedDiv(dx,dist),speed),FixedMul(FixedDiv(dy,dist),speed)
     mo.momz = FixedMul(FixedDiv(dz,dist),speed)
-    p.drawangle = R_PointToAngle2(mo.x,mo.y,chain.x,chain.y)
+    p.drawangle = R_PointToAngle2(mo.x,mo.y,target.x,target.y)
     return true
 end
 
@@ -430,10 +492,13 @@ addHook("ThinkFrame", function()
             mo.x32shell = nil
             continue
         end
-        if p.homing and (p.pflags & PF_THOKKED) and mo.tracer
-        and mo.tracer.valid and not mo.tracer.health then
-            -- A destroyed homing target leaves Sonic curled for another lock.
-            p.homing = 0
+        local lock = mo.x32lock
+        if (p.homing and (p.pflags & PF_THOKKED) and mo.tracer
+        and mo.tracer.valid and not mo.tracer.health)
+        or (lock and lock.valid and not isChain(lock) and lock.health <= 0) then
+            -- A destroyed homing target leaves Sonic curled for another lock
+            -- (p_user.c:1507-1524).
+            p.homing,mo.x32lock = 0,nil
             mo.momx, mo.momy = mo.momx/2, mo.momy/2
             local speed = max(8*FRACUNIT, mo.momz*TICRATE/(2*HZ))
             mo.x32jump = {v=speed, left=TICRATE, remainder=0, cut=true, expected=mo.momz}
@@ -725,7 +790,7 @@ addHook("PlayerThink", function(p)
         return
     end
     mo.x32pain, mo.x32hurt = nil, nil
-    if mo.x32lock and homeToChain(p,mo) then return end
+    if mo.x32lock and homeToLock(p,mo) then return end
     -- The cartridge's clearance check also runs while airborne.
     fitGap(p,mo)
     vertical(p, mo)

@@ -406,8 +406,12 @@ local function slimer()
         end
     end
     -- p_inter.c:422-425: the goop is a pickup that hurts and vanishes on
-    -- touch. P_CanPickupItem (p_inter.c:56-62) skips it for the first
-    -- quarter of the flash; later in the flash it vanishes harmlessly.
+    -- touch. P_CanPickupItem (p_inter.c:56-62) skips it while the flash is
+    -- above (FLASHINGTICS/4)*3 = 66 of its 90 ticks; later in the flash it
+    -- vanishes harmlessly. The flash holds at 90 through the pain hop
+    -- (p_user.c:1832-1833), drops to 89 in the tick it ends (p_mobj.c:
+    -- 200-204), then loses one per tick. Touch it during the hop, in the
+    -- last refused tic and in the first allowed one.
     s.touches = $ or {}
     local function touch(kind,removed)
         for _,g in ipairs(s.goops) do
@@ -421,15 +425,23 @@ local function slimer()
             end
         end
     end
-    local flash = p.powers[pw_flashing]
-    if #s.bounces == 1 and not s.hit then
+    -- Pick the tic of the hit so that 26 tics after the hop hold only 22
+    -- cartridge ticks: the lock then lasts 27 tics, SRB2's 26.
+    if #s.bounces == 1 and not s.hit and t*6%7 == 1 then
         p.powers[pw_flashing] = 0
         touch("hit",true)
         check(P_PlayerInPain(p),"goop did not hurt")
-    elseif s.hit and not s.locked and flash > 3*(3*TICRATE/4) then
-        touch("locked",false)
-    elseif s.locked and not s.late and flash and flash <= 3*(3*TICRATE/4) then
-        touch("late",true)
+    elseif s.hit and P_PlayerInPain(p) then
+        if not s.locked then touch("locked",false) end
+    elseif s.locked and not s.late then
+        s.calm = $ or t
+        local function flash(at) return 89-(at*30/TICRATE-s.calm*30/TICRATE) end
+        if flash(t) > 66 and flash(t+1) <= 66 then
+            touch("edge",false)
+        elseif flash(t) <= 66 then
+            check(s.edge == true,"no touch in the last refused tic")
+            touch("late",true)
+        end
     end
     for _,e in ipairs(s.touches) do
         if not e.checked and t >= e.at+2 then
@@ -446,7 +458,10 @@ end
 
 -- MAPX7: p_inter.c:370-384 shatters the Egg Guard's shield, which then
 -- flies along its facing at 3 units and up at 4 for TICRATE/2 ticks.
-local function shield()
+-- The shatter comes before the tic's thinkers, as P_PlayerThink comes
+-- before P_RunMobjBase (p_tick.c:366-382), and the shield's first tick is
+-- the shatter's own.
+local function shatter()
     local p,t,s = consoleplayer,leveltime,state
     local pmo = p.mo
     if t == 6 then
@@ -458,12 +473,13 @@ local function shield()
         P_SetOrigin(pmo,sh.x-FixedMul(96*F,cos(sh.angle)),sh.y-FixedMul(96*F,sin(sh.angle)),sh.z)
         pmo.momx,pmo.momy,pmo.momz = 0,0,0
         P_TouchSpecialThing(sh,pmo,false)
-        check(sh.valid and sh.health <= 0,"shield intact")
+        check(sh.valid and sh.state == S_EGGSHIELDBREAK,"shield intact")
         s.shield = {mo=sh,ticks=0,last={x=sh.x,y=sh.y},sim={x=sh.x,y=sh.y,z=sh.z,
             momx=FixedMul(3*F,cos(sh.angle)),momy=FixedMul(3*F,sin(sh.angle)),momz=4*F}}
-        return
     end
-    local e = s.shield
+end
+local function shield()
+    local e = state.shield
     if not e or e.done then return end
     if tick() then
         e.ticks = $+1
@@ -484,6 +500,10 @@ local function shield()
     e.last = {x=e.mo.x,y=e.mo.y}
 end
 
+addHook("PreThinkFrame",function()
+    if not name or not consoleplayer or not consoleplayer.mo then return end
+    if gamemap == spstage_start+6 then shatter() end
+end)
 addHook("ThinkFrame",function()
     if not name or not consoleplayer or not consoleplayer.mo then return end
     if gamemap == spstage_start then bubbles()

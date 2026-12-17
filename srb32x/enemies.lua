@@ -261,7 +261,9 @@ end
 -- The guard's shield is a separate engine object. Keep the native shield
 -- contact and reflection code, including recoil via extravalue1.
 local function guard(mo, s)
-    if not live(mo.tracer) and not s.angry then
+    -- A shattered shield keeps its hit point (p_inter.c:370-384).
+    local shield = mo.tracer
+    if not (live(shield) and shield.state != S_EGGSHIELDBREAK) and not s.angry then
         s.angry, s.frame, s.wait, s.step = true,5,30,0
         mo.flags = $|MF_SPECIAL|MF_SHOOTABLE
         mo.threshold = 42
@@ -288,6 +290,29 @@ local function guard(mo, s)
     s.step = $+1
 end
 
+-- p_enemy.c:1901-1932 A_FaceStabRev runs in the tick A_Chase picks it.
+-- With reactiontime 0 it sets 20 and plays the rev sound without moving.
+-- Otherwise it counts down, stepping back 2 units, and charges at zero.
+-- The cartridge spawns every mobj with reactiontime 0 (p_mobj.c:331
+-- clears it and never copies info.c's 70), so the first rev lasts as
+-- long as the rest. Pain keeps a rev's count: the next rev resumes it
+-- silently. A_FaceStabHurl and A_FaceStabMiss leave it at 0.
+local function rev(mo,s)
+    if not s.react then
+        s.react = 20
+        S_StartSound(mo,sfx_s3kc5)
+        return
+    end
+    s.react = $-1
+    if not s.react then
+        s.phase, s.speed = "charge",3
+        mo.angle = facing(mo,mo.target)
+        S_StartSound(mo,sfx_x32b6)
+    else
+        P_TryMove(mo,mo.x-2*cos(mo.angle),mo.y-2*sin(mo.angle),false)
+    end
+end
+
 local function stabber(mo,s)
     if s.hp != mo.health then
         s.hp, s.phase, s.wait = mo.health,"hurt",30
@@ -303,14 +328,7 @@ local function stabber(mo,s)
         return
     end
     if s.phase == "rev" then
-        s.rev = $-1
-        if not s.rev then
-            s.phase, s.speed = "charge",3
-            mo.angle = facing(mo,mo.target)
-            S_StartSound(mo,sfx_x32b6)
-        else
-            P_TryMove(mo,mo.x-2*cos(mo.angle),mo.y-2*sin(mo.angle),false)
-        end
+        rev(mo,s)
     elseif s.phase == "charge" or s.phase == "stop" then
         s.frame = 2
         if s.phase == "charge" then
@@ -341,13 +359,13 @@ local function stabber(mo,s)
             end
             if s.speed <= 0 or not P_TryMove(mo,mo.x+s.speed*cos(mo.angle),
                 mo.y+s.speed*sin(mo.angle),false) then
-                s.phase, s.frame, mo.reactiontime = nil,0,0
+                s.phase, s.frame = nil,0
             end
         end
     elseif not mo.movecount and P_CheckSight(mo,mo.target)
     and P_RandomByte() >= min(200,distance(mo,mo.target)/F-64) then
-        s.phase, s.frame, s.rev = "rev",0,mo.reactiontime or 20
-        S_StartSound(mo,sfx_s3kc5)
+        s.phase, s.frame = "rev",0
+        rev(mo,s)
     else
         chase(mo,3)
         s.frame = 1-$
@@ -566,10 +584,94 @@ local bubbles = {
 for kind,def in pairs(bubbles) do
     addHook("MobjThinker",function(mo)
         if not campaign() then return end
+        -- SRB2's own breath and splash bubbles for 32X Sonic. New thinkers
+        -- run in the tic they spawn, so these never show. P_DoBubbleBreath
+        -- marks its bubbles with threshold 42 after spawning them.
+        if mo.x32native == "breath" and mo.threshold == 42 or mo.x32native == "splash" then
+            P_RemoveMobj(mo)
+            return true
+        end
         if not pause() then cartThink(mo,def) end
         return true
     end,kind)
 end
+
+-- 32X Sonic's bubbles, spawned as the cartridge does. Each SRB2 source
+-- has the same rule for any character, at its own rate:
+-- p_user.c:1547-1556 (P_MovePlayer) breathes once per tick underwater: a
+-- small bubble when P_Random()%16 is 0, otherwise a medium one when
+-- P_Random()%96 is 0, at the base plus the hitbox height over 1.25, 31
+-- units curled or in pain (p_user.c:1482-1487) and 48 otherwise. SRB2's
+-- P_DoBubbleBreath has the same odds, but on every tic.
+-- p_mobj.c:863-938 (P_MobjCheckWater): crossing into water outside the
+-- shallows while falling spills one bubble per whole unit of falling
+-- speed, at most eight, each medium when P_Random() < 32 and thrown down
+-- at a sixteenth of that speed. Leaving the water spills none. SRB2 spills
+-- two per unit, up to 128, a quarter of them medium, both ways.
+local function native(mo)
+    for p in players.iterate do
+        local pm = p.mo
+        if not (pm and pm.valid and pm.skin == "sonic32x") then continue end
+        if mo.x == pm.x and mo.y == pm.y and mo.z == pm.z+FixedDiv(pm.height,5*(F/4)) then
+            return "breath"
+        end
+        local dx,dy,dz = abs(mo.x-pm.x),abs(mo.y-pm.y),mo.z-pm.z
+        if pm.x32wet != nil and pm.x32wet != (pm.eflags & MFE_UNDERWATER != 0)
+        and dx <= 255*F/8 and dy <= 255*F/8 and dz >= 0 and dz <= 255*F/4
+        and dx % (F/8) == 0 and dy % (F/8) == 0 and dz % (F/4) == 0 then
+            return "splash"
+        end
+    end
+end
+local own = false
+for _,kind in ipairs({MT_SMALLBUBBLE,MT_MEDIUMBUBBLE}) do
+    addHook("MobjSpawn",function(mo)
+        if campaign() and not own then mo.x32native = native(mo) end
+    end,kind)
+end
+-- The cartridge's signed >>. BLUA's >> is unsigned.
+local function shift(v, bits)
+    local d = 1<<bits
+    if v >= 0 then return v/d end
+    return -((d-1-v)/d)
+end
+local function bubble(x,y,z,kind)
+    own = true
+    local b = P_SpawnMobj(x,y,z,kind)
+    own = false
+    return b
+end
+addHook("PostThinkFrame",function()
+    if not campaign() then return end
+    -- The thinkers that just ran saw leveltime-1.
+    local tick = (leveltime-1)*30/TICRATE != (leveltime-2)*30/TICRATE
+    for p in players.iterate do
+        local mo = p.mo
+        if not (mo and mo.valid and mo.skin == "sonic32x") then continue end
+        local wet = mo.eflags & MFE_UNDERWATER != 0
+        local was = mo.x32wet
+        mo.x32wet = wet
+        if p.spectator or p.playerstate != PST_LIVE then continue end
+        local j = mo.x32jump
+        local momz = j and j.v or mo.momz*TICRATE/30
+        if was == false and wet and momz < 0 and mo.watertop-mo.floorz > 24*F then
+            for i=1,min(8,abs(shift(momz,16))) do
+                local r = {}
+                for k=0,5 do r[k] = P_RandomByte() end
+                local b = bubble(mo.x+(r[1]<<13)*((r[2] & 1) and 1 or -1),
+                    mo.y+(r[3]<<13)*((r[4] & 1) and 1 or -1),mo.z+(r[5]<<14),
+                    r[0] < 32 and MT_MEDIUMBUBBLE or MT_SMALLBUBBLE)
+                if b and b.valid then b.momz = shift(momz,4) end
+            end
+        end
+        if tick and wet then
+            local height = (P_PlayerInPain(p) or p.pflags & (PF_SPINNING|PF_JUMPED)) and 31 or 48
+            local z = mo.z+FixedDiv(height*F,5*(F/4))
+            if not (P_RandomByte()%16) then bubble(mo.x,mo.y,z,MT_SMALLBUBBLE)
+            elseif not (P_RandomByte()%96) then bubble(mo.x,mo.y,z,MT_MEDIUMBUBBLE) end
+        end
+    end
+end)
 
 -- p_enemy.c:1648-1680 A_BubbleSpawn, every 7 ticks on alternate frames,
 -- with SRB2's own 8 tics and extra-large window replaced.
@@ -659,9 +761,29 @@ end,MT_GOOP)
 -- The cartridge's goop is a pickup (MF_SPECIAL): a touch removes it even
 -- while the player flashes, unless P_CanPickupItem refuses pickups just
 -- after a hit. ShouldDamage sees every touch before SRB2's flash check.
+-- p_inter.c:56-62 refuses them while pw_flashing is above
+-- (FLASHINGTICS/4)*3 = 66 of FLASHINGTICS = 90 cartridge ticks. The hit
+-- sets 90 (p_inter.c:615), which holds through the pain hop. As the pain
+-- state ends p_mobj.c:200-204 drops it to 89, and p_user.c:1832-1833
+-- takes one off each tick after that, so pickups resume 23 cartridge
+-- ticks after the landing tick. SRB2's 105-tic timer allows them 26 tics
+-- after it, up to a tic early.
+local PICKUP_LOCK = (90-1) - (90/4)*3
+addHook("PlayerThink",function(p)
+    if not (p.mo and p.mo.valid) then return end
+    local pain = P_PlayerInPain(p)
+    -- The pain state ended during the previous tic's thinkers.
+    if p.x32inpain and not pain then p.x32landed = leveltime-1 end
+    p.x32inpain = pain
+end)
+local function canPickup(p)
+    if not p.mo.health or P_PlayerInPain(p) or p.x32inpain then return false end
+    local landed = p.x32landed
+    return landed == nil or leveltime*30/TICRATE - landed*30/TICRATE >= PICKUP_LOCK
+end
 addHook("ShouldDamage",function(mo,inflictor)
     if campaign() and inflictor and inflictor.valid and inflictor.x32goop
-    and mo.player and P_CanPickupItem(mo.player) then
+    and mo.player and canPickup(mo.player) then
         inflictor.x32spent = true
     end
 end,MT_PLAYER)
@@ -891,6 +1013,13 @@ local function contactFrame(mo)
 end
 addHook("PostThinkFrame",function()
     for i,mo in ipairs(pending) do
+        -- p_tick.c:366-382 runs every P_PlayerThink before P_RunMobjBase,
+        -- so a shield shattered in a tick moves and counts that tick. One
+        -- that already thought this tic before Sonic reached it catches up.
+        if mo.valid and mo.x32late then
+            mo.x32late = nil
+            cartThink(mo,SHIELD)
+        end
         if mo.valid then contactFrame(mo) end
         pending[i] = nil
     end
@@ -907,6 +1036,15 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
         if contact then pending[#pending+1] = mo end
         if not boss and not mo.x32 and mo.health > 0 then mo.sprite,mo.frame = art,0 end
         if pause() then return true end
+        mo.x32thought = leveltime
+        if kind == MT_EGGSHIELD and mo.state == S_EGGSHIELDBREAK then
+            -- A shattered shield keeps its hit point (player.lua). SRB2
+            -- kills one other characters shatter, with the same 3 and 4
+            -- units of momentum. Clear its PC height exemption and move it.
+            mo.flags = $ & ~MF_NOCLIPHEIGHT
+            cartThink(mo,SHIELD)
+            return true
+        end
         if mo.health <= 0 then
             -- All six BOM1 frames last two 32X tics.
             if mo.sprite == SPR_BOM1 then mo.tics = min($,2) end
@@ -915,13 +1053,6 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
             if boss and mo.flags2 & MF2_BOSSFLEE and not mo.extravalue1
             and mo.target and mo.target.valid then
                 P_TryMove(mo,mo.x+12*cos(mo.angle),mo.y+12*sin(mo.angle),true)
-            end
-            if kind == MT_EGGSHIELD and mo.state == S_EGGSHIELDBREAK then
-                -- SRB2 kills the shield with the same 3 and 4 units of
-                -- momentum. Clear its PC height exemption and move it here.
-                mo.flags = $ & ~MF_NOCLIPHEIGHT
-                cartThink(mo,SHIELD)
-                return true
             end
             return
         end

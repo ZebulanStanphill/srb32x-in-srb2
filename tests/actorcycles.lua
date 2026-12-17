@@ -1,4 +1,4 @@
--- Run X1, X5 and X7 with +wait 170, 265 and 490. Track one placed instance
+-- Run X1, X5 and X7 with +wait 170, 265 and 540. Track one placed instance
 -- of each actor from target acquisition through its last frame, and
 -- measure its frames and steps per cartridge tick. SRB2 runs the 30 Hz
 -- cartridge on six of every seven tics, so the tick is leveltime*30/TICRATE
@@ -26,7 +26,7 @@ local plans = {
         [MT_REDBUZZ]={sprite=SPR_XBUZ,frames=2,period=2,fly=8,near=MT_TURRET},
         [MT_SPRINGSHELL]={sprite=SPR_XSHL,frames=2,period=4,walk=7,near=MT_TURRET},
         [MT_TURRET]={sprite=SPR_XRET,frames=1}},
-    MAPX7 = {finish=470,
+    MAPX7 = {finish=520,
         [MT_EGGGUARD]={sprite=SPR_XPSH,frames=10,guard=true},
         [MT_FACESTABBER]={sprite=SPR_XBFS,frames=3,stab=true},
         [MT_ROBOHOOD]={sprite=SPR_XRCH,frames=3,hood=true}}
@@ -47,7 +47,8 @@ addHook("MapLoad",function()
     if not plan then return end
     for mo in mobjs.iterate() do
         if plan[mo.type] and not actors[mo.type] then
-            actors[mo.type] = {mo=mo,seen={},blast={},moves=0}
+            actors[mo.type] = {mo=mo,seen={},blast={},moves=0,
+                home={x=mo.x,y=mo.y,z=mo.z,angle=mo.angle}}
         end
     end
     -- Chasers drop targets beyond 4096 units. Pick the instances nearest
@@ -132,6 +133,10 @@ addHook("ThinkFrame",function()
             -- Hold it until the archer is done. Let it chase from 256 units
             -- in front, then stand within 64 units: p_enemy.c A_Chase revs
             -- at the next movecount of zero, as min(200, distance-64) < 0.
+            -- Hit the second rev after 5 back steps, on a skipped tic, and
+            -- let it resume. Then bring it home, where the way east is
+            -- clear, and lure the third charge 1500 units ahead to its
+            -- top speed of 26.
             local hood = actors[MT_ROBOHOOD]
             local function front(dist)
                 P_SetOrigin(p,mo.x+FixedMul(dist*F,cos(mo.angle)),mo.y+FixedMul(dist*F,sin(mo.angle)),mo.z)
@@ -144,11 +149,18 @@ addHook("ThinkFrame",function()
                 r.close = true
                 front(48)
             end
-            if r.revs and r.phase == "done" and not r.hurt then
+            if r.revs == 1 and r.phase == "rev" and r.back >= 5 and not r.hurt
+            and cart(t) == cart(t-1) then
                 P_DamageMobj(mo,p,p,1)
-                r.hurt,r.poked = nextTick(t),true
+                r.hurt,r.poked,r.cut = nextTick(t),true,r.back
+            elseif r.homed and t == r.homed+2 then
+                mo.flags = $ & ~MF_NOTHINK
+            elseif r.revs == 3 and not r.lure then
+                r.lure = P_SpawnMobjFromMobj(mo,1500*cos(mo.angle),1500*sin(mo.angle),0,MT_THOK)
+                r.lure.flags = $|MF_NOTHINK
+            elseif r.revs == 3 and r.phase == "done" then
+                P_KillMobj(mo,p,p)
             end
-            if r.healed and t == r.healed+40 then P_KillMobj(mo,p,p) end
         elseif kind == MT_ROBOHOOD then
             -- Stand on it until it hops away, then wait out its randomized
             -- wake-up, cooldown and windup from 512 units. Its mirrored
@@ -167,6 +179,21 @@ addHook("ThinkFrame",function()
         elseif t == 115 then
             P_KillMobj(mo,p,p)
         end
+    end
+end)
+
+-- Bring the Facestabber home once its second charge is over, before it
+-- thinks again, and hold it for two tics.
+addHook("PreThinkFrame",function()
+    local r = plan == plans.MAPX7 and actors[MT_FACESTABBER]
+    local mo,p = r and r.mo,consoleplayer and consoleplayer.mo
+    if not (mo and mo.valid and mo.health > 0 and p) then return end
+    if r.revs == 2 and r.phase == "done" and not r.homed then
+        r.homed,r.poked = leveltime,true
+        mo.flags = $|MF_NOTHINK
+        P_SetOrigin(mo,r.home.x,r.home.y,r.home.z)
+        mo.angle = r.home.angle
+        P_SetOrigin(p,mo.x+48*cos(mo.angle),mo.y+48*sin(mo.angle),mo.z)
     end
 end)
 
@@ -279,11 +306,14 @@ function measure.guard(kind,r,def,now,old,tick,dx,dy)
     r.step = tick
 end
 
--- A_FaceStabRev counts the spawn reactiontime of 70 down on the first rev
--- (20 later), stepping back 2 units per tick. One A_FaceTarget tick
--- follows, then A_FaceStabHurl steps 4, 5, 6... up to 26 units. Once the
--- target leaves the cone, A_FaceStabMiss keeps the speed for 3 ticks
--- counting the last hurl, then loses 2 every 3 ticks until it stops.
+-- A_FaceStabRev (p_enemy.c:1901-1932) finds reactiontime 0, which every
+-- mobj spawns with (p_mobj.c:331) and A_FaceStabMiss leaves (2023): it
+-- sets 20 and plays the rev sound without moving. It then counts down,
+-- stepping back 2 units per tick, 19 steps. Pain keeps the count, so a
+-- rev resumes silently, stepping back at once. One A_FaceTarget tick
+-- follows, then A_FaceStabHurl steps 4, 5, 6... up to 26 units (1969-1972).
+-- Once the target leaves the cone, A_FaceStabMiss keeps the speed for 3
+-- ticks counting the last hurl, then loses 2 every 3 ticks until it stops.
 function measure.stab(kind,r,def,now,old,tick,dx,dy)
     local d = R_PointToDist2(0,0,dx,dy)
     local fwd = FixedMul(dx,cos(now.angle))+FixedMul(dy,sin(now.angle))
@@ -300,25 +330,35 @@ function measure.stab(kind,r,def,now,old,tick,dx,dy)
         end
         check(tick-r.hurt == 30,"Facestabber pain time "..(tick-r.hurt))
         check(r.mo.health == 1,"Facestabber health")
-        r.healed,phase = leveltime,nil
+        r.healed,r.phase,phase = leveltime,nil,nil
     end
+    local rang = S_SoundPlaying(r.mo,sfx_s3kc5)
     if not phase or phase == "done" then
         if back then
             r.phase,r.back = "rev",1
             check(now.frame == 0,"rev frame")
+            if r.cut and r.healed then
+                r.resumed,r.cut = r.cut,nil
+                check(not rang,"resumed rev sound")
+            else
+                check(r.still == tick-1 and r.rang,"rev start "..((r.still or 0)-tick)
+                    .." ticks ago, sound "..tostring(r.rang))
+            end
         elseif now.frame != old.frame then
             check(walkStep(dx,dy,3),"Facestabber chase step "..dx.." "..dy)
         else
             check(not dx and not dy,"Facestabber moved between steps")
         end
+        if not dx and not dy and now.frame == 0 then r.still,r.rang = tick,rang end
     elseif phase == "rev" then
         check(now.frame == 0,"rev frame")
         if back then
             r.back = $+1
         else
             check(not dx and not dy,"rev interrupted "..d)
-            check(r.back == (r.revs and 19 or 69),"rev back steps "..r.back)
-            r.phase,r.revs = "aim",($ or 0)+1
+            local want = 19-(r.resumed or 0)
+            check(r.back == want,"rev back steps "..r.back.." expected "..want)
+            r.phase,r.revs,r.resumed = "aim",($ or 0)+1,nil
         end
     elseif phase == "aim" then
         check(abs(d-4*F) <= F/64 and fwd > 0,"first charge step "..d)
@@ -329,6 +369,7 @@ function measure.stab(kind,r,def,now,old,tick,dx,dy)
             check(abs(d-u*F) <= F/64 and fwd > 0,"charge heading")
             check(now.frame == 2,"charge frame")
         end
+        r.top = max(r.top or 0,u)
         if not d then
             r.phase = "done"
             r.moves = $+1
@@ -424,7 +465,10 @@ addHook("PostThinkFrame",function()
                 check(r.top == 7*(r.mul or 1),"guard walking speed "..(r.top or 0))
                 check((r.runs or 0) >= 8,"guard run steps "..(r.runs or 0))
             end
-            if def.stab then check(r.revs and r.healed,"Facestabber cycle incomplete") end
+            if def.stab then
+                check(r.revs == 3 and r.healed and r.homed,"Facestabber cycle incomplete")
+                check(r.top == 26,"Facestabber top speed "..(r.top or 0)..", expected 26")
+            end
             if def.hood then check(r.jumped and r.rest,"archer cycle incomplete") end
         end
     end
