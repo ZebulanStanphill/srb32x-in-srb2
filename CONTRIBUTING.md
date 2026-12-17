@@ -29,7 +29,6 @@ The packs talk only through two globals, read with `rawget` so either pack works
 | Automatic camera | [camera.lua](srb32x/camera.lua) |
 | 32X Sonic’s ring scatter, pickup lockout and bubbles | [sonic.lua](srb32x/sonic.lua) |
 | Steam vents, special-stage timers, tokens and the Techno Hill 2 drop | [campaign.lua](srb32x/campaign.lua) |
-| Which maps count as special stages (the `RunSOC` lumps) | `STAGE_SOCS` and the level headers in [`__main__.py`](srb32x/__main__.py). Lua tests a map with `M_MapNumber("Y0")`, not `sstage_start`, which points at MAPY0 only while a converted map is loaded |
 | Castle Eggman chain paths and behavior | [geometry.py](srb32x/geometry.py) and [chains.lua](srb32x/chains.lua) |
 | Enemies | [enemies.lua](srb32x/enemies.lua) |
 | Drawing 30 Hz objects on every tic | [smooth.lua](srb32x/smooth.lua) |
@@ -210,7 +209,6 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement), and spilled rings bounce without friction. Flickies, a Buzz Bomber and a Deton must be drawn on the line between their cartridge positions and keep moving in flight on every tic, the one without a cartridge tick included |
 | `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage, its ring bonus, 32X Sonic’s continue icon frame and the return to the next act |
 | `route` | after | Techno Hill 3 without all six emeralds ends in the credits map. With five and a token it goes to the sixth special stage and from there to Castle Eggman 1, as it does directly with all six. Castle Eggman 1 ends in the credits. |
-| `sstages`, `sstages-levels`, `sstages-reversed` | after | A token in SRB2’s MAP01 leads to its NiGHTS special stage MAP50, which awards emerald 1 through the drone after the last mare and returns to MAP02. A token in MAPX1 leads to MAPY0, which returns to MAPX2. Through a return to the title, MAP01 with one emerald leads to MAP51. Each map checks `sstage_start` and `smpstage_start`: SRB2’s 50 and 60 in its own maps and on the title, MAPY0 in the converted ones |
 | `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 2,868, after their 4,915 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
 | `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
 

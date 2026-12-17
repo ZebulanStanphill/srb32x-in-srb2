@@ -27,7 +27,7 @@ Bounce off the top of a Spring Shell in Techno Hill and Sonic rises upright, the
 
 In Castle Eggman, fall onto a swinging chain or home in on its grab end. Sonic curls while attached. Press Jump to let go and stay curled for another attack. He also rolls automatically when the available space fits his 31-unit rolling height but is too low for his 48-unit standing height.
 
-The level pack sets its own campaign start, title screen, and save data (`srb32x.dat`). Tokens lead to the 32X special stages only from its own maps. SRB2’s levels and other add-ons keep SRB2’s special stages. Some graphics, sounds, and music replace shared SRB2 resources for the session. Restart SRB2 to return to the regular game. The character pack replaces nothing.
+The level pack sets its own campaign start, special-stage range, title screen, and save data (`srb32x.dat`). Some graphics, sounds, and music replace shared SRB2 resources for the session. Restart SRB2 to return to the regular game. The character pack replaces nothing.
 
 Earlier versions of the converter wrote one combined `SCL_SRB32X.pk3`. It now writes only the two packs. Delete an old combined pack, or don’t load it with the new ones, because it defines the same skin.
 

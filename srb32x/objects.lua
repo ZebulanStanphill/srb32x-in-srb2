@@ -147,10 +147,9 @@ local function draw(mo)
 end
 
 local pending,pickups = {},{}
-local Y0 = M_MapNumber("Y0")
 local function campaign()
     return gamestate == GS_LEVEL and ((gamemap >= spstage_start and gamemap < spstage_start+7)
-        or (gamemap >= Y0 and gamemap < Y0+6))
+        or (gamemap >= sstage_start and gamemap < sstage_start+6))
 end
 
 -- The enemy death state already chooses a species from FlickyList.

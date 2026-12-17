@@ -911,17 +911,9 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Lua.X32Lightning = true", castle)
         self.assertNotIn("Weather", soc)
         self.assertNotIn("BonusType", soc)
-        # SRB2's special stages stay MAP50 and MAP60 outside the converted
-        # maps. Each converted map moves them to MAPY0 as it loads, and the
-        # title moves them back.
-        self.assertNotIn("Stage_Start = Y0", soc.split("\n\n")[0])
-        blocks = re.split(r"^Level (\w+)\n", soc, flags=re.M)[1:]
-        runs = {slot: re.findall(r"^RunSOC = (\w+)$", block, re.M)
-                for slot, block in zip(blocks[::2], blocks[1::2])}
-        self.assertEqual(runs, {**{slot: ["X32STAGE"] for slot in SLOTS.values()},
-                                "XT": ["X32SRB2"], "XC": ["X32STAGE"]})
-        self.assertEqual(levels["X32STAGE.txt"], b"MainCfg\nSStage_Start = Y0\nSMPStage_Start = Y0\n")
-        self.assertEqual(levels["X32SRB2.txt"], b"MainCfg\nSStage_Start = 50\nSMPStage_Start = 60\n")
+        # The main configuration makes MAPY0-Y5 the special stages.
+        maincfg = soc.split("\n\n")[0]
+        self.assertIn("\nSStage_Start = Y0\nSMPStage_Start = Y0", maincfg)
         self.assertIn(b"MAPX6={18,19,22,", files["Lua/world.lua"])
         self.assertIn(b"MAPX7={0,40,621}", files["Lua/world.lua"])
         # Every sector shows the SRB2 level for its cartridge colormap row.

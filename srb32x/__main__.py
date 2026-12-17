@@ -46,16 +46,9 @@ TitlePicsScale = 1
 TitlePicsX = 40
 TitlePicsY = 8
 SPStage_Start = X1
+SStage_Start = Y0
+SMPStage_Start = Y0
 """
-# g_game.c G_IsSpecialStage counts a map as a special stage only inside the
-# SStage_Start and SMPStage_Start ranges, and G_GetNextMap sends tokens
-# there. Lua cannot set either, so every converted map's header runs
-# STAGES as it loads (p_setup.c P_LoadLevel), which points both ranges at
-# MAPY0-Y5 for the 32X campaign. The title restores SRB2's MAP50 and MAP60.
-STAGES = "X32STAGE"
-SRB2_STAGES = "X32SRB2"
-STAGE_SOCS = {STAGES: "MainCfg\nSStage_Start = Y0\nSMPStage_Start = Y0\n",
-              SRB2_STAGES: "MainCfg\nSStage_Start = 50\nSMPStage_Start = 60\n"}
 
 CHARACTER = """Character
 SkinName = sonic32x
@@ -77,7 +70,6 @@ LevelSelect = 0
 TypeOfLevel = Singleplayer,Co-op
 Music = 32CRED
 NextLevel = Credits
-RunSOC = X32STAGE
 """
 
 
@@ -94,7 +86,6 @@ def header(name, fields):
         "SkyNum": sky_id(name, fields),
         "Music": music_id(fields["music"]), "MusicInter": "_CLEAR",
         "LevelSelect": 1, "NoVisitNeeded": "true",
-        "RunSOC": SRB2_STAGES if name == "MAP30" else STAGES,
     }
     if special:
         values.update(NoZone="true", SpecialStageTime=int(fields["timelimit"]),
@@ -189,8 +180,6 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     # The credits cover MAP30's geometry. Name its sky so no vanilla sky
     # can show during a wipe.
     credits = CREDITS + f"SkyNum = {sky_id('MAP30', info['MAP30'])}\n"
-    # Outside SOC/, so SRB2 runs them only from the level headers.
-    files.update((f"{lump}.txt", text.encode()) for lump, text in STAGE_SOCS.items())
     files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS] + [credits]).encode()
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
