@@ -76,6 +76,7 @@ def cases():
     yield "shields", [("X1", 330)], ["shields failures = 0"]
     yield "homing", [("X1", 280)], ["homing failures = 0"]
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
+    yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
     yield "pickups", [("X1", 120)], ["pickups lockout "]
     yield "splash", [("X1", 200)], ["splash checked "]
@@ -302,7 +303,7 @@ ALONE = {"titlemusic"}
 # ring spill, debris, goop and Flicky releases. Title demos replay their
 # own seeds, so the seed does not change them.
 RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
-          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "springs", "objects",
+          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "afterimages", "springs", "objects",
           "chain", "greenflower", "progress", "drown"}
 SPEED = 3
 SEED = 1

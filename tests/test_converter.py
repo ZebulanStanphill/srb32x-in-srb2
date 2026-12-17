@@ -712,7 +712,7 @@ class DemoTests(unittest.TestCase):
         soc = files["SOC/32X.soc"].decode()
         skin = files["Skins/32X/S_SKIN"].decode().splitlines()
         self.assertEqual(soc.count("FlickyList = MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12"), 7)
-        self.assertIn("thokitem = MT_GHOST", skin)
+        self.assertIn("thokitem = MT_NULL", skin)
         self.assertIn("spinitem = MT_NULL", skin)
         self.assertIn("NumDemos = 3", soc)
         for i, slot in enumerate(("X1", "X4", "Y1"), 1):
