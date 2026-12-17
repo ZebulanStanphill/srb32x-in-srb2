@@ -11,45 +11,89 @@ local view = {
     cachePatch = function(name) return name end,
     draw = function(x,y,name) calls[#calls+1] = {x,y,name} end,
 }
+-- 60 Hz frames between F_Ticker's first count on each card and its first
+-- count on the next, read from cardTimer in PicoDrive (CONTRIBUTING.md).
+local measured = {482,723,567,723,604,603,731,482}
 local function checkCredits(draw)
     addHook("MapLoad",function()
         if G_BuildMapName(gamemap) != "MAPXC" then return end
         local function render(tic)
-            leveltime = (tic*TICRATE+29)/30
+            leveltime = tic
             calls,fade = {},0
             draw(view)
         end
         emeralds = 0
-        -- F_Ticker starts a page at 240 and changes it after zero.
-        local on = {10,8,8,8,6,6,6,4,4,4,2,2,2}
-        local off = {4,4,4,6,6,6,8,8,8,10,10,10}
+        -- Each card fades in through rows 10 (the first card starts at 9)
+        -- to 6 and out through 7 to 10, three counts a row (f_main.c).
+        local entry = {10,8,6,4,2}
+        local exit = {4,6,8,10}
+        local start = 0
         for page=1,8 do
-            for i=0,240 do
-                render((page-1)*241+i)
-                assert(calls[1][3] == "X32CR"..page)
-                assert(fade == (on[i+1] or off[i-228] or 0))
+            local first = (start*TICRATE+59)/60
+            local last = ((start+measured[page])*TICRATE+59)/60-1
+            local counts = page == 1 and 240 or 241
+            local steps,lengths = {},{}
+            for tic=first,last do
+                render(tic)
+                assert(calls[1][3] == "X32CR"..page, "page "..page.." at "..tic)
+                if fade != steps[#steps] then
+                    steps[#steps+1],lengths[#steps+1] = fade,0
+                end
+                lengths[#steps] = $+1
             end
+            if first > 0 then
+                render(first-1)
+                assert(calls[1][3] == "X32CR"..(page-1))
+            end
+            local expected = {}
+            for i=(page == 1 and 2 or 1),5 do expected[#expected+1] = entry[i] end
+            expected[#expected+1] = 0
+            for _,shade in ipairs(exit) do expected[#expected+1] = shade end
+            assert(#steps == #expected, "page "..page.." fade steps "..#steps)
+            for i,shade in ipairs(expected) do
+                assert(steps[i] == shade, "page "..page.." step "..i)
+                -- Three counts a row, one for the first black row and 216
+                -- unshaded, at the card's own count rate, within two tics.
+                local n = 3
+                if page > 1 and i == 1 then n = 1 end
+                if shade == 0 then n = 216 end
+                local diff = lengths[i]*counts*60-n*measured[page]*TICRATE
+                assert(abs(diff) < 2*counts*60, "page "..page.." step "..i.." lasts "..lengths[i])
+            end
+            start = $+measured[page]
         end
-        render(8*241+6)
-        assert(fade == 10)
+        -- About 82 seconds in all, then black until SRB2's credits.
+        assert(start == 4915)
+        render(start*TICRATE/60+6)
+        assert(fade == 10 and calls[1][3] == "X32CR8")
         -- Include SRB2's extra emerald bit. It must never affect a card.
+        -- The lit gems flash between rows on alternate counts.
+        local seen = {}
+        local base = (4433*TICRATE+59)/60
         for mask=0,127 do
             emeralds = mask
-            for phase=0,1 do
-                render(7*241+73+phase)
+            for tic=base,base+3 do
+                render(tic)
                 assert(#calls == 7)
                 assert(calls[1][3] == (mask%64 == 63 and "X32CR9" or "X32CR8"))
-                local bits = mask
+                local bits,lit = mask,nil
                 for i=1,6 do
                     local c = calls[i+1]
-                    local frame = 0
-                    if bits%2 then frame = 2-phase end
                     assert(c[1] == 36+32*i and c[2] == 60)
-                    assert(c[3] == "X32E"..i..frame)
+                    local frame = tonumber(c[3]:sub(-1))
+                    assert(c[3]:sub(1,5) == "X32E"..i)
+                    if bits%2 then
+                        assert(frame != 0 and (lit == nil or frame == lit))
+                        lit = frame
+                    else
+                        assert(frame == 0)
+                    end
                     bits = $/2
                 end
+                if lit then seen[lit] = true end
             end
         end
+        assert(seen[1] and seen[2])
         print("32X emerald masks passed")
     end)
 end

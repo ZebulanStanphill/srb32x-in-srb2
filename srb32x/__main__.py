@@ -67,7 +67,7 @@ NextLevel = Credits
 def header(name, fields):
     slot = SLOTS[name]
     special = name in SPECIAL
-    next_map = "MAP10" if name == "MAP06" else fields.get("next")
+    next_map = fields.get("next")
     title = fields["title"]
     if not re.fullmatch(r"[a-zA-Z0-9 .'-]{1,32}", title):
         raise ValueError(f"bad level title for {name}")
@@ -86,7 +86,10 @@ def header(name, fields):
     else:
         values.update(Act=int(fields["act"]), SaveGame="true",
                       FlickyList="MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12")
-    if name == "MAP10":
+    if name in COURSE and not next_map:
+        # g_game.c G_RunGame: Techno Hill 3 and Castle Eggman 1 have no next
+        # map and end in the credits. credits.lua sends a Techno Hill 3 clear
+        # with all six emeralds to Castle Eggman instead, as the cartridge does.
         values["NextLevel"] = "XC"
     if "afterbossmusic" in fields:
         # st_inter.c awards the usual time and ring bonuses after a boss.

@@ -33,6 +33,13 @@ addHook("MapLoad",function()
         check(lastmap == "MAPY0" and visits.MAPY0 == 1 and not emeralds,"return after failure")
     elseif map == "MAPX3" then
         check(lastmap == "MAPY0" and visits.MAPY0 == 2 and emeralds == 1,"return after success")
+        -- The special-stage tally adds only 100 per ring held, short of
+        -- the 50,000 for all of them (in_main.c:18-62), counted down into
+        -- the score before the next act.
+        check(p.score == score+rings*100,"special tally "..(p.score-score))
+        -- SRB2 draws XTRA frame C for each continue in that tally. Without
+        -- it, it falls back to its own star (v_video.c V_DrawContinueIcon).
+        check(skins["sonic32x"].sprites[SPR2_XTRA].numframes > 2,"continue icon")
         check(visits.MAPX1 == 1 and visits.MAPX2 == 1,"route")
         print("32X progress failures = "..failures)
         done = true
@@ -87,6 +94,7 @@ addHook("ThinkFrame",function()
         end
         score,rings = p.score,p.rings
     elseif map == "MAPY0" then
+        if visits.MAPY0 == 2 and t >= 5 then score,rings = p.score,p.rings end
         if t == 12 and visits.MAPY0 == 2 then
             check(p.spheres == 100 and emeralds == 1,"last sphere "..p.spheres)
         end
@@ -95,6 +103,7 @@ addHook("ThinkFrame",function()
             p.nightstime = TICRATE
         elseif visits.MAPY0 == 2 and t == 5 then
             p.spheres = 99
+            p.rings = 9
             for sphere in mobjs.iterate() do
                 if sphere.type == MT_BLUESPHERE and sphere.health then
                     -- Collect the last one by moving onto it.
