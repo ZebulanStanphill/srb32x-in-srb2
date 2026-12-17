@@ -89,7 +89,7 @@ Rolling into one of the 23 breakable lines opens the floor or ceiling to the nei
 
 #### Water
 
-Pools stay opaque and extend to the lowest tagged floor. Underwater colors apply only to the pool control sectors. Under water, 32X Sonic breathes out a small bubble on [1 in 16 cartridge ticks, or else a medium one 1 time in 96](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1547-L1556). Going in while falling spills [up to eight bubbles around him](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L863-L938), and coming out spills none.
+Pools stay opaque and extend to the lowest tagged floor. Underwater colors apply only to the pool control sectors. Under water, 32X Sonic breathes out a small bubble on [1 in 16 cartridge ticks, or else a medium one 1 time in 96](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1547-L1556). Running faster than 25 units per tick or charging a spindash at a water surface [throws up a splash every five cartridge ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1534-L1544) at his feet, but not while he moves up or down. Going in while falling spills [up to eight bubbles around him](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_mobj.c#L863-L938), and coming out spills none.
 
 #### Greenflower
 
@@ -301,9 +301,8 @@ Collision timing, random enemy choices, boss sequences, audio mixing and lightin
 These differences are known:
 
 - SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
-- Conveyors check the sectors under the player’s center and four corners. The cartridge checks every sector the player touches. A wall blocks a carry along one axis at a time.
-- Running across a water surface throws up SRB2’s splashes every five tics at almost any speed. The cartridge [splashes every five of its ticks, only above 25 units and with no vertical motion](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1534-L1544).
-- Rings use SRB2’s pickup lockout, 26 tics after the pain hop. The cartridge [locks rings out](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L205) for the 23 cartridge ticks it locks goop out, 26 or 27 tics.
+- Conveyors check the sectors under the player’s center and four corners. The cartridge checks the sectors on both sides of every line his box crosses, then his center. They agree everywhere except a 20-by-12-unit patch of Techno Hill 2 where an eastbound and a southbound belt meet beside a wall (sector 111, near x 8580, y −1880): the cartridge carries east there and the add-on south.
+- When a belt pins Sonic against a wall, the cartridge [adds the carry to his momentum and takes it off after the move]({B}p_user.c#L1897-L1899), which leaves him with backward momentum. Jumping or stepping off there throws him back. The add-on carries him separately, so he jumps straight up.
 - Moving floors, 3D floors and crushers step on cartridge ticks, so they skip one SRB2 tick in seven, as the Greenflower and Techno Hill lifts do. SRB2 also crushes enemies under them. The cartridge only checks players.
 
 ### Renderer switches

@@ -781,6 +781,13 @@ local function canPickup(p)
     local landed = p.x32landed
     return landed == nil or leveltime*30/TICRATE - landed*30/TICRATE >= PICKUP_LOCK
 end
+-- p_inter.c:205 and 417 refuse rings, tokens, spheres, fling rings and
+-- air bubbles with the same lockout. SRB2's own lockout never ends later.
+for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE,MT_EXTRALARGEBUBBLE}) do
+    addHook("TouchSpecial",function(special,toucher)
+        if campaign() and toucher.player and not canPickup(toucher.player) then return true end
+    end,kind)
+end
 addHook("ShouldDamage",function(mo,inflictor)
     if campaign() and inflictor and inflictor.valid and inflictor.x32goop
     and mo.player and canPickup(mo.player) then

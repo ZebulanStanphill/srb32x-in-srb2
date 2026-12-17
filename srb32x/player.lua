@@ -707,6 +707,37 @@ local function skid(p, mo)
     mo.x32skid = t
 end
 
+-- p_user.c:1534-1544 P_MovePlayer splashes while running or charging in
+-- shallow water: above 25 units per tick or during a spindash charge,
+-- with no vertical motion, on every fifth cartridge tick, at the player's
+-- own position. SRB2's splash above runspeed every fifth SRB2 tic, a
+-- radius behind the player (p_user.c:8570-8594), is removed below.
+local function splash(p, mo)
+    if not step() or (leveltime*HZ/TICRATE) % (HZ/6) or mo.momz then return end
+    local top = mo.watertop
+    if not (mo.eflags & MFE_TOUCHWATER) or mo.z+mo.height < top or mo.z > top then return end
+    if P_AproxDistance(p.rmomx,p.rmomy)*TICRATE/HZ <= 25*FRACUNIT
+    and not (p.pflags & PF_STARTDASH) then return end
+    local water = P_SpawnMobj(mo.x,mo.y,top,MT_SPLISH)
+    if water and water.valid then S_StartSound(water,sfx_wslap) end
+end
+addHook("MobjSpawn",function(water)
+    for p in players.iterate do
+        local mo = p.mo
+        if mo and mo.valid and mo.skin == "sonic32x" and water.z == mo.watertop
+        and water.x == mo.x-FixedMul(mo.radius,cos(mo.angle))
+        and water.y == mo.y-FixedMul(mo.radius,sin(mo.angle)) then
+            water.x32native = true
+        end
+    end
+end,MT_SPLISH)
+addHook("MobjThinker",function(water)
+    if not water.x32native then return end
+    S_StopSound(water)
+    P_RemoveMobj(water)
+    return true
+end,MT_SPLISH)
+
 -- P_DoPlayerPain (p_inter.c:598-616) lifts Sonic one fixed-point bit and
 -- hops 6.9 units per 30 Hz tick (4 underwater), then p_user.c:368-382
 -- P_PlayerZMovement moves and pulls him down half a unit (a sixth under
@@ -795,6 +826,7 @@ addHook("PlayerThink", function(p)
     fitGap(p,mo)
     vertical(p, mo)
     skid(p, mo)
+    splash(p, mo)
     if p.pflags & PF_STARTDASH then
         mo.x32move = nil
         -- p_user.c:748 starts the charge at conveyor speed. SRB2's autobrake

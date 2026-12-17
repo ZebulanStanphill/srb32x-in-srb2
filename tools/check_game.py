@@ -75,6 +75,8 @@ def cases():
     yield "homing", [("X1", 280)], ["homing failures = 0"]
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
+    yield "pickups", [("X1", 120)], ["pickups lockout "]
+    yield "splash", [("X1", 200)], ["splash checked "]
     yield "springlock", [("X1", 140)], ["springlock failures = 0"]
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
@@ -140,7 +142,7 @@ def run(args, name, maps, markers, home, env, log_name):
         files.append(driver)
     # These scripts set p.cmd before the pack's own PreThinkFrame hook.
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
-                "progress", "springlock", "chain", "handling", "rebound"):
+                "progress", "springlock", "chain", "handling", "rebound", "splash"):
         files.reverse()
     cmd = ["+skin", "sonic" if name.endswith("-stock") else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
