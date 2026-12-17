@@ -76,11 +76,16 @@ def cases():
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
     yield "pickups", [("X1", 120)], ["pickups lockout "]
+    for name, skin in (("respawn", "sonic32x"), ("respawn-stock", "sonic")):
+        yield name, [("X1", 700)], [
+            "respawn MAPX5 after ", "respawn MAPX4 after ", "respawn MAPX4 after ",
+            f"respawn {skin} failures = 0"]
     yield "splash", [("X1", 200)], ["splash checked "]
     yield "springlock", [("X1", 140)], ["springlock failures = 0"]
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
+    yield "stock", [], []
     # Needs a pack built with --engine for the special stages (README).
     yield "thumbnails", [("X1", 35)], ["thumbnails 13 failures = 0"]
     yield "bosses", [("X3", 595), ("X6", 595)], [
@@ -112,6 +117,8 @@ def run(args, name, maps, markers, home, env, log_name):
     kind = name.split("-")[0]
     if kind == "savedata":
         return run_saves(args, log_name, home, env)
+    if kind == "stock":
+        return run_stock(args, log_name, home, env)
     script = ROOT / "tests" / (kind+".lua")
     if kind == "demos":
         with zipfile.ZipFile(args.pack) as archive:
@@ -277,6 +284,53 @@ def run_saves(args, log_name, home, env):
     return errors
 
 
+STOCK_SKINS = ("sonic", "tails", "knuckles")
+STOCK_TICS = 300
+
+
+def run_stock(args, log_name, home, env):
+    """Replay tests/stock.lua's input for each stock character with the pack,
+    with only its maps and SOC, and on Greenflower 1 without it, and require
+    the same player on every tic (see the script)."""
+    bare = home / "maps-only.pk3"
+    with zipfile.ZipFile(args.pack) as source, zipfile.ZipFile(bare, "w") as target:
+        for info in source.infolist():
+            if not info.filename.startswith("Lua/"):
+                target.writestr(info, source.read(info))
+    script = ROOT / "tests" / "stock.lua"
+    sessions = {"pack": ([args.pack], ("01", "X1")), "maps only": ([bare], ("01", "X1")),
+                "no pack": ([], ("01",))}
+    errors = []
+    for skin in STOCK_SKINS:
+        traces = {}
+        for label, (packs, maps) in sessions.items():
+            folder = home / f"{skin}-{label.replace(' ', '-')}"
+            folder.mkdir()
+            steps = ",".join(f'{{"MAP{m}",{STOCK_TICS+20}}}' for m in maps)
+            driver = folder / "driver.lua"
+            driver.write_text(DRIVER.replace("STEPS", steps))
+            options = ["+skin", skin, "+cheats", "on", "-nosound", "+map", "MAP"+maps[0]]
+            log, code = launch(args, f"{log_name}-{skin}-{label.replace(' ', '-')}", folder,
+                               [script, *packs, driver], options, env)
+            markers = [f"stock MAP{m} {skin} traced {STOCK_TICS}" for m in maps]
+            errors += [f"{skin} {label}: {e}" for e in check_output(log, markers, code)]
+            for line in log.splitlines():
+                if line.startswith("32X stock trace "):
+                    _, _, _, name, _rest = line.split(" ", 4)
+                    traces.setdefault((label, name), []).append(line)
+        for name, left, right in (("MAP01", "pack", "no pack"), ("MAP01", "maps only", "no pack"),
+                                  ("MAPX1", "pack", "maps only")):
+            a, b = traces.get((left, name), []), traces.get((right, name), [])
+            if len(a) != STOCK_TICS or len(b) != STOCK_TICS:
+                errors.append(f"{skin} {name}: {len(a)} tics {left}, {len(b)} {right}")
+            elif a != b:
+                n = next(i for i, (x, y) in enumerate(zip(a, b)) if x != y)
+                errors.append(f"{skin} {name} {left} differs from {right}: {a[n]} / {b[n]}")
+    if not errors:
+        print(f"stock trajectories match for {', '.join(STOCK_SKINS)}", flush=True)
+    return errors
+
+
 def check_output(log, markers, returncode):
     lines = log.splitlines()
     errors = [line for line in lines if re.search(
@@ -309,7 +363,8 @@ def cost(item):
     """Rough game tics, so the longest cases start first."""
     name, maps, _markers, _seed = item
     kind = name.split("-")[0]
-    tics = sum(t for _, t in maps) + 70*len(maps) + {"demos": 5450, "savedata": 4000}.get(kind, 105)
+    tics = sum(t for _, t in maps) + 70*len(maps) + {
+        "demos": 5450, "savedata": 4000, "stock": 6000}.get(kind, 105)
     return tics * (SPEED if name in REAL_TIME else 1)
 
 

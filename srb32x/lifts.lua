@@ -78,11 +78,13 @@ addHook("NetVars",function(net) mover = net(mover) end)
 -- Only a step that closes the gap kills. The cartridge never clears the
 -- reclip flag in Techno Hill 2, so landing standing in any low gap there
 -- kills before the roll check; that bug is deliberately not ported.
+-- Other characters are left to SRB2's own crush (p_map.c PIT_ChangeSector),
+-- which the Lua height changes also run.
 local function clearances()
     local list = {}
     for p in players.iterate do
         local mo = p.mo
-        if mo and mo.valid and mo.health > 0 then
+        if mo and mo.valid and mo.health > 0 and mo.skin == "sonic32x" then
             list[#list+1] = {mo, mo.height, mo.ceilingz-mo.floorz}
         end
     end
