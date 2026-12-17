@@ -80,6 +80,7 @@ def cases():
     yield "pickups", [("X1", 120)], ["pickups lockout "]
     yield "splash", [("X1", 200)], ["splash checked "]
     yield "springlock", [("X1", 140)], ["springlock failures = 0"]
+    yield "springs", [("X7", 120)], ["springs failures = 0"]
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
@@ -144,7 +145,7 @@ def run(args, name, maps, markers, home, env, log_name):
         files.append(driver)
     # These scripts set p.cmd before the pack's own PreThinkFrame hook.
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
-                "progress", "springlock", "chain", "handling", "rebound", "splash"):
+                "progress", "springlock", "springs", "chain", "handling", "rebound", "splash"):
         files.reverse()
     cmd = ["+skin", "sonic" if name.endswith("-stock") else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
@@ -301,7 +302,7 @@ ALONE = {"titlemusic"}
 # ring spill, debris, goop and Flicky releases. Title demos replay their
 # own seeds, so the seed does not change them.
 RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
-          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "objects",
+          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "springs", "objects",
           "chain", "greenflower", "progress", "drown"}
 SPEED = 3
 SEED = 1

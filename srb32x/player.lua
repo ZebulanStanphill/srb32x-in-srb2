@@ -33,12 +33,18 @@ end
 -- MF2_SHOOTABLE and one hit point, which a shatter keeps. It takes the
 -- closest by 3D distance between bases within 512 units, not above the
 -- top of Sonic's hitbox and not behind him, without a sight check.
+-- P_LookForTarget only visits blockmap cells within 512 units
+-- (p_user.c:993-1039). Skip anything farther first: the approximate
+-- distance of an object across the map overflows and turns negative.
 local function cartTarget(mo, target)
+    local reach = 512*FRACUNIT
     local function distance(t)
-        return P_AproxDistance(P_AproxDistance(t.x-mo.x,t.y-mo.y), t.z-mo.z)
+        local dx,dy,dz = t.x-mo.x,t.y-mo.y,t.z-mo.z
+        if abs(dx) >= reach or abs(dy) >= reach or abs(dz) >= reach then return nil end
+        return P_AproxDistance(P_AproxDistance(dx,dy),dz)
     end
-    local best, limit = nil,512*FRACUNIT
-    if target then limit = min(limit,distance(target)) end
+    local best, limit = nil,reach
+    if target then limit = min(limit,distance(target) or reach) end
     for t in mobjs.iterate() do
         if isChain(t) then
             if not t.tracer then continue end
@@ -50,6 +56,10 @@ local function cartTarget(mo, target)
         end
         if t.z > mo.z+mo.height then continue end
         local dist = distance(t)
+        if dist == nil then
+            if t != target then continue end
+            dist = limit
+        end
         -- SRB2 itself aims at shields (MF2_INVERTAIMABLE), so keep its pick.
         if (dist < limit or t == target) and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
             best, limit = t,dist

@@ -350,6 +350,15 @@ animation(MT_YELLOWDIAG,"XYSR")
 animation(MT_REDDIAG,"XRSR")
 animation(MT_YELLOWHORIZ,"XSWY")
 animation(MT_REDHORIZ,"XSWR")
+-- The cartridge's springs are MF_STATIC (info.c:3150-3303), and
+-- P_MobjThinker never moves a static object (p_base.c:1027-1041). SRB2's
+-- upright and diagonal springs fall, so a spring set in midair would
+-- drop to the floor below it. Its sideways springs already float.
+for _,kind in ipairs({MT_YELLOWSPRING,MT_REDSPRING,MT_YELLOWDIAG,MT_REDDIAG}) do
+    addHook("MapThingSpawn",function(mo)
+        if campaign() then mo.flags = $|MF_NOGRAVITY end
+    end,kind)
+end
 animation(MT_STARPOST,"XTPT",nil,nil,function(mo,t)
     if mo.state == mo.info.spawnstate then return 0 end
     if not mo.x32post then mo.x32post = t end
