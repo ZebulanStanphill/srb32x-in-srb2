@@ -28,7 +28,10 @@ addHook("MobjLineCollide",function(mo,line)
     used[#line] = true
     if map == "MAPX1" then
         if not (cleared or (not multiplayer and gamecomplete)) then return end
-        P_SpawnMobj(1680*F,4352*F,768*F,MT_XMBROWN)
+        local visitor = P_SpawnMobj(1680*F,4352*F,768*F,MT_XMBROWN)
+        -- 32X Sonic's camera turns toward it as toward a boss (camera.lua).
+        local sonic = rawget(_G,"x32sonic")
+        if sonic then sonic.focus(visitor) end
     end
     started = leveltime
 end,MT_PLAYER)

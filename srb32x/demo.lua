@@ -97,7 +97,7 @@ addHook("PostThinkFrame",function()
     local p = displayplayer
     local mo = p.mo
     local row = track[min(leveltime+1,#track)]
-    if not mo or not mo.valid or mo.skin != "sonic32x" then return end
+    if not mo or not mo.valid then return end
     -- Keep game objects and contacts live. Correct accumulated drift from
     -- different camera, collision and movement ticks only during playback.
     local F = FRACUNIT
@@ -106,11 +106,24 @@ addHook("PostThinkFrame",function()
     -- during P_MoveOrigin. Keep the contact and restore the captured height.
     if mo.z != row[3]*F then mo.z = row[3]*F end
     p.drawangle = row[4]<<16
+    -- Without the character pack, SRB2 plays the recordings with its
+    -- default character. It follows the same route in its own frames.
+    local own = mo.skin == "sonic32x"
     for i=#animations,1,-1 do
         local anim = animations[i]
         if row[10] >= anim[1] then
-            mo.sprite2 = anim[2]
-            mo.frame = row[10]-anim[1]
+            local frame = row[10]-anim[1]
+            -- The standing pose has one frame. SRB2 2.2.15 cannot look up
+            -- sprite2 0 through skin.sprites, which takes 0 for a field name.
+            if not own and anim[2] != SPR2_STND then
+                -- Skip a pose the character lacks.
+                local frames = skins[mo.skin].sprites[anim[2]].numframes
+                if frames > 0 then frame = frame%frames else frame = nil end
+            end
+            if frame != nil then
+                mo.sprite2 = anim[2]
+                mo.frame = frame
+            end
             break
         end
     end

@@ -226,57 +226,6 @@ for kind in pairs(species) do
     addHook("MobjThinker",animal,kind)
 end
 
--- p_user.c P_PlayerRingBurst spills each ring in a random direction at
--- 1 unit of momentum, or 1.5 past the sixteenth, which p_base.c:421
--- moves twice each cartridge tick: 60 or 90 units a second. Rings rise at 4
--- or 5, doubled for odd rings. Each hit before a placed ring is collected
--- takes two seconds off the eight-second lifetime, down to two seconds,
--- and rings blink on alternate ticks for their last three. Scale the
--- launch and the gravity so the 35 Hz arc takes the cartridge's time.
--- This is 32X Sonic's own ring loss. Other characters keep SRB2's burst.
-local SLOW = FixedDiv(30,35)
-local spilled,flung = {},{}
-addHook("MapChange",function() spilled,flung = {},{} end)
-addHook("MobjSpawn",function(mo)
-    if campaign() then spilled[#spilled+1] = {mo,mo.x,mo.y,mo.z} end
-end,MT_FLINGRING)
-addHook("PlayerSpawn",function(p) p.x32loss = 0 end)
-addHook("MobjDeath",function(mo,inflictor,source)
-    if campaign() and source and source.valid and source.player then source.player.x32loss = 0 end
-end,MT_RING)
-addHook("MobjThinker",function(mo)
-    if not mo.x32spill then return end
-    -- p_base.c:469 never slows a spilled ring, even on the floor.
-    mo.friction = FRACUNIT
-    if P_IsObjectOnGround(mo) then return end
-    mo.momz = $-FixedMul(P_GetMobjGravity(mo),F-FixedMul(SLOW,SLOW))
-end,MT_FLINGRING)
-local function spill()
-    local counts = {}
-    for _,entry in ipairs(spilled) do
-        local mo = entry[1]
-        local owner = mo.valid and mo.target
-        local p = owner and owner.valid and owner.skin == "sonic32x" and owner.player
-        if p and not mo.x32spill then
-            local i = counts[p] or 0
-            counts[p] = i+1
-            local speed = i > 15 and 3*F/2 or F
-            local lift = (i > 15 and 5 or 4)*F*((i&1) == 1 and 2 or 1)
-            P_SetOrigin(mo,entry[2],entry[3],entry[4])
-            P_InstaThrust(mo,((P_RandomByte()<<5)&8191)<<19,FixedMul(FixedMul(2*speed,SLOW),mo.scale))
-            mo.momz = FixedMul(FixedMul(lift,SLOW),mo.scale)*P_MobjFlip(mo)
-            mo.fuse = (8-(p.x32loss or 0))*TICRATE
-            mo.x32spill,flung[mo] = true,true
-        end
-    end
-    for p in pairs(counts) do p.x32loss = min(6,(p.x32loss or 0)+2) end
-    spilled = {}
-end
-local function blink(mo)
-    if mo.fuse < 3*TICRATE and (leveltime*30/TICRATE)&1 then mo.flags2 = $|MF2_DONTDRAW
-    else mo.flags2 = $ & ~MF2_DONTDRAW end
-end
-
 local function queue(mo)
     if campaign() then pending[#pending+1] = mo end
 end
@@ -298,10 +247,6 @@ for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE}) do
     end,kind)
 end
 addHook("PostThinkFrame",function()
-    if spilled[1] then spill() end
-    for mo in pairs(flung) do
-        if mo.valid and mo.health > 0 then blink(mo) else flung[mo] = nil end
-    end
     for mo in pairs(pickups) do
         if mo.valid and mo.health <= 0 then draw(mo) else pickups[mo] = nil end
     end

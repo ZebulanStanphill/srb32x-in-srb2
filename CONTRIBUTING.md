@@ -1,6 +1,6 @@
 # Contributing to SRB32X in SRB2
 
-Follow the [build instructions](README.md#rebuild) to generate a pack from your local copy of the demo. Keep ROMs and generated add-ons out of Git.
+Follow the [build instructions](README.md#rebuild) to generate the two packs from your local copy of the demo. Keep ROMs and generated add-ons out of Git.
 
 <details>
 <summary>To agents</summary>
@@ -17,12 +17,18 @@ Include an `AI-Model: <model> (<provider>)` trailer for each model that contribu
 
 ## Where to make changes
 
-Edit the sources below and rebuild the pack to test your changes.
+Edit the sources below and rebuild the packs to test your changes.
+
+The character pack, `CL_SRB32X-Sonic.pk3`, holds [S_SKIN](srb32x/S_SKIN), its sprites and sounds, the `CHARACTER` SOC in [`__main__.py`](srb32x/__main__.py), and [player.lua](srb32x/player.lua), [camera.lua](srb32x/camera.lua) and [sonic.lua](srb32x/sonic.lua). These must run on any map with SRB2’s own objects, so they never read the campaign’s map numbers or use the level pack’s object types or sprites. Everything else goes in the level pack, `SL_SRB32X.pk3`. `split()` in [`__main__.py`](srb32x/__main__.py) moves the sounds the character Lua and S_SKIN name into the character pack. A sound both packs name is copied into each, as `DSX32B6` is. Neither pack frees a slot the other frees.
+
+The packs talk only through two globals, read with `rawget` so either pack works alone. The level pack’s [campaign.lua](srb32x/campaign.lua), loaded as `Lua/32X.lua`, sets `x32level` with `act()` and `castle()`. The character pack sets `x32sonic` with its frame hook lists and `steam`, `canPickup` and `focus`. SRB2 runs hooks of a kind in the order they were added, so the character pack adds its PreThinkFrame, ThinkFrame, PostThinkFrame and PlayerThink functions to `x32sonic.frames` instead of hooking them directly. Its own hooks run those lists only when `x32level` is absent. Otherwise campaign.lua runs them between the chains and the enemies, where the combined pack ran them, whichever pack loads first. New character hooks of those four kinds should use `frame()`.
 
 | Feature | Source |
 | --- | --- |
 | Movement and character settings | [player.lua](srb32x/player.lua) and [S_SKIN](srb32x/S_SKIN) |
 | Automatic camera | [camera.lua](srb32x/camera.lua) |
+| 32X Sonic’s ring scatter, pickup lockout and bubbles | [sonic.lua](srb32x/sonic.lua) |
+| Steam vents, special-stage timers, tokens and the Techno Hill 2 drop | [campaign.lua](srb32x/campaign.lua) |
 | Castle Eggman chain paths and behavior | [geometry.py](srb32x/geometry.py) and [chains.lua](srb32x/chains.lua) |
 | Enemies | [enemies.lua](srb32x/enemies.lua) |
 | Drawing 30 Hz objects on every tic | [smooth.lua](srb32x/smooth.lua) |
@@ -61,7 +67,7 @@ For each indexed PNG, the converter trims the palette, reserves the transparent 
 
 The level-title font lacks the digits and question mark SRB2 needs. `TITLE_GLYPHS` in `art.py` lists, for each new glyph, rectangles copied from cartridge letters. Where a copied stroke meets another or ends at a cut, the converter recasts the shadow as the cartridge letters fall: on the next row directly below each face pixel and one to its right, and two rows down one or two to its right. Shadow pixels copied together with everything that casts them keep the artist’s version.
 
-The repository holds no artwork derived from the ROM, so the special-stage thumbnails are photographed at build time. With `--engine`, the converter writes a draft pack, runs SRB2 with `thumbnails.lua` and SDL’s dummy video and audio drivers in a temporary home directory, and adds the pictures to the final pack. Each camera in `SHOTS` (`thumbnails.py`) gives a position, angle and downward aim. The script hides the player and holds a cutaway view there while SRB2 saves a 320×240 software screenshot. The converter averages it to 96×72, matches each pixel to the nearest cartridge palette color and stretches the result to 160×100 exactly as for the campaign pictures. To try a camera, edit `SHOTS` and rebuild with `--engine`. Use the `thumbnails` check below to confirm the pack has all 13 pictures.
+The repository holds no artwork derived from the ROM, so the special-stage thumbnails are photographed at build time. With `--engine`, the converter writes a draft level pack, runs SRB2 with `thumbnails.lua` and SDL’s dummy video and audio drivers in a temporary home directory, and adds the pictures to the final pack. Each camera in `SHOTS` (`thumbnails.py`) gives a position, angle and downward aim. The script hides the player and holds a cutaway view there while SRB2 saves a 320×240 software screenshot. The converter averages it to 96×72, matches each pixel to the nearest cartridge palette color and stretches the result to 160×100 exactly as for the campaign pictures. To try a camera, edit `SHOTS` and rebuild with `--engine`. Use the `thumbnails` check below to confirm the pack has all 13 pictures.
 
 See [enemies and bosses](FEATURES.md#enemies-and-bosses) for examples of 32X enemy behavior and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
 
@@ -92,16 +98,18 @@ The first command runs synthetic codec, geometry, light level and PK3 ordering t
 
 ### Running SRB2 checks
 
-Run the offscreen suite with a local SRB2 2.2.15 executable and a pack freshly built [the documented way](README.md#rebuild), with `--engine`, so the `thumbnails` case finds the special-stage pictures.
+Run the offscreen suite with a local SRB2 2.2.15 executable and both packs freshly built [the documented way](README.md#rebuild), with `--engine`, so the `thumbnails` case finds the special-stage pictures.
 
 ```sh
 python3 tools/check_game.py /path/to/srb2 --logs build/checks
 python3 tools/check_game.py /path/to/srb2 --only poses sign animated actorcycles bosses rebound rebound-stock demos
 ```
 
-The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. For cases with maps, a generated driver script changes maps and quits after the listed number of game tics instead of using `+wait`. Under CPU load SRB2 runs several tics per frame, so a frame count could let a level end and send the next `+map` into the intermission. The title and credits checks exercise the scripts inside the supplied pack. The provenance check reads the texture, flat, patch and sprite names of the pack and `srb2.pk3`, fails on any shared name and gives the script the wall names each converted map assigns. The demos check runs the natural title cycle until all three recordings have played. It is the longest case, so the runner starts it first. On a 4-core, 8-thread Intel Mac the whole suite takes about five minutes with the defaults, against about 23 minutes for one case at a time in real time.
+The [runner](tools/check_game.py) starts each case with a temporary home directory and SDL’s dummy video and audio drivers. It checks for a positive completion message from every map as well as Lua warnings and failed assertions. A game process that quits early fails the test. For cases with maps, a generated driver script changes maps and quits after the listed number of game tics instead of using `+wait`. Under CPU load SRB2 runs several tics per frame, so a frame count could let a level end and send the next `+map` into the intermission. The title and credits checks exercise the scripts inside the supplied level pack. The provenance check reads the texture, flat, patch and sprite names of the level pack and `srb2.pk3`, fails on any shared name and gives the script the wall names each converted map assigns. The demos check runs the natural title cycle until all three recordings have played. It is the longest case, so the runner starts it first. On a 4-core, 8-thread Intel Mac the whole suite takes about five minutes with the defaults, against about 23 minutes for one case at a time in real time.
 
-The default pack is `build/SCL_SRB32X.pk3`. Use `--pack` for another build, `--data` for the directory containing the base game data, or `--help` for test names. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. The runner uses its sibling Resources directory. The OpenGL comparison below is separate.
+The runner loads `build/SL_SRB32X.pk3` and then `build/CL_SRB32X-Sonic.pk3`. Use `--levels` and `--character` for other builds, `--order character-first` to load the character pack first, `--data` for the directory containing the base game data, or `--help` for test names. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. The runner uses its sibling Resources directory. The OpenGL comparison below is separate.
+
+Every case loads both packs unless its name ends in a variant. Cases ending in `-vanilla` load only the character pack and move 32X Sonic’s tests that need only open ground and the objects they spawn from MAPX1 to SRB2’s own Greenflower 1 (`VANILLA` in the runner), which starts at the same spot. Cases ending in `-reversed` load the character pack first, for the tests most sensitive to hook order (`REVERSED`). `demos-levels` plays the title demos with the level pack alone, and `stock` compares SRB2’s characters with each pack alone. Any Lua warning fails a case, so the vanilla cases also catch a character script that needs the level pack.
 
 #### Speed, parallel sessions and seeds
 
@@ -146,7 +154,7 @@ The credits test checks every tic of the eight cards against the [measured card 
 
 ```sh
 cat tests/credits.lua srb32x/credits.lua > build/testcredits.lua
-srb2 -file build/SCL_SRB32X.pk3 build/testcredits.lua +cheats on +map MAPXC +wait 15 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 build/testcredits.lua +cheats on +map MAPXC +wait 15 +quit
 ```
 
 ### Camera
@@ -154,29 +162,29 @@ srb2 -file build/SCL_SRB32X.pk3 build/testcredits.lua +cheats on +map MAPXC +wai
 Run the camera check with 32X Sonic in Automatic and Manual modes, then with regular Sonic in Automatic mode. The test prints the map, character, active camera and failure count. It checks orbit, recentering, underwater visibility and the three Techno Hill focus triggers. For stock views it compares camera movement, position and aim to SRB2’s own output.
 
 ```sh
-srb2 -file build/SCL_SRB32X.pk3 tests/camera.lua +cheats on +skin sonic32x +map MAPX1 +wait 112 +map MAPX2 +wait 112 +map MAPX5 +wait 112 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/camera.lua +cheats on +skin sonic32x +map MAPX1 +wait 112 +map MAPX2 +wait 112 +map MAPX5 +wait 112 +quit
 ```
 
 ### Gas pedal
 
-Load the pedal test **before** the pack so it can supply input before the movement code runs. It checks acceleration, steering, reversing, rolling with a real Spin press and landing. The spring control lock has its own test below. Repeat with `+skin sonic` to check that Custom 1 leaves ordinary Sonic stationary.
+Load the pedal test **before** the packs so it can supply input before the movement code runs. It checks acceleration, steering, reversing, rolling with a real Spin press and landing. The spring control lock has its own test below. Repeat with `+skin sonic` to check that Custom 1 leaves ordinary Sonic stationary.
 
 ```sh
-srb2 -file tests/pedal.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic32x +map MAPX1 +wait 90 +quit
+srb2 -file tests/pedal.lua build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 +cheats on +skin sonic32x +map MAPX1 +wait 90 +quit
 ```
 
 ### Sky parallax
 
-Load the sky test before the pack with ordinary Sonic in chase view. It moves the camera across positive and negative height boundaries and checks that only the local sky changes. The archive test checks the independent layer offsets and shared art.
+Load the sky test before the packs with ordinary Sonic in chase view. It moves the camera across positive and negative height boundaries and checks that only the local sky changes. The archive test checks the independent layer offsets and shared art.
 
 ```sh
-srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPX1 +wait 21 +map MAPX4 +wait 21 +map MAPX5 +wait 21 +map MAPX6 +wait 21 +map MAPX7 +wait 21 +quit
-srb2 -file tests/skies.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +map MAPY0 +wait 21 +map MAPY1 +wait 21 +map MAPY2 +wait 21 +map MAPY3 +wait 21 +map MAPY4 +wait 21 +map MAPY5 +wait 21 +quit
+srb2 -file tests/skies.lua build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 +cheats on +skin sonic +map MAPX1 +wait 21 +map MAPX4 +wait 21 +map MAPX5 +wait 21 +map MAPX6 +wait 21 +map MAPX7 +wait 21 +quit
+srb2 -file tests/skies.lua build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 +cheats on +skin sonic +map MAPY0 +wait 21 +map MAPY1 +wait 21 +map MAPY2 +wait 21 +map MAPY3 +wait 21 +map MAPY4 +wait 21 +map MAPY5 +wait 21 +quit
 ```
 
 ### Behavior checks
 
-These cases drive 32X Sonic with real input through `p.cmd` and compare the results with values derived from the SRB32X v0.2a source. Load the scripts marked *before* ahead of the pack so their PreThinkFrame hook runs first. Enable sound effects for the cases marked *sound*, because `S_SoundPlaying` only reports sounds when sound is on.
+These cases drive 32X Sonic with real input through `p.cmd` and compare the results with values derived from the SRB32X v0.2a source. Load the scripts marked *before* ahead of the packs so their PreThinkFrame hook runs first. Enable sound effects for the cases marked *sound*, because `S_SoundPlaying` only reports sounds when sound is on.
 
 | Case | Load | What it checks |
 | --- | --- | --- |
@@ -193,7 +201,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `dash` | before, sound | Spindash steering of 2.8125° per cartridge tick, the rev every 10 ticks, the launch speed, skid sound and dust only for a reversal above 12.5 units per tick, and landing a roll versus landing uncurled |
 | `pickups` | after | After a hit, a ring at Sonic is refused for the pain hop and [while the cartridge’s flash count is above 66](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L56-L62), and taken on the next tic, timed so the cartridge’s lockout runs a tic past SRB2’s |
 | `respawn`, `respawn-stock` | after | A ring at Sonic on every tic of a map's opening after a map change inside the pickup lockout, after a map change during the pain hop and after dying inside the lockout must be taken. Fields on `player_t` outlive the map while `leveltime` restarts. 32X Sonic's lockout must still refuse a ring just after landing. `respawn-stock` checks that regular Sonic's pickups follow SRB2's `P_CanPickupItem` throughout |
-| `stock` | before | The same input for Sonic, Tails and Knuckles in nine sessions: Greenflower 1 without the pack, and Greenflower 1 and MAPX1 with the pack and with only its maps and SOC. MAPX1 loses its enemies first, since their 32X routines are world behavior. A ring appears at the player every tenth tic, a hit takes a shield at tic 120 and springs appear underfoot at tics 240 and 275. Position, momentum, angle, state, height, flags, rings, score and flashing must match on every tic. The runner builds the maps-only pack from `--pack` |
+| `stock` | before | The same input for Sonic, Tails and Knuckles in 15 sessions: Greenflower 1 without any pack and with the character pack alone, and Greenflower 1 and MAPX1 with both packs, with the level pack alone and with only its maps and SOC. MAPX1 loses its enemies first, since their 32X routines are world behavior. A ring appears at the player every tenth tic, a hit takes a shield at tic 120 and springs appear underfoot at tics 240 and 275. Position, momentum, angle, state, height, flags, rings, score and flashing must match on every tic. Greenflower 1 must match the run without a pack, and MAPX1 the maps-only run. The runner builds the maps-only pack from `--levels` |
 | `splash` | before | Charging a spindash in a 24-unit pool splashes on every fifth cartridge tick at Sonic’s own position and the water’s top. SRB2’s own splashes behind him are removed. Every splash meets the [cartridge’s conditions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1534-L1544), and a slow underwater run makes none |
 | `springlock` | before | Holding Forward into a real diagonal spring is ignored for 30 cartridge ticks |
 | `springs` | before | Castle Eggman 1: the two diagonal springs set 352 units above the floor stay there, and homing into the red diagonal spring at (14400,8400) locks onto it, not onto an Egg Guard across the map, then puts Sonic on the spring and launches him along its angle at 32 units per cartridge tick on both axes |
@@ -211,7 +219,7 @@ The first session starts a new game in slot 3 as 32X Sonic, collects the Greenfl
 
 ### World checks
 
-These cases load after the pack and compare map and object behavior with a simulation of the cartridge code.
+These cases load after the packs and compare map and object behavior with a simulation of the cartridge code.
 
 | Case | What it checks |
 | --- | --- |
@@ -227,12 +235,12 @@ Use a fresh home directory with Software selected and an OpenGL-capable video dr
 
 #### Title screen and Video Options
 
-Start with `srb2 -file tests/renderers.lua build/SCL_SRB32X.pk3`. From the title screen, open **Options → Video Options** and change **Renderer** in both directions with the arrow keys. Repeat with F10 while the menu is open, then again on the title screen. Each change should produce a `32X menu` or `32X title` log entry with the old and new modes and the gap between HUD draws. Compare the first OpenGL switch and subsequent switches separately. Repeat without the pack for a baseline, and with OpenGL saved as the starting mode to check the reverse order.
+Start with `srb2 -file tests/renderers.lua build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3`. From the title screen, open **Options → Video Options** and change **Renderer** in both directions with the arrow keys. Repeat with F10 while the menu is open, then again on the title screen. Each change should produce a `32X menu` or `32X title` log entry with the old and new modes and the gap between HUD draws. Compare the first OpenGL switch and subsequent switches separately. Repeat without the pack for a baseline, and with OpenGL saved as the starting mode to check the reverse order.
 
 #### Techno Hill
 
 ```sh
-srb2 -file tests/renderers.lua build/SCL_SRB32X.pk3 +con_hudtime 0 +cheats on +skin sonic +map MAPX4 +wait 95 +renderer OpenGL +wait 275 +renderer Software +wait 40 +renderer OpenGL +wait 40 +renderer Software +wait 75 +quit
+srb2 -file tests/renderers.lua build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 +con_hudtime 0 +cheats on +skin sonic +map MAPX4 +wait 95 +renderer OpenGL +wait 275 +renderer Software +wait 40 +renderer OpenGL +wait 40 +renderer Software +wait 75 +quit
 ```
 
 Look for five numbered `32X renderer` messages alternating between Software and OpenGL, a `32X sweep` line with sky changes, and no `32X FAIL` messages. The test times consecutive HUD draws. It reports the switch separately from gaps of at least 80 ms during a climb and descent through 32 Techno Hill sky positions. Timings depend on the machine. For a base game comparison, omit the pack and use MAP02. The camera stays still in that run.
@@ -242,29 +250,29 @@ Look for five numbered `32X renderer` messages alternating between Software and 
 For the OpenGL test, use ordinary Sonic in chase view and a disposable home directory. The test fixes the camera and logs the renderer settings. Compare screenshots before and after toggling palette rendering. The gradients should switch between smooth and dithered while the clouds and scenery stay in place. Repeat with MAPX5 for the second act.
 
 ```sh
-srb2 -opengl -file tests/sky_colors.lua build/SCL_SRB32X.pk3 +cheats on +skin sonic +showhud Off +con_hudtime 0 +gr_shaders On +gr_skydome On +gr_filtermode Nearest +gr_paletterendering Off +map MAPX4 +wait 205 +screenshot +wait 8 +gr_paletterendering On +wait 35 +screenshot +wait 8 +gr_paletterendering Off +wait 35 +screenshot +wait 8 +quit
+srb2 -opengl -file tests/sky_colors.lua build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 +cheats on +skin sonic +showhud Off +con_hudtime 0 +gr_shaders On +gr_skydome On +gr_filtermode Nearest +gr_paletterendering Off +map MAPX4 +wait 205 +screenshot +wait 8 +gr_paletterendering On +wait 35 +screenshot +wait 8 +gr_paletterendering Off +wait 35 +screenshot +wait 8 +quit
 ```
 
 ### Gameplay, graphics and audio
 
 ```sh
-srb2 -file build/SCL_SRB32X.pk3 tests/movement.lua +cheats on +skin sonic32x +map MAPX1 +wait 315 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/curl.lua +cheats on +skin sonic32x +map MAPX1 +wait 155 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/castle.lua +cheats on +skin sonic32x +map MAPX7 +wait 144 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/steam.lua +cheats on +skin sonic32x +map MAPX4 +wait 125 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic +map MAPX1 +wait 22 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/sounds.lua +cheats on +skin sonic32x +map MAPX1 +wait 22 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/objects.lua +cheats on +skin sonic32x +map MAPX1 +wait 125 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/sign.lua +cheats on +skin sonic32x +map MAPX1 +wait 88 +map MAPX2 +wait 88 +map MAPX4 +wait 88 +map MAPX5 +wait 88 +map MAPX7 +wait 88 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/lifts.lua +cheats on +skin sonic32x +map MAPX2 +wait 475 +map MAPX4 +wait 475 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/greenflower.lua +cheats on +skin sonic32x +map MAPX1 +wait 195 +map MAPX2 +wait 195 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/secrets.lua +cheats on +skin sonic32x +map MAPX1 +wait 30 +map MAPX2 +wait 52 +map MAPXC +wait 12 +map MAPX1 +wait 235 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPX1 +wait 24 +map MAPX2 +wait 24 +map MAPX3 +wait 24 +map MAPX4 +wait 24 +map MAPX5 +wait 24 +map MAPX6 +wait 24 +map MAPX7 +wait 24 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPY0 +wait 24 +map MAPY1 +wait 24 +map MAPY2 +wait 24 +map MAPY3 +wait 24 +map MAPY4 +wait 24 +map MAPY5 +wait 24 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/thumbnails.lua +cheats on +skin sonic32x +map MAPX1 +wait 35 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/music.lua +cheats on +skin sonic32x +map MAPX2 +wait 235 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 595 +map MAPX6 +wait 595 +quit
-srb2 -file build/SCL_SRB32X.pk3 tests/enemies.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +map MAPX2 +wait 100 +map MAPX3 +wait 100 +map MAPX4 +wait 100 +map MAPX5 +wait 100 +map MAPX6 +wait 100 +map MAPX7 +wait 100 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/movement.lua +cheats on +skin sonic32x +map MAPX1 +wait 315 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/curl.lua +cheats on +skin sonic32x +map MAPX1 +wait 155 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/castle.lua +cheats on +skin sonic32x +map MAPX7 +wait 144 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/steam.lua +cheats on +skin sonic32x +map MAPX4 +wait 125 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/sounds.lua +cheats on +skin sonic +map MAPX1 +wait 22 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/sounds.lua +cheats on +skin sonic32x +map MAPX1 +wait 22 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/objects.lua +cheats on +skin sonic32x +map MAPX1 +wait 125 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/sign.lua +cheats on +skin sonic32x +map MAPX1 +wait 88 +map MAPX2 +wait 88 +map MAPX4 +wait 88 +map MAPX5 +wait 88 +map MAPX7 +wait 88 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/lifts.lua +cheats on +skin sonic32x +map MAPX2 +wait 475 +map MAPX4 +wait 475 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/greenflower.lua +cheats on +skin sonic32x +map MAPX1 +wait 195 +map MAPX2 +wait 195 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/secrets.lua +cheats on +skin sonic32x +map MAPX1 +wait 30 +map MAPX2 +wait 52 +map MAPXC +wait 12 +map MAPX1 +wait 235 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPX1 +wait 24 +map MAPX2 +wait 24 +map MAPX3 +wait 24 +map MAPX4 +wait 24 +map MAPX5 +wait 24 +map MAPX6 +wait 24 +map MAPX7 +wait 24 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPY0 +wait 24 +map MAPY1 +wait 24 +map MAPY2 +wait 24 +map MAPY3 +wait 24 +map MAPY4 +wait 24 +map MAPY5 +wait 24 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/thumbnails.lua +cheats on +skin sonic32x +map MAPX1 +wait 35 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/music.lua +cheats on +skin sonic32x +map MAPX2 +wait 235 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 595 +map MAPX6 +wait 595 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/enemies.lua +cheats on +skin sonic32x +map MAPX1 +wait 100 +map MAPX2 +wait 100 +map MAPX3 +wait 100 +map MAPX4 +wait 100 +map MAPX5 +wait 100 +map MAPX6 +wait 100 +map MAPX7 +wait 100 +quit
 ```
 
 Leave the controls untouched. Look for zero failures in each log and check for `32X FAIL` and Lua warnings. These scripts only change the running session and stay outside the pack.

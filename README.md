@@ -2,13 +2,20 @@
 
 # SRB32X in SRB2
 
-Convert a local copy of the **SRB32X v0.2a demo** into one SRB2 2.2 add-on. The converter reads the ROM directly, including the hidden Castle Eggman map. It needs no map editor, external node builder, or network connection.
+Convert a local copy of the **SRB32X v0.2a demo** into two SRB2 2.2 add-ons: a level pack with the campaign and a character pack with 32X Sonic, who also plays on other maps. The converter reads the ROM directly, including the hidden Castle Eggman map. It needs no map editor, external node builder, or network connection.
 
 See the [feature list](FEATURES.md) for the ported gameplay, maps, art and sound, [intentional changes](FEATURES.md#intentional-changes), [omissions](FEATURES.md#intentional-omissions) and [known gaps](FEATURES.md#known-gaps-and-verification).
 
 ## Play
 
-Load `build/SCL_SRB32X.pk3` through **Addons** in SRB2 2.2.15. The default pack uses Vorbis music for compatibility across Windows, macOS and Linux.
+Load `build/SL_SRB32X.pk3` and `build/CL_SRB32X-Sonic.pk3` through **Addons** in SRB2 2.2.15, in either order. The default level pack uses Vorbis music for compatibility across Windows, macOS and Linux.
+
+| Pack | Contents |
+| --- | --- |
+| `SL_SRB32X.pk3` | The converted maps, textures, enemies, music, title screen, title demos, credits and Greenflower secrets |
+| `CL_SRB32X-Sonic.pk3` | 32X Sonic: his sprites, sounds, physics, abilities, camera and the way he interacts with rings, springs, monitors, water and enemies |
+
+Load the character pack alone to play 32X Sonic in SRB2’s own levels, other add-ons or netgames. Load the level pack alone to play the campaign with SRB2’s characters. See [the two add-ons](FEATURES.md#the-two-add-ons) for what needs both.
 
 Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available.
 
@@ -20,7 +27,9 @@ Bounce off the top of a Spring Shell in Techno Hill and Sonic rises upright, the
 
 In Castle Eggman, fall onto a swinging chain or home in on its grab end. Sonic curls while attached. Press Jump to let go and stay curled for another attack. He also rolls automatically when the available space fits his 31-unit rolling height but is too low for his 48-unit standing height.
 
-The pack sets its own campaign start, special-stage range, title screen, and save data (`srb32x.dat`). Some graphics, sounds, and music replace shared SRB2 resources for the session. Load it on its own and restart SRB2 to return to the regular game.
+The level pack sets its own campaign start, special-stage range, title screen, and save data (`srb32x.dat`). Some graphics, sounds, and music replace shared SRB2 resources for the session. Restart SRB2 to return to the regular game. The character pack replaces nothing.
+
+Earlier versions of the converter wrote one combined `SCL_SRB32X.pk3`. It now writes only the two packs. Delete an old combined pack, or don’t load it with the new ones, because it defines the same skin.
 
 | Cartridge | SRB2 | Destination |
 | --- | --- | --- |
@@ -46,21 +55,23 @@ python3 -m srb32x --inspect SRB32X_v0.2a.zip
 python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2
 ```
 
-The ROM has level-select pictures for the campaign acts only. `--engine` runs your SRB2 2.2.15 offscreen, with a temporary home directory and no window or sound, to photograph the six special stages from fixed cameras. It takes less than a minute and leaves your SRB2 settings and saves alone. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. If `srb2.pk3` is not beside the executable or in the bundle’s Resources directory, add `--engine-data` with its directory. Without `--engine`, the pack is otherwise the same, but the special stages have no thumbnails.
+The ROM has level-select pictures for the campaign acts only. `--engine` runs your SRB2 2.2.15 offscreen, with a temporary home directory and no window or sound, to photograph the six special stages from fixed cameras. It takes less than a minute and leaves your SRB2 settings and saves alone. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. If `srb2.pk3` is not beside the executable or in the bundle’s Resources directory, add `--engine-data` with its directory. Without `--engine`, the level pack is otherwise the same, but the special stages have no thumbnails.
 
-For a smaller pack, you can opt into Opus music if your copy of SRB2 supports it. This also requires FFmpeg’s `libopus` encoder. Use the default Vorbis pack for Windows or mixed-platform groups.
+For a smaller level pack, you can opt into Opus music if your copy of SRB2 supports it. This also requires FFmpeg’s `libopus` encoder. Use the default Vorbis pack for Windows or mixed-platform groups.
 
 ```sh
-python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2 --music-codec opus -o build/SCL_SRB32X-Opus.pk3
+python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2 --music-codec opus
 ```
 
-The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/pack.pk3` to choose the output. An existing output file will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout.
+That writes `build/SL_SRB32X-Opus.pk3` with the same `build/CL_SRB32X-Sonic.pk3`. The character pack has no music, so it is the same with either codec.
+
+The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/directory` to write both packs somewhere other than `build`. Existing packs there will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout.
 
 ## Title demos
 
 With rolling demos enabled, leave the title idle for 18 seconds. SRB2 cycles through Greenflower 1, Techno Hill 1 and the second special stage. After the third replay SRB2 runs its normal intro cycle. Each 30-second replay uses the ROM's controller recording. The 32X steers relative to its camera, so even small differences in camera movement change the route.
 
-For attract playback only, the converter supplements those inputs with player, camera and robot tracks and the pickups and kills captured from v0.2a. The Lua hook corrects positions, angles and animation, and suppresses incidental damage. Sonic destroys the same Crawlas and Spring Shell and collects the same rings and spheres as the cartridge, at the same moment, with the same score. These replays cannot serve as a test of playable physics.
+For attract playback only, the converter supplements those inputs with player, camera and robot tracks and the pickups and kills captured from v0.2a. The Lua hook corrects positions, angles and animation, and suppresses incidental damage. Sonic destroys the same Crawlas and Spring Shell and collects the same rings and spheres as the cartridge, at the same moment, with the same score. These replays cannot serve as a test of playable physics. Without the character pack, SRB2’s Sonic follows the same route in his own animation, and SRB2 logs that the `sonic32x` skin is missing.
 
 ## Automatic OpenGL sky colors
 

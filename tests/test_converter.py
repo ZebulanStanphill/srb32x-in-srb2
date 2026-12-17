@@ -11,7 +11,7 @@ from unittest import mock
 import zipfile
 import zlib
 
-from srb32x.__main__ import build, SLOTS, write_pk3
+from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
 from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay, patch, player_frame, png,
                         png_size, sky_layers, sky_mix, sky_rows, title_glyph)
 from srb32x.art import chunk as png_chunk
@@ -494,6 +494,49 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
             self.assertEqual(rows[line-1][:2], [bytes([1])*3, bytes([2])*3])
             self.assertEqual(rows[line][0], bytes([3])*3)
 
+    def test_character_split(self):
+        """32X Sonic's skin, portrait, Lua and named sounds leave the level
+        files. A sound both packs' Lua names stays in both."""
+        source = Path(__file__).resolve().parents[1] / "srb32x"
+        files = {"Sounds/DSX3262.wav": b"jump", "Sounds/DSX32NGS.wav": b"no lock",
+                 "Sounds/DSX32B6.wav": b"zoom", "Sounds/DSX324A.wav": b"enemy",
+                 "Sounds/DSPOP.wav": b"pop", "Graphics/X32CHAR.png": b"portrait",
+                 "Lua/enemies.lua": b'freeslot("sfx_x324a","sfx_x32b6")'}
+        graphics = {"Skins/32X/STNDA1.png": b"stand", "Sprites/XOSSA1.png": b"crawla"}
+        character = split(files, graphics)
+        self.assertEqual(set(files), {"Sounds/DSX32B6.wav", "Sounds/DSX324A.wav", "Sounds/DSPOP.wav",
+                                      "Lua/enemies.lua"})
+        self.assertEqual(character["Sounds/DSX32B6.wav"], files["Sounds/DSX32B6.wav"])
+        for key in ("Sounds/DSX3262.wav", "Sounds/DSX32NGS.wav", "Graphics/X32CHAR.png",
+                    "Skins/32X/STNDA1.png", "SOC/32XSONIC.soc", *CHARACTER_LUA):
+            self.assertIn(key, character)
+        self.assertNotIn("Sprites/XOSSA1.png", character)
+        self.assertEqual(character["Skins/32X/S_SKIN"], (source / "S_SKIN").read_bytes())
+        keys = list(character)
+        self.assertLess(keys.index("Skins/32X/S_SKIN"), keys.index("Skins/32X/STNDA1.png"))
+        self.assertIn("PlayerText = Jump twice to home in. Hold Spin to charge a dash.\n#\n",
+                      character["SOC/32XSONIC.soc"].decode())
+
+    def test_character_lua_needs_no_level_pack(self):
+        """The character pack's Lua names nothing only the level pack defines,
+        and the level pack reaches it only through rawget."""
+        source = Path(__file__).resolve().parents[1] / "srb32x"
+        for name in CHARACTER_LUA.values():
+            text = (source / name).read_text()
+            self.assertNotRegex(text, r"spstage_start|sstage_start|MT_XMBROWN|SPR_X|campaign\(", name)
+            self.assertNotRegex(text, r"(?<!rawget\(_G,\")x32level\b(?!\")", name)
+        for name in ("campaign.lua", "enemies.lua", "objects.lua", "secrets.lua", "world.lua", "demo.lua"):
+            text = (source / name).read_text()
+            self.assertNotRegex(text, r"(?<!rawget\(_G,\")x32sonic\b(?!\")", name)
+            self.assertNotIn("sfx_x32ngs", text, name)
+
+    def test_output_is_a_directory(self):
+        result = subprocess.run([sys.executable, "-m", "srb32x", "missing.zip", "-o", "build/SCL_SRB32X.pk3"],
+                                cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(f"-o names a directory: the converter writes {CHARACTER_PACK} and "
+                      f"{LEVEL_PACKS['vorbis']}", result.stderr)
+
     def test_pk3_order(self):
         files = {"Maps/A": b"", "Textures/B": b"", "Maps/C": b"",
                  "Skins/32X/S_SKIN": b"", "Skins/32X/DEADA0": b""}
@@ -592,10 +635,39 @@ class DemoTests(unittest.TestCase):
         self.assertIn(b"LOOPPOINT=735", oneup)
         self.assertIn(b"LOOPSTART=735", oneup)
 
+    def check_packs(self, levels, character):
+        """Each pack holds its own half, and only the zoom sound, which the
+        skin and the Facestabber both use, is in both."""
+        # campaign.lua (Lua/32X.lua) runs the character pack's frame hooks
+        # where the combined pack loaded player.lua.
+        scripts = [k for k in levels if k.startswith("Lua/")]
+        self.assertEqual(scripts[:7], ["Lua/world.lua", "Lua/objects.lua", "Lua/secrets.lua", "Lua/lifts.lua",
+                                       "Lua/chains.lua", "Lua/32X.lua", "Lua/enemies.lua"])
+        self.assertFalse(set(scripts) & set(CHARACTER_LUA))
+        self.assertEqual([k for k in character if k.startswith("Lua/")], list(CHARACTER_LUA))
+        self.assertEqual(set(levels) & set(character), {"Sounds/DSX32B6.wav"})
+        self.assertEqual(levels["Sounds/DSX32B6.wav"], character["Sounds/DSX32B6.wav"])
+        for key in character:
+            self.assertTrue(key.startswith(("Skins/32X/", "Sounds/DSX32")) or key in {
+                "Graphics/X32CHAR.png", "SOC/32XSONIC.soc", *CHARACTER_LUA}, key)
+        self.assertFalse([k for k in levels if k.startswith("Skins/") or k == "Graphics/X32CHAR.png"])
+        self.assertEqual(len([k for k in character if k.startswith("Skins/32X/")]), 158)
+        for event, sample in re.findall(r"^(DS\w+) = (DS\w+)$", character["Skins/32X/S_SKIN"].decode(), re.M):
+            self.assertIn(f"Sounds/{sample}.wav", character, event)
+        # Every sound each pack's Lua frees has its sample in the same pack.
+        for pack in (levels, character):
+            text = b"".join(v for k, v in pack.items() if k.startswith("Lua/")).decode()
+            for name in re.findall(r'freeslot\(([^)]*)\)', text):
+                for sfx in re.findall(r'"sfx_(\w+)"', name):
+                    if sfx.startswith("x32"):
+                        self.assertIn(f"Sounds/DS{sfx.upper()}.wav", pack, sfx)
+
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
-        files, warnings = build(lumps)
+        levels, character, warnings = build(lumps)
         self.assertEqual(warnings, set())
+        self.check_packs(levels, character)
+        files = {**levels, **character}
         stages = maps(lumps)
         for name, counts in (
             ("MAP01", {200: 1}), ("MAP02", {200: 2}),
@@ -720,7 +792,7 @@ class DemoTests(unittest.TestCase):
         self.assertIn(b"v.fadeScreen(0,10-2*(t/3))", title)
         self.assertIn("Graphics/X32RING.png", files)
         self.assertIn(b'v.draw(40,8,v.cachePatch("X32RING"))', title)
-        self.assertIn(b"DemoDelayTime = 53", files["SOC/32X.soc"])
+        self.assertIn(b"DemoDelayTime = 53", levels["SOC/32X.soc"])
         start = read_pwad(files["Maps/MAPXT.wad"])["THINGS"]
         self.assertEqual(struct.unpack_from("<H", start, 4)[0], 68)
         songs = [data for name, data in files.items() if name.startswith("Music/")]
@@ -781,8 +853,9 @@ class DemoTests(unittest.TestCase):
                            ("XFZCA0", 70), ("BOM1A0", 16), ("LASRA0", 28)):
             self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{key}.png"], 16)[0], width)
         source = Path(__file__).resolve().parents[1] / "srb32x"
-        self.assertEqual(files["Lua/32X.lua"], (source / "player.lua").read_bytes())
-        self.assertEqual(files["Lua/camera.lua"], (source / "camera.lua").read_bytes())
+        self.assertEqual(levels["Lua/32X.lua"], (source / "campaign.lua").read_bytes())
+        for key, name in CHARACTER_LUA.items():
+            self.assertEqual(character[key], (source / name).read_bytes())
         self.assertEqual(files["Lua/enemies.lua"], (source / "enemies.lua").read_bytes())
         self.assertEqual(files["Lua/objects.lua"], (source / "objects.lua").read_bytes())
         self.assertEqual(files["Lua/smooth.lua"], (source / "smooth.lua").read_bytes())
@@ -811,7 +884,7 @@ class DemoTests(unittest.TestCase):
         for name, width in [("XGGMA1", 124), ("XGGNA1", 140)]:
             self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{name}.png"], 16)[0], width)
         self.assertEqual(files["Skins/32X/S_SKIN"], (source / "S_SKIN").read_bytes())
-        soc = files["SOC/32X.soc"].decode()
+        soc = levels["SOC/32X.soc"].decode()
         skin = files["Skins/32X/S_SKIN"].decode().splitlines()
         self.assertEqual(soc.count("FlickyList = MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12"), 7)
         self.assertIn("thokitem = MT_NULL", skin)
@@ -824,7 +897,8 @@ class DemoTests(unittest.TestCase):
                              (b"PLAY", 100 + (ord(slot[0])-65)*36 + int(slot[1])))
             self.assertEqual(demo[-1], 128)
             self.assertEqual(demo[-7351:-1:7], bytes([15])*1050)
-        self.assertIn("DisplayName = 32X Sonic", soc)
+        self.assertIn("DisplayName = 32X Sonic", character["SOC/32XSONIC.soc"].decode())
+        self.assertNotIn("Character", soc)
         self.assertIn("realname = 32X_Sonic", skin)
         self.assertIn("hudname = 32X_Sonic", skin)
         self.assertIn("name = sonic32x", skin)
