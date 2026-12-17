@@ -901,14 +901,6 @@ local function bossFrame(mo)
     mo.frame = ($ & ~FF_FRAMEMASK) | frame
 end
 
--- p_inter.c caps an enemy chain at 1000 points. SRB2 pays 10000 from
--- the fifteenth enemy, so hold its counter at the last 1000 step.
-addHook("MobjDeath",function(mo,inflictor,source)
-    if campaign() and mo.flags & MF_ENEMY and source and source.valid and source.player then
-        source.player.scoreadd = min($,14-mo.info.spawnhealth)
-    end
-end)
-
 -- info.c alternates the fleeing bosses' explosions: FLEE1 passes
 -- MT_EXPLODE to A_BossScream and FLEE2 keeps the S3K default.
 function A_BossScream(actor,var1,var2)

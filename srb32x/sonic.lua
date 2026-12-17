@@ -1,5 +1,6 @@
 -- 32X Sonic's own effects on shared objects, on every map: his ring
--- loss, his pickup lockout, and his breath and dive bubbles. These came
+-- loss, his pickup lockout, his enemy chain score, and his breath and dive
+-- bubbles. These came
 -- from the level pack's objects.lua and enemies.lua, which still draw
 -- and move the objects themselves on the converted maps.
 local F = FRACUNIT
@@ -197,5 +198,17 @@ frame("PostThinkFrame",function()
             if not (P_RandomByte()%16) then bubble(mo.x,mo.y,z,MT_SMALLBUBBLE)
             elseif not (P_RandomByte()%96) then bubble(mo.x,mo.y,z,MT_MEDIUMBUBBLE) end
         end
+    end
+end)
+
+-- p_inter.c:520-546 pays 100, 200, 500, then 1000 points for every later
+-- enemy of a chain. SRB2 (p_inter.c:2609-2624) adds the enemy's spawn
+-- health to the chain counter and pays 10000 once it passes 14, so hold
+-- 32X Sonic's counter at the last 1000 step. Other characters keep
+-- SRB2's chain.
+addHook("MobjDeath",function(mo,inflictor,source)
+    if mo.flags & MF_ENEMY and source and source.valid and source.player
+    and source.skin == "sonic32x" then
+        source.player.scoreadd = max(0,min($,14-mo.info.spawnhealth))
     end
 end)

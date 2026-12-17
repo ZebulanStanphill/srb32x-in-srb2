@@ -33,7 +33,7 @@ VARIANTS = {
 # and grab chains. The others use the converted maps' water, layout or
 # world objects.
 VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "shields",
-           "homing", "lockon", "afterimages", "dash", "pickups", "springlock")
+           "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "chaincap", "chaincap-stock")
 REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "camera-auto", "springs",
             "bosses", "progress")
 
@@ -102,6 +102,8 @@ def cases():
     yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
     yield "pickups", [("X1", 120)], ["pickups lockout "]
+    yield "chaincap", [("X1", 40)], ["chaincap sonic32x paid 13800 failures = 0"]
+    yield "chaincap-stock", [("X1", 40)], ["chaincap sonic paid 31800 failures = 0"]
     for name, skin in (("respawn", "sonic32x"), ("respawn-stock", "sonic")):
         yield name, [("X1", 700)], [
             "respawn MAPX5 after ", "respawn MAPX4 after ", "respawn MAPX4 after ",
