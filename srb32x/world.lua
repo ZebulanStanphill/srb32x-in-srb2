@@ -124,8 +124,9 @@ end)
 -- reached, so it moves on every SRB2 tic instead of resting one in seven.
 local scrolling
 local function wrap(n) return ((n & 4095) ^^ 2048) - 2048 end
+local scrolled = -1
 addHook("MapLoad",function()
-    scrolling = nil
+    scrolling, scrolled = nil, -1
     local list = wallscrollers[G_BuildMapName(gamemap)]
     if not list then return end
     scrolling = {}
@@ -141,9 +142,12 @@ addHook("MapLoad",function()
     end
 end)
 addHook("NetVars",function(net) scrolling = net(scrolling) end)
--- P_SetupLevel runs two tics of thinkers before MapLoad.
+-- P_SetupLevel runs two tics of thinkers before MapLoad. Title demos
+-- load levels without MapChange, but every level restarts leveltime.
 addHook("MapChange",function() scrolling = nil end)
 addHook("ThinkFrame",function()
+    if leveltime <= scrolled then scrolling = nil end
+    scrolled = leveltime
     if not scrolling then return end
     local tick = leveltime*30/TICRATE != (leveltime-1)*30/TICRATE
     local r = leveltime*30%TICRATE

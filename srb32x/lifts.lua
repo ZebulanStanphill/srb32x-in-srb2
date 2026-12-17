@@ -47,8 +47,10 @@ local function stepLift(lift)
     end
 end
 local lifts, mover = {}, {}
+-- The last tic that moved the planes, or -1 once a level has loaded them.
+local last = -1
 addHook("MapLoad",function()
-    lifts = {}
+    lifts, last = {}, -1
     for _,spec in ipairs(platforms[G_BuildMapName(gamemap)] or {}) do
         local id,low,high,speed,delay,up = unpack(spec)
         local sec = sectors[id]
@@ -58,10 +60,14 @@ addHook("MapLoad",function()
 end)
 -- Clients joining from a net save skip MapLoad.
 addHook("NetVars",function(net) lifts = net(lifts) end)
--- P_SetupLevel runs two tics of thinkers before MapLoad.
+-- P_SetupLevel runs two tics of thinkers before MapLoad, so forget the
+-- old level's sectors. Title demos load levels without MapChange, but
+-- every level restarts leveltime.
 addHook("MapChange",function() lifts, mover = {}, {} end)
 
 addHook("ThinkFrame",function()
+    if leveltime <= last then lifts, mover = {}, {} end
+    last = leveltime
     if not lifts[1] then return end
     local n, r = clock()
     for _,lift in ipairs(lifts) do
