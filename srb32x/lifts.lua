@@ -75,6 +75,9 @@ addHook("NetVars",function(net) mover = net(mover) end)
 -- ShouldDamage hook turns that crush into a roll for 32X Sonic whenever
 -- a roll would fit. The cartridge only rolls a player in a gap that no
 -- plane has just closed (p_user.c:1489-1505).
+-- Only a step that closes the gap kills. The cartridge never clears the
+-- reclip flag in Techno Hill 2, so landing standing in any low gap there
+-- kills before the roll check; that bug is deliberately not ported.
 local function clearances()
     local list = {}
     for p in players.iterate do
