@@ -390,6 +390,19 @@ function measure.stab(kind,r,def,now,old,tick,dx,dy)
             check(false,"charge step "..u.." after "..r.speed.." "..phase)
         end
     end
+    -- p_base.c:790-806: the jet follows 36 units behind, 72 up during the
+    -- hurl and 36 otherwise. It shows from the rev to the hurl only.
+    local jet = r.mo.x32 and r.mo.x32.jet
+    phase = r.phase
+    if phase == "rev" or phase == "aim" or phase == "charge" then
+        local a,h = r.mo.angle,phase == "charge" and 72 or 36
+        check(jet and jet.valid and not (jet.flags2 & MF2_DONTDRAW),"Facestabber jet hidden in "..phase)
+        check(jet and jet.valid and jet.x == r.mo.x-36*cos(a) and jet.y == r.mo.y-36*sin(a)
+            and jet.z == r.mo.z+h*F,"Facestabber jet away from its owner in "..phase)
+        r.jets = ($ or 0)+1
+    elseif phase == "brake" or (dx or dy) then
+        check(not (jet and jet.valid) or jet.flags2 & MF2_DONTDRAW,"Facestabber jet shown in "..tostring(phase))
+    end
 end
 
 -- A_HoodThink retreats with P_SetObjectMomZ 6 and P_InstaThrust 6, so
@@ -468,6 +481,7 @@ addHook("PostThinkFrame",function()
             if def.stab then
                 check(r.revs == 3 and r.healed and r.homed,"Facestabber cycle incomplete")
                 check(r.top == 26,"Facestabber top speed "..(r.top or 0)..", expected 26")
+                check((r.jets or 0) >= 60,"Facestabber jet seen on "..(r.jets or 0).." ticks")
             end
             if def.hood then check(r.jumped and r.rest,"archer cycle incomplete") end
         end

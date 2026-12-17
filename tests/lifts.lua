@@ -1,5 +1,7 @@
 -- MAPX2 then MAPX4, +wait 475 each. The Techno Hill lifts start
 -- outside their repeating range and pass through it on the first trip.
+-- A lift must not rest for a single tic between two moves: it runs on
+-- the cartridge's 30 Hz clock but moves on every SRB2 tic (lifts.lua).
 local F = FRACUNIT
 local ranges = {
     MAPX2 = {[86]={48,560}, [22]={1728,2048}, [10]={2464,2656}, [12]={2656,2848}},
@@ -31,11 +33,25 @@ addHook("PostThinkFrame",function()
         if r.roof != r.sec.ceilingheight then print("32X FAIL moving roof") end
         if expected == ranges.MAPX4 and leveltime < 160 then continue end
         local z = r.sec.floorheight
+        if r.z != nil then
+            local moved = z != r.z
+            if moved and r.rested then print("32X FAIL lift "..tag.." rests at tic "..leveltime-1) end
+            r.rested = r.moved and not moved
+            r.moved = moved
+        end
+        r.z = z
         r.low,r.high = min(r.low or z,z),max(r.high or z,z)
         if leveltime == 450 then
             local range = expected[tag]
-            print("32X lift "..tag.." "..r.low/F.." "..r.high/F)
-            if r.low != range[1]*F or r.high != range[2]*F then print("32X FAIL lift "..tag) end
+            print("32X lift "..tag.." "..r.low/F.." "..(r.high+F-1)/F)
+            -- Between cartridge ticks the floor stands on the line between
+            -- their heights, so it shows an end only when the cartridge
+            -- reaches it on an SRB2 tic. It never passes the cartridge's
+            -- ends and comes within the last tick's quarter-speed step.
+            local low, high = range[1]*F, range[2]*F
+            if r.low < low or r.low >= low+F or r.high > high or r.high <= high-F then
+                print("32X FAIL lift "..tag)
+            end
         end
     end
 end)

@@ -313,7 +313,7 @@ local function rev(mo,s)
     end
 end
 
-local function stabber(mo,s)
+local function stab(mo,s)
     if s.hp != mo.health then
         s.hp, s.phase, s.wait = mo.health,"hurt",30
         s.frame, s.speed = 0,0
@@ -370,12 +370,33 @@ local function stabber(mo,s)
         chase(mo,3)
         s.frame = 1-$
     end
-    if (s.phase == "rev" or s.phase == "charge") and s.age%2 then
-        local height = s.phase == "charge" and 72 or 36
-        local jet = P_SpawnMobjFromMobj(mo,-36*cos(mo.angle),-36*sin(mo.angle),height*F,MT_THOK)
-        jet.sprite,jet.frame,jet.tics = SPR_JETF,FF_FULLBRIGHT,2
-    end
 end
+
+-- p_mobj.c:700-706 gives each Facestabber one jet. It thinks after its
+-- owner every tick (p_base.c:790-806) and sits 36 units behind it: 72 up
+-- during A_FaceStabHurl, else 36. It shows only from the rev to the hurl,
+-- not while braking, in pain or walking.
+local function stabber(mo,s)
+    stab(mo,s)
+    local jet = s.jet
+    if not (jet and jet.valid) then
+        jet = P_SpawnMobjFromMobj(mo,0,0,0,MT_THOK)
+        jet.sprite,jet.frame,jet.tics,jet.fuse = SPR_JETF,FF_FULLBRIGHT,-1,0
+        s.jet = jet
+    end
+    -- The first tick of the charge only aims (S_FACESTABBER_CHARGE2).
+    local hurl = s.phase == "charge" and s.frame == 2
+    if s.phase == "rev" or s.phase == "charge" then
+        jet.flags2 = $ & ~MF2_DONTDRAW
+    else
+        jet.flags2 = $|MF2_DONTDRAW
+    end
+    P_MoveOrigin(jet,mo.x-36*cos(mo.angle),mo.y-36*sin(mo.angle),mo.z+(hurl and 72 or 36)*F)
+end
+addHook("MobjDeath",function(mo)
+    local jet = mo.x32 and mo.x32.jet
+    if jet and jet.valid then P_RemoveMobj(jet) end
+end,MT_FACESTABBER)
 
 -- Contacts use the player's pre-movement position and the full
 -- forward half-plane, independently of the narrower charge cone.

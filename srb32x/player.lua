@@ -33,12 +33,18 @@ end
 -- MF2_SHOOTABLE and one hit point, which a shatter keeps. It takes the
 -- closest by 3D distance between bases within 512 units, not above the
 -- top of Sonic's hitbox and not behind him, without a sight check.
+-- P_LookForTarget only visits blockmap cells within 512 units
+-- (p_user.c:993-1039). Skip anything farther first: the approximate
+-- distance of an object across the map overflows and turns negative.
 local function cartTarget(mo, target)
+    local reach = 512*FRACUNIT
     local function distance(t)
-        return P_AproxDistance(P_AproxDistance(t.x-mo.x,t.y-mo.y), t.z-mo.z)
+        local dx,dy,dz = t.x-mo.x,t.y-mo.y,t.z-mo.z
+        if abs(dx) >= reach or abs(dy) >= reach or abs(dz) >= reach then return nil end
+        return P_AproxDistance(P_AproxDistance(dx,dy),dz)
     end
-    local best, limit = nil,512*FRACUNIT
-    if target then limit = min(limit,distance(target)) end
+    local best, limit = nil,reach
+    if target then limit = min(limit,distance(target) or reach) end
     for t in mobjs.iterate() do
         if isChain(t) then
             if not t.tracer then continue end
@@ -50,6 +56,10 @@ local function cartTarget(mo, target)
         end
         if t.z > mo.z+mo.height then continue end
         local dist = distance(t)
+        if dist == nil then
+            if t != target then continue end
+            dist = limit
+        end
         -- SRB2 itself aims at shields (MF2_INVERTAIMABLE), so keep its pick.
         if (dist < limit or t == target) and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
             best, limit = t,dist
@@ -950,6 +960,53 @@ addHook("PostThinkFrame",function()
         end
         mo.sprite2 = a.sprite
         mo.frame = (mo.frame & ~FF_FRAMEMASK)|a.frame
+    end
+end)
+
+-- P_MovePlayer leaves an afterimage on every tick of a homing attack, and
+-- with speed shoes above 20 units per tick (p_user.c:1306-1312). It is an
+-- ordinary MT_GHOST, so the renderer draws it solid (r_phase3.c:184-198).
+-- It takes the player's state at his position before he moves, then runs
+-- that state's normal tics. It thinks in the same tick and counts down six
+-- reactiontime ticks (p_base.c:915-930), so it shows for five.
+-- The skin's thokitem is MT_NULL, which keeps SRB2's fading ghosts away.
+local ghostTics = {[SPR2_ROLL]=1, [SPR2_RUN]=1, [SPR2_SPIN]=1, [SPR2_WALK]=4,
+    [SPR2_FALL]=2, [SPR2_WAIT]=8, [SPR2_EDGE]=12, [SPR2_STND]=105}
+local ghosts = {}
+addHook("MapChange",function() ghosts = {} end)
+addHook("PlayerThink",function(p)
+    local mo = p.mo
+    if not (mo and mo.valid and mo.skin == "sonic32x" and mo.health) or p.spectator
+    or mo.sprite != SPR_PLAY or not step() then return end
+    if not (p.homing > 0 or mo.x32lock or (p.powers[pw_sneakers]
+    and p.speed*TICRATE/HZ > 20*FRACUNIT)) then return end
+    local ghost = P_SpawnMobj(mo.x,mo.y,mo.z,MT_GHOST)
+    if not (ghost and ghost.valid) then return end
+    -- A state change earlier in this tic may have reset the frame. Take
+    -- the pose shown since the last tic.
+    local pose = mo.x32pose
+    ghost.skin, ghost.color = mo.skin, mo.color
+    ghost.sprite, ghost.sprite2 = SPR_PLAY, pose and pose.sprite or mo.sprite2
+    ghost.frame = pose and pose.frame or mo.frame & FF_FRAMEMASK
+    ghost.angle = p.drawangle
+    ghost.tics, ghost.fuse = -1, 0
+    ghost.dontdrawforviewmobj = mo
+    ghost.x32ghost = {start=leveltime*HZ/TICRATE, frame=ghost.frame,
+        tics=ghostTics[ghost.sprite2], length=lengths[ghost.sprite2] or 1}
+    ghosts[#ghosts+1] = ghost
+end)
+addHook("PostThinkFrame",function()
+    -- PlayerThink runs before leveltime advances.
+    local now = (leveltime-1)*HZ/TICRATE
+    for i = #ghosts,1,-1 do
+        local ghost = ghosts[i]
+        local g = ghost.valid and ghost.x32ghost
+        if g and now-g.start >= 5 then P_RemoveMobj(ghost) end
+        if not (ghost.valid and g) then
+            table.remove(ghosts,i)
+        elseif g.tics then
+            ghost.frame = (g.frame + (now-g.start+1)/g.tics) % g.length
+        end
     end
 end)
 

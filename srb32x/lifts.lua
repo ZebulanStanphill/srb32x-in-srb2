@@ -1,34 +1,77 @@
+-- The cartridge moves these planes once per 30 Hz tick. Stepping them on
+-- cartridge ticks inside SRB2's 35 Hz loop would leave every seventh SRB2
+-- tic without motion. Each plane instead runs the cartridge thinker one
+-- tick ahead and stands on the straight line between the cartridge heights
+-- of the ticks around the current time, 30*leveltime/35 ticks. Every SRB2
+-- tic moves it a little, and every seventh tic (six cartridge ticks) it
+-- is exactly at the cartridge height. The converter gives each of these
+-- sectors an idle native thinker (geometry.py) so that SRB2 also
+-- interpolates the heights between tics when the frame rate is uncapped.
+local F = FRACUNIT
+local function clock()
+    local t = leveltime*30
+    return t/TICRATE, t%TICRATE
+end
+local function between(a,b,r) return a+(b-a)*r/TICRATE end
+-- Run step on the state until it is one tick past cartridge tick n, then
+-- give the height for r/35 of the way from tick n to tick n+1.
+local function advance(s, step, n, r)
+    while s.n < n do
+        s.base = s.h
+        step(s)
+        s.n = $+1
+    end
+    return between(s.base,s.h,r)
+end
+local function start(s, h, step)
+    s.h, s.base, s.n = h, h, 0
+    step(s)
+    return s
+end
+local function place(sec, key, h)
+    if sec[key] != h then sec[key] = h end
+end
+
 -- Type 60 takes its endpoints from neighbors of a separate control
 -- sector. The cartridge can move the floor without moving the ceiling.
-local F = FRACUNIT
-local lifts = {}
+local function stepLift(lift)
+    if lift.delay then lift.delay = $-1 return end
+    local here = lift.h
+    local dest = lift.up and lift.high or lift.low
+    local left = abs(dest-here)
+    local edge = min(abs(here-lift.start),left)
+    local speed = FixedMul(lift.speed,min(F,edge/25+F/4))
+    lift.h = here + (lift.up and 1 or -1)*min(left,speed)
+    if left < speed then
+        lift.start, lift.up = dest,not lift.up
+    end
+end
+local lifts, mover = {}, {}
+-- The last tic that moved the planes, or -1 once a level has loaded them.
+local last = -1
 addHook("MapLoad",function()
-    lifts = {}
+    lifts, last = {}, -1
     for _,spec in ipairs(platforms[G_BuildMapName(gamemap)] or {}) do
         local id,low,high,speed,delay,up = unpack(spec)
         local sec = sectors[id]
-        lifts[#lifts+1] = {sector=sec, low=low*F, high=high*F, speed=speed*F/8,
-            delay=delay, up=up, start=sec.floorheight}
+        lifts[#lifts+1] = start({sector=sec, low=low*F, high=high*F, speed=speed*F/8,
+            delay=delay, up=up, start=sec.floorheight}, sec.floorheight, stepLift)
     end
 end)
 -- Clients joining from a net save skip MapLoad.
 addHook("NetVars",function(net) lifts = net(lifts) end)
+-- P_SetupLevel runs two tics of thinkers before MapLoad, so forget the
+-- old level's sectors. Title demos load levels without MapChange, but
+-- every level restarts leveltime.
+addHook("MapChange",function() lifts, mover = {}, {} end)
 
 addHook("ThinkFrame",function()
-    if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
+    if leveltime <= last then lifts, mover = {}, {} end
+    last = leveltime
+    if not lifts[1] then return end
+    local n, r = clock()
     for _,lift in ipairs(lifts) do
-        if lift.delay then lift.delay = $-1 continue end
-        local sec = lift.sector
-        local here = sec.floorheight
-        local dest = lift.up and lift.high or lift.low
-        local left = abs(dest-here)
-        local edge = min(abs(here-lift.start),left)
-        local speed = FixedMul(lift.speed,min(F,edge/25+F/4))
-        local height = here + (lift.up and 1 or -1)*min(left,speed)
-        sec.floorheight = height
-        if left < speed then
-            lift.start, lift.up = dest,not lift.up
-        end
+        place(lift.sector,"floorheight",advance(lift,stepLift,n,r))
     end
 end)
 
@@ -36,23 +79,46 @@ end)
 -- would run the same arithmetic at 35 Hz. These follow p_floor.c
 -- T_MoveFloor and p_ceilng.c T_MoveCeiling once per cartridge tick.
 local plane = {[0]="floorheight","ceilingheight"}
-local function movePlane(sec, key, speed, dest, direction)
-    local here = sec[key]
+-- Returns the new height and whether it reached the destination.
+local function movePlane(here, speed, dest, direction)
     if direction < 0 and here-speed < dest or direction > 0 and here+speed > dest then
-        sec[key] = dest
-        return true
+        return dest, true
     end
-    sec[key] = here+direction*speed
+    return here+direction*speed, false
 end
-local mover = {}
+local function stepMover(m)
+    if m.up then
+        local done
+        if m.direction > 0 then
+            m.h, done = movePlane(m.h,m.up,m.top,1)
+            if done then m.direction = -1 end
+        else
+            m.h, done = movePlane(m.h,m.down,m.bottom,-1)
+            if done then m.direction = 1 end
+        end
+        return
+    end
+    if m.timer then m.timer = $-1 return end
+    local key = m.key
+    local here, arrived = movePlane(m.h,m.speed,m.dest,m.direction)
+    m.h = here
+    -- Slow toward either end, at half the line's speed in the middle.
+    local edge = min(abs(here-m.front[key]),abs(here-m.back[key]))
+    m.speed = FixedMul(FixedDiv(edge,25*F)+F/4,FixedMul(m.full,F/2))
+    if arrived then
+        m.dest = m.dest == m.front[key] and m.back[key] or m.front[key]
+        m.direction = m.dest < here and -1 or 1
+        m.timer = m.delay
+    end
+end
 addHook("MapLoad",function()
     mover = {}
     for _,spec in ipairs(movers[G_BuildMapName(gamemap)] or {}) do
         local m
         if spec[2] >= 61 then
             local id,kind,up,down,bottom,top = unpack(spec)
-            m = {sector=sectors[id], up=up, down=down, bottom=bottom*F, top=top*F,
-                direction=kind == 62 and 1 or -1}
+            m = {sector=sectors[id], key="ceilingheight", up=up, down=down,
+                bottom=bottom*F, top=top*F, direction=kind == 62 and 1 or -1}
         else
             local id,key,front,back,speed,delay,timer = unpack(spec)
             key = plane[key]
@@ -62,7 +128,7 @@ addHook("MapLoad",function()
                 speed=speed, delay=delay, timer=timer, dest=dest,
                 direction=dest >= sec[key] and 1 or -1}
         end
-        mover[#mover+1] = m
+        mover[#mover+1] = start(m, m.sector[m.key], stepMover)
     end
 end)
 addHook("NetVars",function(net) mover = net(mover) end)
@@ -92,30 +158,11 @@ local function clearances()
 end
 
 addHook("ThinkFrame",function()
-    if not mover[1] or leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
+    if not mover[1] then return end
+    local n, r = clock()
     local before = clearances()
     for _,m in ipairs(mover) do
-        local sec = m.sector
-        if m.up then
-            if m.direction > 0 then
-                if movePlane(sec,"ceilingheight",m.up,m.top,1) then m.direction = -1 end
-            elseif movePlane(sec,"ceilingheight",m.down,m.bottom,-1) then
-                m.direction = 1
-            end
-            continue
-        end
-        if m.timer then m.timer = $-1 continue end
-        local key = m.key
-        local arrived = movePlane(sec,key,m.speed,m.dest,m.direction)
-        -- Slow toward either end, at half the line's speed in the middle.
-        local here = sec[key]
-        local edge = min(abs(here-m.front[key]),abs(here-m.back[key]))
-        m.speed = FixedMul(FixedDiv(edge,25*F)+F/4,FixedMul(m.full,F/2))
-        if arrived then
-            m.dest = m.dest == m.front[key] and m.back[key] or m.front[key]
-            m.direction = m.dest < here and -1 or 1
-            m.timer = m.delay
-        end
+        place(m.sector,m.key,advance(m,stepMover,n,r))
     end
     for _,c in ipairs(before) do
         local mo, height, gap = unpack(c)

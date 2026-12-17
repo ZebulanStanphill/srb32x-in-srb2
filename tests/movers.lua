@@ -2,7 +2,11 @@
 -- Techno Hill 2's crusher (61), floor movers (54) and 3D floor mover (53)
 -- from their control lines, following p_ceilng.c EV_DoCeiling/T_MoveCeiling
 -- and p_floor.c EV_DoFloorTag and T_MoveFloor, then compare every height on
--- every SRB2 tick. The first visit leaves the player alone. The others
+-- every SRB2 tick. Between cartridge ticks each plane must stand on the
+-- line between the heights of the cartridge ticks around 30*leveltime/35,
+-- so that it moves on every SRB2 tic instead of resting one tic in seven,
+-- and its sector must carry the idle Thwomp line that lets SRB2
+-- interpolate it. The first visit leaves the player alone. The others
 -- stand Sonic in the crusher, on the 3D floor and on a moving floor under
 -- a lowered ceiling. On the cartridge the plane keeps moving and the first
 -- step that leaves less than his 48-unit height kills him, rings or not
@@ -91,6 +95,17 @@ addHook("MapLoad",function()
     }
     for _,s in ipairs(sims) do
         if s.sec[s.key] != s.h then failed = $+1 print("32X FAIL start height "..#s.sec) end
+        -- Run one cartridge tick ahead, as lifts.lua does.
+        s.prev = s.h
+        s:step()
+        local idle = false
+        for j = 0,#s.sec.lines-1 do
+            local line = s.sec.lines[j]
+            if line.special == 251 and line.frontsector == s.sec and line.backsector == s.sec then
+                idle = true
+            end
+        end
+        if not idle then failed = $+1 print("32X FAIL no interpolation thinker "..#s.sec) end
     end
 end)
 
@@ -111,7 +126,10 @@ addHook("ThinkFrame",function()
     end
     if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
     steps = $+1
-    for _,s in ipairs(sims) do s:step() end
+    for _,s in ipairs(sims) do
+        s.prev = s.h
+        s:step()
+    end
 end)
 
 local function crush(p)
@@ -138,15 +156,26 @@ end
 
 addHook("PostThinkFrame",function()
     if not sims then return end
+    local r = (leveltime-1)*30%TICRATE
     for i,s in ipairs(sims) do
         local h = s.sec[s.key]
-        if h != s.h then
+        local want = s.prev+(s.h-s.prev)*r/TICRATE
+        if h != want then
             failed = $+1
             if failed < 8 then
-                print(string.format("32X FAIL sector %d %s at tic %d: %d, cartridge %d",
-                    #s.sec, s.key, leveltime, h, s.h))
+                print(string.format("32X FAIL sector %d %s at tic %d: %d, cartridge %d..%d",
+                    #s.sec, s.key, leveltime, h, s.prev, s.h))
             end
         end
+        -- A plane travelling on both sides of this tic must move in it.
+        local moving = s.h != s.prev
+        if moving and s.moving and h == s.last then
+            failed = $+1
+            if failed < 8 then
+                print(string.format("32X FAIL sector %d %s rests at tic %d", #s.sec, s.key, leveltime))
+            end
+        end
+        s.last, s.moving = h, moving
         local e = extremes[i] or {lo=h, hi=h}
         e.lo, e.hi, extremes[i] = min(e.lo,h), max(e.hi,h), e
     end

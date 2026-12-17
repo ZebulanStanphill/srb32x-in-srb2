@@ -33,6 +33,8 @@ def cases():
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
     yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)]
+    yield "scrollers", [("X6", 150), ("X7", 150)], [
+        "scrollers MAPX6 moves ", "scrollers MAPX7 moves "]
     yield "belts", [("X4", 200), ("X5", 200)], ["belts MAPX4 failures = 0", "belts MAPX5 failures = 0"]
     yield "movers", [("X5", 700)] + [("X5", 300)]*3, [
         "movers steps 590 failures = 0"] + [f"movers crush {kind} " for kind in (61, 53, 54)]
@@ -74,6 +76,7 @@ def cases():
     yield "shields", [("X1", 330)], ["shields failures = 0"]
     yield "homing", [("X1", 280)], ["homing failures = 0"]
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
+    yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
     yield "pickups", [("X1", 120)], ["pickups lockout "]
     for name, skin in (("respawn", "sonic32x"), ("respawn-stock", "sonic")):
@@ -82,6 +85,7 @@ def cases():
             f"respawn {skin} failures = 0"]
     yield "splash", [("X1", 200)], ["splash checked "]
     yield "springlock", [("X1", 140)], ["springlock failures = 0"]
+    yield "springs", [("X7", 120)], ["springs failures = 0"]
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
@@ -149,7 +153,7 @@ def run(args, name, maps, markers, home, env, log_name):
         files.append(driver)
     # These scripts set p.cmd before the pack's own PreThinkFrame hook.
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
-                "progress", "springlock", "chain", "handling", "rebound", "splash"):
+                "progress", "springlock", "springs", "chain", "handling", "rebound", "splash"):
         files.reverse()
     cmd = ["+skin", "sonic" if name.endswith("-stock") else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
@@ -353,7 +357,7 @@ ALONE = {"titlemusic"}
 # ring spill, debris, goop and Flicky releases. Title demos replay their
 # own seeds, so the seed does not change them.
 RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
-          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "objects",
+          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "afterimages", "springs", "objects",
           "chain", "greenflower", "progress", "drown"}
 SPEED = 3
 SEED = 1
