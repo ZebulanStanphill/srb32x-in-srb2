@@ -59,16 +59,16 @@ def cases():
     ):
         yield name, [(m, ticks) for m in maps], [
             f"{marker} MAP{m} {t}" for m in maps for t in ((8, 90) if name == "enemies" else ("",))]
-    yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 490)], [
+    yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 540)], [
         "cycles MAPX1", "cycles MAPX5", "cycles MAPX7"]
     yield "rebound-stock", [("X1", 90)], ["stock rebound failures = 0"]
-    yield "rebound", [("X1", 560), ("X3", 70), ("X6", 70), ("X7", 130)], [
+    yield "rebound", [("X1", 560), ("X3", 70), ("X6", 70), ("X7", 200)], [
         f"rebound MAP{m} failures = 0" for m in ("X1", "X3", "X6", "X7")]
     # Behavior checks driven by real input (see CONTRIBUTING.md).
     yield "damage", [("X1", 620)], ["damage failures = 0"]
     yield "death", [("X1", 260), ("X7", 150)], [
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]
-    yield "drown", [("X1", 475)], ["drown failures = 0"]
+    yield "drown", [("X1", 520)], ["drown failures = 0"]
     yield "drownmusic", [("X1", 90)], ["drownmusic failures = 0"]
     yield "lives", [("X1", 150)], ["lives failures = 0"]
     yield "shields", [("X1", 330)], ["shields failures = 0"]
@@ -145,7 +145,7 @@ def run(args, name, maps, markers, home, env, log_name):
     cmd = ["+skin", "sonic" if name.endswith("-stock") else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "drown", "drownmusic",
-                    "dash"):
+                    "dash", "actorcycles"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
         cmd += ["+wait", "105"]
@@ -298,7 +298,7 @@ ALONE = {"titlemusic"}
 # own seeds, so the seed does not change them.
 RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
           "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "objects",
-          "chain", "greenflower", "progress"}
+          "chain", "greenflower", "progress", "drown"}
 SPEED = 3
 SEED = 1
 

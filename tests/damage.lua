@@ -66,17 +66,28 @@ end
 -- reaches the floor. Sample that path after the given number of 35ths of
 -- a cartridge tick (each SRB2 tic is 30 of them), from the start of the
 -- tic of the hit, and give the apex too.
+-- Under water P_DoPlayerPain hops 4 units per tick (p_inter.c:604-605),
+-- and P_PlayerZMovement takes GRAVITY/2/3 off each tick (p_user.c:412-413).
 local PAIN, GRAVITY = 452198, F/2
-local function hop(units)
-    local z,v = 1,PAIN
+local DEEP, DEEPGRAVITY = 4*F, F/2/3
+local function hop(units,v0,g)
+    v0,g = v0 or PAIN,g or GRAVITY
+    local z,v = 1,v0
     for i=1,units/35 do
-        z,v = $+v,$-GRAVITY
+        z,v = $+v,$-g
         if z <= 0 then return 0 end
     end
     return max(0,z+v*(units%35)/35)
 end
-local apex,rising = 1,PAIN
-while rising > 0 do apex,rising = $+rising,$-GRAVITY end
+local function top(v0,g)
+    local z,v = 1,v0
+    while v > 0 do z,v = $+v,$-g end
+    return z
+end
+local apex = top(PAIN,GRAVITY)
+-- The Greenflower pool's floor at (8936, 6900) is 352 units up, its water
+-- 216 deep.
+local POOL = {x=8936*F,y=6900*F,z=352*F}
 
 -- Returns true on the tick the hit lands.
 local function onHit(p,mo,t)
@@ -166,6 +177,41 @@ addHook("ThinkFrame",function()
         end
         return
     end
+    -- The underwater hop, sampled like the first one.
+    if phase == 8 then
+        if onHit(p,mo,t) then
+            check(mo.eflags & MFE_UNDERWATER and p.rings == 0,"underwater hit "..p.rings)
+            return
+        end
+        if not hit then
+            check(t < 1000,"no underwater hit")
+            return
+        end
+        if t == hit+1 then
+            check(abs(mo.momx) < 2 and abs(mo.momy+6*F*HZ/TICRATE) < 2,
+                "underwater knock-back "..mo.momx.." "..mo.momy)
+        end
+        local z = mo.z-POOL.z
+        peak = max(peak,z)
+        local units = (t-hit+1)*HZ
+        local want = hop(units,DEEP,DEEPGRAVITY)
+        local apexUnits = 35*((DEEP+DEEPGRAVITY-1)/DEEPGRAVITY)
+        if not landed and not (units-HZ < apexUnits and units > apexUnits) then
+            check(abs(z-want) <= 2,"underwater hop height "..(t-hit).." tics after the hit "
+                ..z.." expected "..want)
+        end
+        if not P_PlayerInPain(p) and not landed then
+            landed = t
+            local deep = top(DEEP,DEEPGRAVITY)
+            check(abs(peak-deep) <= 2,"underwater hop apex "..peak.." expected "..deep)
+            local down = hit
+            while hop((down-hit+1)*HZ,DEEP,DEEPGRAVITY) > 0 do down = $+1 end
+            check(landed == down,"underwater hop airtime "..(landed-hit).." expected "..(down-hit))
+            print("32X damage failures = "..failures)
+            phase = -1
+        end
+        return
+    end
     -- Later hits: a collected ring resets the loss count, then each hit
     -- takes another two seconds off (p_inter.c:211, p_user.c:222).
     if phase >= 3 then
@@ -208,6 +254,14 @@ addHook("ThinkFrame",function()
                 P_SwitchShield(p,SH_ARMAGEDDON)
                 other = P_SpawnMobj(crawla.x+400*F,crawla.y,0,MT_BLUECRAWLA)
                 other.flags = $|MF_NOTHINK
+            elseif phase == 8 then
+                -- Walk into a Crawla on the pool floor.
+                crawla = P_SpawnMobj(POOL.x,POOL.y,POOL.z,MT_BLUECRAWLA)
+                crawla.flags = $|MF_NOTHINK
+                p.rings = 5
+                approach(p)
+                P_SetOrigin(mo,mo.x,mo.y,POOL.z)
+                return
             else
                 print("32X damage failures = "..failures)
                 phase = -1

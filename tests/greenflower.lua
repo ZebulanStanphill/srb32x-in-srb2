@@ -9,6 +9,26 @@ local function check(ok,what)
     end
 end
 
+-- Jumping out of the cave pool spills no bubbles: P_MobjCheckWater
+-- spawns them only going in (p_mobj.c:863-938). Only breath bubbles, at
+-- his feet's X and Y, come from him (p_user.c:1547-1556).
+local fresh = {}
+for _,kind in ipairs({MT_SMALLBUBBLE,MT_MEDIUMBUBBLE}) do
+    addHook("MobjSpawn",function(b) fresh[#fresh+1] = b end,kind)
+end
+addHook("PreThinkFrame",function()
+    local mo = consoleplayer and consoleplayer.mo
+    if mo and gamemap == spstage_start+1 and leveltime > 20 and leveltime <= 62 then
+        for _,b in ipairs(fresh) do
+            if b.valid and R_PointToDist2(b.x,b.y,mo.x,mo.y) < 64*F
+            and (b.x != mo.x or b.y != mo.y) then
+                check(false,"bubble leaving the cave pool at "..(b.x-mo.x).." "..(b.y-mo.y))
+            end
+        end
+    end
+    fresh = {}
+end)
+
 addHook("PreThinkFrame",function()
     if not consoleplayer or gamemap != spstage_start+1 then return end
     local cmd = consoleplayer.cmd
