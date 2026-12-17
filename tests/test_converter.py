@@ -17,7 +17,7 @@ from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
                           percussion, song_layout, split_music)
-from srb32x.demo import inputs, poses
+from srb32x.demo import inputs, poses, robots
 from srb32x.geometry import LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, load, Lump, maps, metadata
@@ -123,6 +123,27 @@ class CodecTests(unittest.TestCase):
                                 for p in track))
             for a, b in zip(track, track[1:]):
                 self.assertLess(max(abs(a[k]-b[k]) for k in (0, 1, 2, 4, 5, 6)), 80)
+
+    def test_demo_robot_paths(self):
+        # MAP04's robot 9, a Buzz Bomber, flies on every cartridge tick from
+        # tick 252. Its 35 Hz path must move on every tic, the one in seven
+        # without a cartridge tick included, and match the capture on each
+        # tic that falls on a cartridge tick.
+        kind, rows = list(robots("MAP04", 900))[9]
+        self.assertEqual(kind, "MT_GOLDBUZZ")
+        capture = {}
+        for row in (Path(__file__).parents[1] / "srb32x/routes/MAP04-robots.csv").read_text().splitlines():
+            tick, robot, _, x, y, z, angle = map(int, row.split(","))
+            if robot == 9:
+                capture[tick] = (x, y, z, angle)
+        flight = [row for row in rows if 300 <= row[0] <= 340]
+        self.assertEqual([row[0] for row in flight], list(range(300, 341)))
+        for a, b in zip(flight, flight[1:]):
+            self.assertNotEqual(a[1:4], b[1:4])
+        exact = [row for row in flight if row[0]*30 % 35 == 0 and row[0]*30//35 in capture]
+        self.assertGreaterEqual(len(exact), 3)
+        for row in exact:
+            self.assertEqual(row[1:], capture[row[0]*30//35])
 
     def test_demo_button_runs(self):
         header = b"IDMO\0\x04" + struct.pack(">H", 261)
@@ -764,6 +785,13 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(files["Lua/camera.lua"], (source / "camera.lua").read_bytes())
         self.assertEqual(files["Lua/enemies.lua"], (source / "enemies.lua").read_bytes())
         self.assertEqual(files["Lua/objects.lua"], (source / "objects.lua").read_bytes())
+        self.assertEqual(files["Lua/smooth.lua"], (source / "smooth.lua").read_bytes())
+        # Its PostThinkFrame hook must follow every script that steps a 30 Hz
+        # object there, and precede the title replays that drive robots.
+        scripts = [k for k in files if k.startswith("Lua/")]
+        for name in ("world", "objects", "32X", "enemies"):
+            self.assertLess(scripts.index(f"Lua/{name}.lua"), scripts.index("Lua/smooth.lua"))
+        self.assertLess(scripts.index("Lua/smooth.lua"), scripts.index("Lua/demo.lua"))
         # Each enemy or shield frame must have either a single view or all eight
         # rotations, including the other half of mirrored patch names.
         for prefix, frames in {

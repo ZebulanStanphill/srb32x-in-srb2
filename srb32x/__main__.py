@@ -163,6 +163,8 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
     files["Lua/camera.lua"] = (HERE/"camera.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
+    # After every script that moves 30 Hz objects (see smooth.lua).
+    files["Lua/smooth.lua"] = (HERE/"smooth.lua").read_bytes()
     # Reuse the title backdrop's empty play area behind the full-screen cards.
     files["Maps/MAPXC.wad"] = convert_map("XC", stages["MAP30"], walls, flats, warnings, [])
     files["Lua/credits.lua"] = (HERE/"credits.lua").read_bytes()

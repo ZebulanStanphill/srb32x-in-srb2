@@ -529,3 +529,43 @@ addHook("PostThinkFrame",function()
         print("32X physics "..name.." failures = "..failures)
     end
 end)
+
+-- smooth.lua keeps the bubbles, pods, goop, the shattered shield and Egg
+-- Slimer at the game positions checked above, which it stores in x32shown
+-- while it draws the object elsewhere. On a
+-- cartridge tick it draws an object that moved 35-q 35ths of the step back,
+-- q = 30*(t-1)%35 for the tic t its thinker saw, where the cartridge path
+-- was one SRB2 tic earlier. On the skipped tic it draws it exactly at its
+-- game position, so anything drawn short of it on the tick before is drawn
+-- moving.
+local SMOOTH = {[MT_SMALLBUBBLE]=true,[MT_MEDIUMBUBBLE]=true,[MT_EXTRALARGEBUBBLE]=true,
+    [MT_BOSSJUNK]=true,[MT_GOOP]=true,[MT_EGGSHIELD]=true,[MT_EGGMOBILE2]=true}
+local trail = {}
+addHook("MapLoad",function() trail = {} end)
+addHook("PostThinkFrame",function()
+    if not name then return end
+    local t = leveltime-1
+    local ran = t*30/TICRATE != (t-1)*30/TICRATE
+    for mo in mobjs.iterate() do
+        if not SMOOTH[mo.type] then continue end
+        local x,y,z = mo.x,mo.y,mo.z
+        local g = mo.x32shown
+        if g then x,y,z = g[1],g[2],g[3] end
+        local old = trail[mo]
+        if old then
+            local dx,dy,dz = x-old[1],y-old[2],z-old[3]
+            local back = ran and TICRATE-30*(t-1)%TICRATE or 0
+            if max(abs(dx),abs(dy),abs(dz)) > 256*FRACUNIT then back = 0 end
+            check(mo.x == x-dx*back/TICRATE and mo.y == y-dy*back/TICRATE
+                and (mo.z == z-dz*back/TICRATE or mo.z == mo.floorz),
+                "type "..mo.type.." drawn off the line between its cartridge positions")
+            -- Drawn short of its game position, it must catch up now.
+            check(ran or old[4] == old[1] and old[5] == old[2] and old[6] == old[3]
+                or mo.x != old[4] or mo.y != old[5] or mo.z != old[6],
+                "type "..mo.type.." drawn standing on a skipped tic")
+            trail[mo] = {x,y,z,mo.x,mo.y,mo.z}
+        else
+            trail[mo] = {x,y,z,mo.x,mo.y,mo.z}
+        end
+    end
+end)

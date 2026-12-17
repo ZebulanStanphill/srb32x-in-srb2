@@ -165,3 +165,56 @@ addHook("PostThinkFrame",function()
     assert(moved,"no animals moved toward Sonic")
     print("32X capsule "..G_BuildMapName(gamemap).." animals 16 explosions 16")
 end)
+
+-- smooth.lua keeps both bosses, the Egg Mobile's flames and the released
+-- Flickies at their cartridge game positions, stored in x32shown while it
+-- draws them elsewhere. On a cartridge tick it draws a mover 35-q 35ths of
+-- the step back, q = 30*(t-1)%35 for the tic t its thinker saw, where the
+-- cartridge path was one SRB2 tic earlier, and exactly at the game
+-- position on the skipped tic, so anything drawn short of it on the tick
+-- before is drawn moving. The exhaust is drawn with the boss's own offset.
+local SMOOTH = {[MT_EGGMOBILE]=true,[MT_EGGMOBILE2]=true,[MT_EGGMOBILE_FIRE]=true,
+    [MT_FLICKY_01]=true,[MT_FLICKY_02]=true,[MT_FLICKY_03]=true,[MT_FLICKY_12]=true}
+local trail,moving = {},0
+addHook("MapLoad",function() trail,moving = {},0 end)
+local function offset(mo)
+    local g = mo.x32shown
+    if not g then return 0,0,0 end
+    return mo.x-g[1],mo.y-g[2],mo.z-g[3]
+end
+addHook("PostThinkFrame",function()
+    local t = leveltime-1
+    local ran = t*30/TICRATE != (t-1)*30/TICRATE
+    for mo in mobjs.iterate() do
+        if mo.type == MT_JETFUME1 and mo.target and mo.target.valid then
+            local x,y,z = offset(mo)
+            local bx,by,bz = offset(mo.target)
+            if x != bx or y != by or z != bz then print("32X FAIL exhaust drawn apart from the boss "..leveltime) end
+        end
+        if not SMOOTH[mo.type] then continue end
+        local x,y,z = mo.x,mo.y,mo.z
+        local g = mo.x32shown
+        if g then x,y,z = g[1],g[2],g[3] end
+        local old = trail[mo]
+        if old then
+            local dx,dy,dz = x-old[1],y-old[2],z-old[3]
+            local back = ran and TICRATE-30*(t-1)%TICRATE or 0
+            if max(abs(dx),abs(dy),abs(dz)) > 256*FRACUNIT then back = 0 end
+            if mo.x != x-dx*back/TICRATE or mo.y != y-dy*back/TICRATE
+            or mo.z != z-dz*back/TICRATE and mo.z != mo.floorz then
+                print("32X FAIL type "..mo.type.." drawn off the line between its cartridge positions "..leveltime)
+            end
+            -- Drawn short of its game position, it must catch up now.
+            if not ran and (old[4] != old[1] or old[5] != old[2] or old[6] != old[3]) then
+                if mo.x == old[4] and mo.y == old[5] and mo.z == old[6] then
+                    print("32X FAIL type "..mo.type.." drawn standing on a skipped tic "..leveltime)
+                end
+                moving = $+1
+            end
+            trail[mo] = {x,y,z,mo.x,mo.y,mo.z}
+        else
+            trail[mo] = {x,y,z,mo.x,mo.y,mo.z}
+        end
+    end
+    if leveltime == 590 and moving < 20 then print("32X FAIL drawn moving on "..moving.." skipped tics") end
+end)
