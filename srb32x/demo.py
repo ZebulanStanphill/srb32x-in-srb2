@@ -45,7 +45,7 @@ def poses(name, duration):
     path = Path(__file__).with_name("routes") / (name+".csv")
     samples = [tuple(map(int, row.split(","))) for row in path.read_text().splitlines()]
     if (not samples or samples[0][0] != 0 or samples[-1][0] < duration-4
-            or any(len(row) != 11 for row in samples)
+            or any(len(row) != 12 for row in samples)
             or any(b[0] <= a[0] for a, b in zip(samples, samples[1:]))):
         raise ValueError(f"incomplete capture for {name}")
     j = 0
@@ -62,7 +62,58 @@ def poses(name, duration):
             if i in (4, 8):
                 delta = (delta+32768) % 65536 - 32768
             row.append(round(a[i]+f*delta))
-        yield (*row, a[10])
+        yield (*row, a[10], a[11])
+
+
+# Cartridge mobjtype_t numbers (info.h) of the objects the recordings
+# destroy or collect, with the add-on's matching object.
+CART_TYPES = {30: "MT_BLUECRAWLA", 31: "MT_REDCRAWLA", 32: "MT_GFZFISH", 33: "MT_SPRINGSHELL",
+              34: "MT_GOLDBUZZ", 35: "MT_REDBUZZ", 46: "MT_TOKEN", 47: "MT_BLUESPHERE",
+              48: "MT_RING"}
+POINTS = (0, 100, 200, 500, 1000)
+
+
+def events(name, duration):
+    """Destroyed and collected objects, at the 35 Hz tic that first shows them."""
+    path = Path(__file__).with_name("routes") / (name+"-events.csv")
+    result = []
+    for row in path.read_text().splitlines():
+        tick, kind, x, y, z, points = map(int, row.split(","))
+        if kind not in CART_TYPES or points not in POINTS or not 0 < tick < duration:
+            raise ValueError(f"unsupported {name} event {row}")
+        result.append(((tick*35+29)//30, CART_TYPES[kind], x, y, z, points))
+    if result != sorted(result, key=lambda e: e[0]):
+        raise ValueError(f"unordered {name} events")
+    return result
+
+
+def robots(name, duration):
+    """Each robot's type and 35 Hz path, {tic, x, y, z, angle} whenever it moves."""
+    path = Path(__file__).with_name("routes") / (name+"-robots.csv")
+    paths = {}
+    for row in path.read_text().splitlines():
+        tick, robot, kind, x, y, z, angle = map(int, row.split(","))
+        samples = paths.setdefault(robot, (CART_TYPES.get(kind), []))[1]
+        if (paths[robot][0] is None or paths[robot][0] != CART_TYPES.get(kind)
+                or not samples and tick or samples and tick <= samples[-1][0]):
+            raise ValueError(f"unsupported {name} robot {row}")
+        samples.append((tick, x, y, z, angle))
+    if sorted(paths) != list(range(len(paths))):
+        raise ValueError(f"incomplete {name} robots")
+    for robot in sorted(paths):
+        kind, samples = paths[robot]
+        rows, j = [], 0
+        for tic in range((duration*35+29)//30):
+            time = tic*30/35
+            while j+1 < len(samples) and samples[j+1][0] <= time:
+                j += 1
+            a = samples[j]
+            b = samples[min(j+1, len(samples)-1)]
+            f = (time-a[0])/max(1, b[0]-a[0])
+            pose = (*(round(a[i]+f*(b[i]-a[i])) for i in (1, 2, 3)), a[4])
+            if not rows or rows[-1][1:] != pose:
+                rows.append((tic, *pose))
+        yield kind, rows
 
 
 def replay(slot, wad, frames, track):
@@ -93,7 +144,7 @@ def replay(slot, wad, frames, track):
 
 def replays(lookup, files, slots):
     result = {}
-    routes = []
+    routes, touches, paths = [], [], []
     for i in range(1, 4):
         raw = lookup[f"DEMO{i}"].read()
         name, frames = inputs(raw)
@@ -104,6 +155,13 @@ def replays(lookup, files, slots):
         result[f"DEMO_{i:03}"] = replay(slot, files[f"Maps/MAP{slot}.wad"], frames, track)
         rows = ",\n".join("{" + ",".join(map(str, pose)) + "}" for pose in track)
         routes.append(f"MAP{slot}={{\n{rows}\n}}")
-    data = "local routes = {\n" + ",\n".join(routes) + "\n}\n"
+        rows = ",\n".join("{" + ",".join(map(str, e)) + "}" for e in events(name, len(frames)))
+        touches.append(f"MAP{slot}={{\n{rows}\n}}")
+        rows = ",\n".join(f"{{{kind},{{" + ",".join(str(v) for row in path for v in row) + "}}"
+                          for kind, path in robots(name, len(frames)))
+        paths.append(f"MAP{slot}={{\n{rows}\n}}")
+    data = ("local routes = {\n" + ",\n".join(routes) + "\n}\n"
+            + "local events = {\n" + ",\n".join(touches) + "\n}\n"
+            + "local robots = {\n" + ",\n".join(paths) + "\n}\n")
     result["Lua/demo.lua"] = data.encode() + Path(__file__).with_suffix(".lua").read_bytes()
     return result
