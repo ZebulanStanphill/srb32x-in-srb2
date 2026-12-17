@@ -22,7 +22,7 @@ local springs = {
     {MT_YELLOWDIAG,S_YDIAG2,SPR_XYSR}, {MT_REDDIAG,S_RDIAG2,SPR_XRSR},
     {MT_YELLOWHORIZ,S_YHORIZ2,SPR_XSWY}, {MT_REDHORIZ,S_RHORIZ2,SPR_XSWR}
 }
-local icons = {}
+local icons,rise = {},{}
 local rewards = {MT_RING_ICON,MT_ATTRACT_ICON,MT_FORCE_ICON,MT_ARMAGEDDON_ICON,
     MT_WHIRLWIND_ICON,MT_ELEMENTAL_ICON,MT_SNEAKERS_ICON,MT_INVULN_ICON,MT_1UP_ICON}
 addHook("ThinkFrame",function()
@@ -137,6 +137,27 @@ addHook("PostThinkFrame",function()
         for i,icon in ipairs(icons) do
             check(icon.valid and icon.sprite == states[mobjinfo[rewards[i]].spawnstate].sprite
                 and icon.frame == 2,"reward icon "..i)
+        end
+    end
+    -- p_base.c lifts an icon 4 units per cartridge tick until it is 62 above
+    -- the floor. smooth.lua draws it 35-q 35ths of the step lower on that
+    -- tic, q = 30*(t-1)%35, where its rise was one SRB2 tic earlier, and
+    -- keeps its game height in x32shown.
+    local icon = icons[1]
+    if leveltime >= 81 and leveltime <= 97 and icon and icon.valid then
+        local z = (icon.x32shown and icon.x32shown[3] or icon.z)-icon.floorz
+        local was = rise.z
+        if was != nil then
+            local ran = leveltime*30/TICRATE != (leveltime-1)*30/TICRATE
+            local want = (ran and was < 62*FRACUNIT) and was+4*FRACUNIT or was
+            check(z == want,"icon height "..z.." expected "..want)
+            local back = want != was and TICRATE-30*(leveltime-1)%TICRATE or 0
+            check(icon.z-icon.floorz == z-(z-was)*back/TICRATE,"icon drawn height")
+            if want != was then rise.n = ($ or 0)+1 end
+        end
+        rise.z = z
+        if leveltime == 97 then
+            check(z >= 62*FRACUNIT and (rise.n or 0) >= 12,"icon rose "..tostring(rise.n).." ticks to "..z)
         end
     end
     if leveltime >= 81 and leveltime <= 101 then

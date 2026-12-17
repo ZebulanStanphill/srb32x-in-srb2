@@ -2,8 +2,12 @@
 -- of each actor from target acquisition through its last frame, and
 -- measure its frames and steps per cartridge tick. SRB2 runs the 30 Hz
 -- cartridge on six of every seven tics, so the tick is leveltime*30/TICRATE
--- and nothing may move or change frame on the skipped tic. Expected values
--- come from SRB32X v0.2a info.c (state tics), p_enemy.c and p_base.c.
+-- and no game position or frame may change on the skipped tic. Expected
+-- values come from SRB32X v0.2a info.c (state tics), p_enemy.c and
+-- p_base.c. smooth.lua draws each actor on the line between its game
+-- positions before and after its latest step, where the cartridge path
+-- was one SRB2 tic earlier, and exactly at its game position on the
+-- skipped tic, so a moving actor is drawn moving on every tic.
 local F = FRACUNIT
 -- p_enemy.c:95 P_Move steps diagonals by 47000/65536 of a unit per axis.
 local DIAG = 47000
@@ -197,9 +201,24 @@ addHook("PreThinkFrame",function()
     end
 end)
 
+-- The game position. smooth.lua keeps it in x32shown while it draws the
+-- actor elsewhere.
 local function snap(mo)
-    return {x=mo.x,y=mo.y,z=mo.z,frame=mo.frame & FF_FRAMEMASK,angle=mo.angle,
-        sprite=mo.sprite,fret=mo.flags2 & MF2_FRET}
+    local g = mo.x32shown or {mo.x,mo.y,mo.z}
+    return {x=g[1],y=g[2],z=g[3],frame=mo.frame & FF_FRAMEMASK,angle=mo.angle,
+        sprite=mo.sprite,fret=mo.flags2 & MF2_FRET,drawn={mo.x,mo.y,mo.z}}
+end
+
+-- Where smooth.lua must draw an actor that moved from old to now in the
+-- tic whose thinkers saw leveltime t: 35-q 35ths of the step back, with
+-- q = 30*(t-1)%35, or at its game position on a skipped tic.
+local function drawnAt(mo,now,old,ran,t)
+    local dx,dy,dz = now.x-old.x,now.y-old.y,now.z-old.z
+    local back = ran and TICRATE-30*(t-1)%TICRATE or 0
+    if max(abs(dx),abs(dy),abs(dz)) > 256*F then back = 0 end
+    local d = now.drawn
+    return d[1] == now.x-dx*back/TICRATE and d[2] == now.y-dy*back/TICRATE
+        and (d[3] == now.z-dz*back/TICRATE or d[3] == mo.floorz)
 end
 
 -- One P_Move step: nothing, or speed units along an axis or a diagonal.
@@ -247,7 +266,7 @@ function measure.fly(kind,r,def,now,old,tick,dx,dy)
         -- Walls can only shorten a step. Require plenty of free ones.
         local ex,ey = 2*r.mom[1],2*r.mom[2]
         if abs(dx-ex) <= F/64 and abs(dy-ey) <= F/64 then
-            r.moves = $+1
+            r.moves,r.flew = $+1,leveltime
         else
             check(R_PointToDist2(0,0,dx,dy) < R_PointToDist2(0,0,ex,ey),
                 "flight step "..kind.." "..dx.." "..dy.." expected "..ex.." "..ey)
@@ -444,7 +463,17 @@ addHook("PostThinkFrame",function()
                 check(mo.sprite == def.sprite and f < def.frames,"live art "..kind)
                 r.seen[f] = true
                 local now,old = snap(mo),r.last
-                if r.poked then
+                local poked = r.poked
+                if old and not poked and not drawnAt(mo,now,old,ran,leveltime-1) then
+                    check(false,"drawn off the line between its cartridge positions "..kind)
+                end
+                -- The tic after a full flight step, the skipped one included,
+                -- must draw the flier further along.
+                if old and not poked and r.flew == leveltime-1 then
+                    local d = R_PointToDist2(old.drawn[1],old.drawn[2],now.drawn[1],now.drawn[2])
+                    check(d >= F,"drawn flight stopped "..kind.." "..d)
+                end
+                if poked then
                     -- The test changed it after this tic's thinkers.
                     r.poked = nil
                 elseif old and not ran then

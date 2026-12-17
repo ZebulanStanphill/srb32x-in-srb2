@@ -27,6 +27,13 @@ end
 local pre,touched,shieldTouch
 local later = {}
 local step,base,s = 1,8,{}
+-- This hook runs before the pack's, while smooth.lua may still draw a
+-- moving object away from its game position, which it keeps in x32shown.
+local function spot(mo)
+    local g = mo.x32shown
+    if g then return {x=g[1],y=g[2],z=g[3]} end
+    return {x=mo.x,y=mo.y,z=mo.z}
+end
 addHook("PreThinkFrame",function()
     if not p or not p.mo or not name then return end
     local cmd,t,mo = p.cmd,leveltime,p.mo
@@ -35,9 +42,9 @@ addHook("PreThinkFrame",function()
     cmd.angleturn = turn and turn(mo) or 0
     pre = {x=mo.x,y=mo.y,z=mo.z,spots={}}
     if shield and shield.valid then
-        pre.spots.shield = {x=shield.x,y=shield.y,z=shield.z}
+        pre.spots.shield = spot(shield)
         local g = shield.target
-        if g and g.valid then pre.spots.guard = {x=g.x,y=g.y,z=g.z} end
+        if g and g.valid then pre.spots.guard = spot(g) end
     end
     -- The pack sets the pose in its own PostThinkFrame, after this
     -- script's. Check it at the start of the next tic.

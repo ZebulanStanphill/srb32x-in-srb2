@@ -2,7 +2,11 @@
 -- moves every non-player object by twice its momentum each 30 Hz tick:
 -- "xleft = xuse = (mo->momx*2) & ~7" (p_base.c:421). Players move in
 -- p_move.c instead. Check spilled rings, freed Flickies, a Buzz Bomber
--- and a Deton against it.
+-- and a Deton against it. Flickies and the fliers take their steps on
+-- cartridge ticks. smooth.lua draws them on the line between their game
+-- positions before and after the latest step, where the cartridge path
+-- was one SRB2 tic earlier, so in flight they are drawn moving on every
+-- tic, the skipped one included.
 local F = FRACUNIT
 local HZ = 30
 local failures = 0
@@ -116,4 +120,43 @@ addHook("ThinkFrame",function()
         end
         print("32X momentum failures = "..failures)
     end
+end)
+
+-- The game position, kept in x32shown while smooth.lua draws it elsewhere.
+local function game(mo)
+    local g = mo.x32shown
+    if g then return g[1],g[2],g[3] end
+    return mo.x,mo.y,mo.z
+end
+local seen,flying = {},0
+addHook("PostThinkFrame",function()
+    if gamemap != spstage_start or leveltime < 3 or leveltime > 140 then return end
+    -- The thinkers that just ran saw leveltime-1.
+    local t = leveltime-1
+    local ran = t*HZ/TICRATE != (t-1)*HZ/TICRATE
+    local back = ran and TICRATE-HZ*(t-1)%TICRATE or 0
+    local list = {}
+    for _,a in ipairs(animals) do list[#list+1] = a.mo end
+    for _,a in ipairs(fliers) do list[#list+1] = a.mo end
+    for _,mo in ipairs(list) do
+        if not mo.valid then seen[mo] = nil continue end
+        local x,y,z = game(mo)
+        local old = seen[mo]
+        if old then
+            local dx,dy,dz = x-old[1],y-old[2],z-old[3]
+            local b = max(abs(dx),abs(dy),abs(dz)) > 256*F and 0 or back
+            check(mo.x == x-dx*b/TICRATE and mo.y == y-dy*b/TICRATE
+                and (mo.z == z-dz*b/TICRATE or mo.z == mo.floorz),
+                "type "..mo.type.." drawn off the line between its cartridge positions")
+            -- Airborne after a step that moved it across: drawn moving now.
+            if old[7] and old[8] then
+                flying = $+1
+                check(mo.x != old[4] or mo.y != old[5],"type "..mo.type.." drawn standing in flight")
+            end
+            seen[mo] = {x,y,z,mo.x,mo.y,mo.z,z > mo.floorz,dx != 0 or dy != 0}
+        else
+            seen[mo] = {x,y,z,mo.x,mo.y,mo.z}
+        end
+    end
+    if leveltime == 140 then check(flying >= 50,"drawn flight tics "..flying) end
 end)

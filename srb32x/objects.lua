@@ -89,6 +89,9 @@ local function draw(mo)
             if mo.x32z == nil then mo.x32z = mo.z end
             if leveltime*30/TICRATE != (leveltime-1)*30/TICRATE
             and mo.x32z < mo.floorz+62*mo.scale then
+                -- Step from the cartridge height, not SRB2's own rise.
+                mo.z = mo.x32z
+                x32step(mo,leveltime)
                 mo.x32z = $+4*mo.scale
             end
             mo.x32rise,mo.z,mo.momz = leveltime,mo.x32z,0
@@ -194,6 +197,7 @@ local function animal(mo)
         end
     end
     if leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return true end
+    x32step(mo)
     local s = mo.x32animal
     s.wait = $-1
     if s.wait then return end

@@ -425,6 +425,7 @@ local function sign(mo)
     local age = leveltime-mo.x32start
     local step = age*30/TICRATE
     if step == (age-1)*30/TICRATE then return end
+    x32step(mo,age)
     mo.z = $+mo.momz
     mo.momz = $-F/2
     if mo.z <= mo.floorz then

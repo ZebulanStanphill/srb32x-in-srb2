@@ -392,6 +392,7 @@ local function stabber(mo,s)
         jet.flags2 = $|MF2_DONTDRAW
     end
     P_MoveOrigin(jet,mo.x-36*cos(mo.angle),mo.y-36*sin(mo.angle),mo.z+(hurl and 72 or 36)*F)
+    x32follow(jet,mo)
 end
 addHook("MobjDeath",function(mo)
     local jet = mo.x32 and mo.x32.jet
@@ -612,7 +613,10 @@ for kind,def in pairs(bubbles) do
             P_RemoveMobj(mo)
             return true
         end
-        if not pause() then cartThink(mo,def) end
+        if not pause() then
+            x32step(mo)
+            cartThink(mo,def)
+        end
         return true
     end,kind)
 end
@@ -741,7 +745,10 @@ addHook("MobjThinker",function(mo)
         return true
     end
     mo.flags2 = $ & ~MF2_DONTDRAW
-    if not pause() then cartThink(mo,JUNK) end
+    if not pause() then
+        x32step(mo)
+        cartThink(mo,JUNK)
+    end
     return true
 end,MT_BOSSJUNK)
 
@@ -776,7 +783,10 @@ local function goop(mo, x, y, z, momx, momy)
 end
 addHook("MobjThinker",function(mo)
     if not campaign() or not mo.x32goop then return end
-    if not pause() then cartThink(mo,GOOP,goopLife) end
+    if not pause() then
+        x32step(mo)
+        cartThink(mo,GOOP,goopLife)
+    end
     return true
 end,MT_GOOP)
 -- The cartridge's goop is a pickup (MF_SPECIAL): a touch removes it even
@@ -968,6 +978,8 @@ addHook("MobjThinker",function(mo)
     if not campaign() or not mo.target or not mo.target.x32 then return end
     if leveltime*30/TICRATE & 1 then mo.flags2 = $|MF2_DONTDRAW
     else mo.flags2 = $ & ~MF2_DONTDRAW end
+    -- SRB2 places the exhaust behind the boss's game position each tic.
+    x32follow(mo,mo.target)
 end,MT_JETFUME1)
 
 -- Contact and damage can change states after an actor has already
@@ -1057,6 +1069,7 @@ addHook("PostThinkFrame",function()
         -- that already thought this tic before Sonic reached it catches up.
         if mo.valid and mo.x32late then
             mo.x32late = nil
+            x32step(mo,leveltime-1)
             cartThink(mo,SHIELD)
         end
         if mo.valid then contactFrame(mo) end
@@ -1075,6 +1088,7 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
         if contact then pending[#pending+1] = mo end
         if not boss and not mo.x32 and mo.health > 0 then mo.sprite,mo.frame = art,0 end
         if pause() then return true end
+        x32step(mo)
         mo.x32thought = leveltime
         if kind == MT_EGGSHIELD and mo.state == S_EGGSHIELDBREAK then
             -- A shattered shield keeps its hit point (player.lua). SRB2
@@ -1139,5 +1153,6 @@ for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_EGGMOBILE_FIRE}) do
         if not campaign() then return end
         if mo.type == MT_ARROW or mo.type == MT_TURRETLASER then pending[#pending+1] = mo end
         if pause() then return true end
+        x32step(mo)
     end,kind)
 end
