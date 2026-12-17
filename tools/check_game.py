@@ -35,7 +35,7 @@ VARIANTS = {
 VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "shields",
            "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "chaincap", "chaincap-stock")
 REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "camera-auto", "springs",
-            "bosses", "progress")
+            "bosses", "progress", "sstages")
 
 
 def cases():
@@ -62,6 +62,10 @@ def cases():
     yield "credits", [("XC", 15)], ["emerald masks passed"]
     yield "creditskip", [("XC", 3000)], ["creditskip passed"]
     yield "route", [("X6", 4000)], ["route failures = 0"]
+    # SRB2's own special stages from MAP01 and the 32X ones from MAPX1,
+    # also with the level pack alone and loaded second.
+    yield "sstages", [("01", 4000)], ["sstages failures = 0"]
+    yield "sstages-levels", [("01", 4000)], ["sstages failures = 0"]
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]

@@ -5,6 +5,9 @@ local walls, outer, button, trap, rise, pressed
 local function campaign()
     return gamestate == GS_LEVEL and gamemap >= spstage_start and gamemap < spstage_start+7
 end
+-- The special stages, MAPY0-Y5. sstage_start points there only while a
+-- converted map is in play (see the level headers' RunSOC).
+local Y0 = M_MapNumber("Y0")
 
 -- P_SetupLevel runs two tics of thinkers before MapLoad, so forget the
 -- old level's capsule when a reload or a map change starts.
@@ -318,7 +321,7 @@ local function animation(kind, name, period, seq, selectFrame)
     local late = (mobjinfo[kind].flags & MF_SPRING) or kind == MT_STARPOST or kind == MT_GFZDEBRIS
     local function update(mo)
         if gamestate != GS_LEVEL or mo.health <= 0 then return end
-        if not campaign() and not (gamemap >= sstage_start and gamemap < sstage_start+6) then return end
+        if not campaign() and not (gamemap >= Y0 and gamemap < Y0+6) then return end
         -- Stop the engine from incrementing the PC sprite's frame counter.
         if mo.state == mo.info.spawnstate then mo.tics = -1 end
         if late then afterThink[mo] = draw else draw(mo) end

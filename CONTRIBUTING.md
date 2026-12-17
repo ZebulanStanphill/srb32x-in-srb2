@@ -29,6 +29,7 @@ The packs talk only through two globals, read with `rawget` so either pack works
 | Automatic camera | [camera.lua](srb32x/camera.lua) |
 | 32X Sonic’s ring scatter, pickup lockout and bubbles | [sonic.lua](srb32x/sonic.lua) |
 | Steam vents, special-stage timers, tokens and the Techno Hill 2 drop | [campaign.lua](srb32x/campaign.lua) |
+| Which maps count as special stages (the `RunSOC` lumps) | `STAGE_SOCS` and the level headers in [`__main__.py`](srb32x/__main__.py). Lua tests a map with `M_MapNumber("Y0")`, not `sstage_start`, which points at MAPY0 only while a converted map is loaded |
 | Castle Eggman chain paths and behavior | [geometry.py](srb32x/geometry.py) and [chains.lua](srb32x/chains.lua) |
 | Enemies | [enemies.lua](srb32x/enemies.lua) |
 | Drawing 30 Hz objects on every tic | [smooth.lua](srb32x/smooth.lua) |
@@ -209,6 +210,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `momentum` | after | Spilled rings and freed Flickies move by twice their momentum each cartridge tick (`p_base.c` P_XYMovement), and spilled rings bounce without friction. Flickies, a Buzz Bomber and a Deton must be drawn on the line between their cartridge positions and keep moving in flight on every tic, the one without a cartridge tick included |
 | `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage, its ring bonus, 32X Sonic’s continue icon frame and the return to the next act |
 | `route` | after | Techno Hill 3 without all six emeralds ends in the credits map. With five and a token it goes to the sixth special stage and from there to Castle Eggman 1, as it does directly with all six. Castle Eggman 1 ends in the credits. |
+| `sstages`, `sstages-levels`, `sstages-reversed` | after | A token in SRB2’s MAP01 leads to its NiGHTS special stage MAP50, which awards emerald 1 through the drone after the last mare and returns to MAP02. A token in MAPX1 leads to MAPY0, which returns to MAPX2. Through a return to the title, MAP01 with one emerald leads to MAP51. Each map checks `sstage_start` and `smpstage_start`: SRB2’s 50 and 60 in its own maps and on the title, MAPY0 in the converted ones |
 | `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 2,868, after their 4,915 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
 | `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
 
@@ -287,7 +289,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Demos | All 3,150 playback ticks, including player position, direction, pose, visibility, camera heading and each return to the title. Every robot stays on its recorded path. Each destroyed robot and collected ring or sphere must match a recorded one by tic and position, with the recorded kills, rings, spheres and score per demo. No skid dust or splashes appear |
 | Animated | Frame order, duration and mirroring through the longest flower cycle, monitor flicker, torches and pickups |
 | Actor cycles | Enemy timing and movement measured on cartridge ticks, from the game positions that `smooth.lua` keeps in `x32shown` while it draws an actor elsewhere. Each actor must be drawn on the line between its cartridge positions, and a Buzz Bomber further along on the tic after each full flight step. Covers Crawla and Spring Shell walk periods and steps, including `P_Move`’s 47000 diagonal, and Buzz aim and speed. Also covers fish jumps, the Egg Guard’s walk, anger and run, the Facestabber’s rev, hurl, brake and pain with its jet’s position and visibility, and the Robohood’s retreat, windup and recovery. It also follows the selected archer’s shot through impact, the complete turret burst and destruction, and Flicky releases from nine enemy types. |
-| Spheres | All six timers on dry ground, at the surface and underwater, the last sphere and jingle, and surplus tokens after emerald six |
+| Spheres | Each stage counts as SRB2’s special stage, all six timers on dry ground, at the surface and underwater, the last sphere and jingle, and surplus tokens after emerald six |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
 | Steam | Vent period, every frame of the 29-tick steam cycle and the 410-unit launch in Techno Hill |
 | Sounds | Enable sound effects. Check seven character slots and the underwater countdown with both characters. |

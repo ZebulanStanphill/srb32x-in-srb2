@@ -71,8 +71,11 @@ end,MT_STEAM)
 
 -- The 32X timer spends one extra tic when submerged. The host deducts
 -- five extra even at the surface, before ThinkFrame, and can end the stage.
+-- The map number, not sstage_start: the converted maps' headers point
+-- SRB2's special-stage range at MAPY0 only while they are in play.
+local Y0 = M_MapNumber("Y0")
 local function sphereStage()
-    return gamestate == GS_LEVEL and gamemap >= sstage_start and gamemap < sstage_start+6
+    return gamestate == GS_LEVEL and gamemap >= Y0 and gamemap < Y0+6
 end
 
 addHook("PlayerThink",function(p)
@@ -106,7 +109,7 @@ end)
 -- only within this pack, including any queued while earning emerald six.
 addHook("ThinkFrame", function()
     if (gamemap >= spstage_start and gamemap < spstage_start+7)
-    or (gamemap >= sstage_start and gamemap < sstage_start+6) then
+    or (gamemap >= Y0 and gamemap < Y0+6) then
         if (emeralds & 63) == 63 then token = 0 end
     end
 end)

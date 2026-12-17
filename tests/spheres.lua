@@ -9,9 +9,13 @@ local function check(ok,label)
         failed = $+1
     end
 end
+local Y0 = M_MapNumber("Y0")
 addHook("MapLoad",function()
-    stage,failed = gamemap-sstage_start+1,0
-    if quotas[stage] then emeralds = (1<<(stage-1))-1 end
+    stage,failed = gamemap-Y0+1,0
+    if not quotas[stage] then return end
+    emeralds = (1<<(stage-1))-1
+    -- The stage's header points SRB2's special-stage ranges here.
+    check(sstage_start == Y0 and smpstage_start == Y0 and G_IsSpecialStage(gamemap),"special stage")
 end)
 addHook("PlayerThink",function(p)
     if not quotas[stage] or leveltime < 4 or leveltime > 10 then return end
