@@ -60,7 +60,7 @@ The input can also be a raw `.32x` or `.bin` image or the original big-endian WA
 
 With rolling demos enabled, leave the title idle for 18 seconds. SRB2 cycles through Greenflower 1, Techno Hill 1 and the second special stage. After the third replay SRB2 runs its normal intro cycle. Each 30-second replay uses the ROM's controller recording. The 32X steers relative to its camera, so even small differences in camera movement change the route.
 
-For attract playback only, the converter supplements those inputs with player and camera tracks captured from v0.2a. The Lua hook corrects positions, angles and animation, and suppresses incidental damage. Objects and pickups still run in SRB2, so the HUD and enemy interactions can differ. These replays cannot serve as a test of playable physics.
+For attract playback only, the converter supplements those inputs with player, camera and robot tracks and the pickups and kills captured from v0.2a. The Lua hook corrects positions, angles and animation, and suppresses incidental damage. Sonic destroys the same Crawlas and Spring Shell and collects the same rings and spheres as the cartridge, at the same moment, with the same score. These replays cannot serve as a test of playable physics.
 
 ## Automatic OpenGL sky colors
 

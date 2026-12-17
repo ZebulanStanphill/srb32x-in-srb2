@@ -174,8 +174,10 @@ addHook("MobjThinker",function(jet)
     return true
 end,MT_STEAM)
 
+-- A title replay ends inside P_Ticker, which then finishes the tic with
+-- the level torn down (g_demo.c G_StopDemo), so check the game state first.
 local function canSpring(spring, mo)
-    return mo.player and mo.skin == "sonic32x" and spring.health and mo.health
+    return gamestate == GS_LEVEL and mo.player and mo.skin == "sonic32x" and spring.health and mo.health
         and not mo.player.spectator and not mo.player.powers[pw_carry]
         and not (mo.eflags & (MFE_SPRUNG|MFE_VERTICALFLIP))
         and not (spring.eflags & MFE_VERTICALFLIP)
@@ -856,8 +858,12 @@ addHook("PlayerThink", function(p)
     -- The cartridge's clearance check also runs while airborne.
     fitGap(p,mo)
     vertical(p, mo)
-    skid(p, mo)
-    splash(p, mo)
+    -- A title replay sets x32replay: its dust and splashes would come from
+    -- the host's own motion, not the recording's (demo.lua).
+    if not mo.x32replay then
+        skid(p, mo)
+        splash(p, mo)
+    end
     if p.pflags & PF_STARTDASH then
         mo.x32move = nil
         -- p_user.c:748 starts the charge at conveyor speed. SRB2's autobrake

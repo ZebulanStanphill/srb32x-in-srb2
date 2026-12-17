@@ -1,4 +1,7 @@
--- The converter prepends the recorded player and view positions at 35 Hz.
+-- The converter prepends the recorded player and view positions at 35 Hz,
+-- the objects each recording destroys or collects, with the 35 Hz tic
+-- that first shows the result: {tic, type, x, y, z, points}, and each
+-- robot's path: {type, {tic, x, y, z, angle, ...}} with a row per move.
 -- A native attract replay has a display player but no local console player.
 local function watching()
     return gamestate == GS_LEVEL and not multiplayer and not consoleplayer
@@ -11,6 +14,82 @@ local animations = {
     {3,SPR2_STND}, {4,SPR2_WAIT}, {6,SPR2_WALK}, {14,SPR2_RUN},
     {21,SPR2_ROLL}, {31,SPR2_SPNG}, {32,SPR2_FALL}
 }
+
+-- The host player is snapped to the captured route, but its own contacts
+-- and enemy positions differ slightly from the cartridge's. The recorded
+-- results replace those contacts: each event destroys or collects the
+-- nearest matching object, at the cartridge's tic and position.
+local scripted = false
+local function nearest(kind,x,y,z)
+    local best,distance = nil,128*FRACUNIT
+    for mo in mobjs.iterate() do
+        if mo.type == kind and mo.health > 0 then
+            local d = P_AproxDistance(mo.x-x,mo.y-y)+abs(mo.z-z)/4
+            if d < distance then best,distance = mo,d end
+        end
+    end
+    return best
+end
+-- p_inter.c P_KillMobj pays 100, 200, 500 and 1000 points along a chain.
+local chain = {[100]=0,[200]=1,[500]=2,[1000]=3}
+local function replayEvents(p,mo,list)
+    for _,e in ipairs(list) do
+        if e[1] > leveltime then break end
+        if e[1] == leveltime then
+            local F = FRACUNIT
+            local x,y,z = e[3]*F,e[4]*F,e[5]*F
+            local target = nearest(e[2],x,y,z)
+            if not target then
+            elseif target.flags & MF_ENEMY then
+                -- Burst where the cartridge's robot was hit.
+                P_SetOrigin(target,x,y,z)
+                if e[6] > 0 then
+                    p.scoreadd = chain[e[6]]
+                    P_KillMobj(target,mo,mo)
+                else
+                    P_KillMobj(target)
+                end
+            else
+                scripted = true
+                P_TouchSpecialThing(target,mo,false)
+                scripted = false
+            end
+        end
+    end
+end
+
+-- Robots move like the cartridge's, which chose its own random turns.
+-- Pair each path with the host object placed at its start.
+local driven = {}
+addHook("MapChange",function() driven = {} end)
+local function bind(list)
+    local F,claimed = FRACUNIT,{}
+    driven.bound = true
+    for _,r in ipairs(list) do
+        local path,best,distance = r[2],nil,64*FRACUNIT
+        for mo in mobjs.iterate() do
+            if mo.type == r[1] and mo.health > 0 and not claimed[mo] then
+                local d = P_AproxDistance(mo.x-path[2]*F,mo.y-path[3]*F)
+                if d < distance then best,distance = mo,d end
+            end
+        end
+        if best then
+            claimed[best] = true
+            driven[#driven+1] = {mo=best,path=path,at=1}
+        end
+    end
+end
+local function drive()
+    local F = FRACUNIT
+    for _,d in ipairs(driven) do
+        local mo,path = d.mo,d.path
+        if mo.valid and mo.health > 0 then
+            while path[d.at+5] and path[d.at+5] <= leveltime do d.at = $+5 end
+            P_MoveOrigin(mo,path[d.at+1]*F,path[d.at+2]*F,path[d.at+3]*F)
+            mo.angle = path[d.at+4]<<16
+        end
+    end
+end
 
 addHook("PostThinkFrame",function()
     local track = watching()
@@ -35,9 +114,33 @@ addHook("PostThinkFrame",function()
             break
         end
     end
+    -- p_user.c leaves an afterimage on every tick of a homing attack, and
+    -- the attack starts with the thok sound.
+    if row[11] == 1 then
+        if leveltime > 0 and track[leveltime][11] != 1 then S_StartSound(mo,sfx_thok) end
+        P_SpawnGhostMobj(mo)
+    end
+    if not driven.bound then bind(robots[G_BuildMapName(gamemap)]) end
+    drive()
+    replayEvents(p,mo,events[G_BuildMapName(gamemap)])
     P_TeleportCameraMove(camera,row[5]*F,row[6]*F,row[7]*F-camera.height/2)
     camera.angle,camera.aiming = row[8]<<16,row[9]<<16
     camera.momx,camera.momy,camera.momz = 0,0,0
+end)
+
+-- The recording's own second jumps start the homing attacks above. Keep the
+-- host from starting one of its own toward a differently placed target.
+addHook("PreThinkFrame",function()
+    if not watching() then return end
+    local p = displayplayer
+    if not (p.mo and p.mo.valid) then return end
+    -- The recordings never skid or splash (no MT_DUST or MT_SPLISH spawn in
+    -- the capture), and the host's motion would trigger both: player.lua
+    -- skips them for a replay.
+    p.mo.x32replay = true
+    if not P_IsObjectOnGround(p.mo) then
+        p.cmd.buttons = $ & ~BT_JUMP
+    end
 end)
 
 hud.add(function(v)
@@ -48,7 +151,19 @@ hud.add(function(v)
 end,"game")
 
 -- None of the three recordings enters a pain state. A differently timed
--- enemy contact in the host engine must not interrupt a recorded run.
+-- enemy contact in the host engine must not interrupt a recorded run, or
+-- destroy or collect anything the recording does not.
 addHook("ShouldDamage",function(mo)
     if watching() and mo == displayplayer.mo then return false end
 end,MT_PLAYER)
+addHook("PlayerCanDamage",function(p)
+    if watching() and p == displayplayer then return false end
+end)
+local recorded = {MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE}
+addHook("TouchSpecial",function(special,toucher)
+    if scripted or not watching() or toucher != displayplayer.mo then return end
+    if special.flags & (MF_ENEMY|MF_BOSS|MF_MONITOR) then return true end
+    for _,kind in ipairs(recorded) do
+        if special.type == kind then return true end
+    end
+end)
