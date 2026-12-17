@@ -374,8 +374,15 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
             movers = []
             converted = read_pwad(convert_map("X5", parts, {1:b"T", 2:b"M", 3:b"B"},
                                               {1:b"F", 255:b"F_SKY1"}, set(), movers=movers))
-            self.assertEqual(struct.unpack("<7H", converted["LINEDEFS"])[3], 0)
+            line, helper = struct.iter_unpack("<7H", converted["LINEDEFS"])
+            self.assertEqual(line[3], 0)
             self.assertEqual(movers, [f"{{0,{code},{8 << 14},{2 << 14},-15,{top}}}"])
+            # An idle Thwomp on the moved sector's own boundary makes SRB2
+            # interpolate both planes. Its tag matches no sector.
+            self.assertEqual(helper, (0, 1, 4, 251, 32767, 1, 2))
+            sides = list(struct.iter_unpack("<hh8s8s8sH", converted["SIDEDEFS"]))
+            self.assertEqual(sides[1:], [(0, 0, b"-\0\0\0\0\0\0\0", b"-\0\0\0\0\0\0\0",
+                                          b"-\0\0\0\0\0\0\0", 0)]*2)
 
     def test_shared_sky_patch(self):
         data = _patch([bytes([c, 255, c]) for c in (7, 8, 255, 0)])

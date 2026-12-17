@@ -23,6 +23,8 @@ INACTIVE_LINES = {
 # Its 6 kills on floor contact without SRB2's camera tilt. The cartridge
 # ignores 7 and 13, which SRB2 reads as a death pit and a ramp sector.
 # Special Stage 6 surrounds most of its spheres with a type 7 floor.
+# A tag no sector uses, for the idle thinkers below.
+IDLE_TAG = 32767
 FOF_LINES = {100, 105, 160, 170, 178, 179, 190}
 AMBUSH = 8
 FLOATING_ITEMS = {300, 312, 1706}  # ring, token, blue sphere
@@ -196,6 +198,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
     # P_SpawnSpecials gives these sectors' tagged targets a 3D floor. Its
     # top is the control sector's ceiling, drawn with the floor offsets.
     claimed = set()
+    # Sectors whose planes lifts.lua moves.
+    scripted = set()
     fof_controls = {sides[front][0] for (_, _, front, _), (_, code, _) in zip(lines, flags)
                     if code in FOF_LINES}
     for i, ((a, b, front, back), (bits, code, tag)) in enumerate(zip(lines, flags)):
@@ -257,6 +261,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                         top = max((sectors[m][1] for m in adjacent[n]), default=top)
                     movers.append(f"{{{n},{code},{up << 14},{down << 14},{sectors[n][0]+1},{top}}}")
                     claimed.add(n)
+                    scripted.add(n)
             else:
                 if back == 65535:
                     raise ValueError(f"{slot}: mover line {i} has no back sector")
@@ -270,6 +275,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                         movers.append(f"{{{n},{plane},{sides[front][0]},{sides[back][0]},"
                                       f"{speed},{delay},{timer}}}")
                 claimed.update(targets)
+                scripted.update(targets)
             code = 0
         if code == 60:
             claimed.update(n for n, sec in enumerate(sectors) if sec[-1] == tag)
@@ -287,6 +293,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                 high = min((h for h in heights if h > sector[0]), default=sectors[control][0])
                 platforms.append(f"{{{target},{low},{high},{2*dy+dx},{delay},"
                                  f"{int(bool(bits & 64))}}}")
+                scripted.add(target)
             code = 0
         if code == 120:
             control = sides[front][0]
@@ -340,6 +347,24 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         if horizon:
             action = 41
         linedefs += pack("<7H", a, b, bits, action, tag, front, back)
+
+    # SRB2 interpolates a plane between tics only while a native thinker
+    # registers it (r_fps.c R_CreateInterpolator_SectorPlane), and Lua
+    # cannot register one. Give each sector lifts.lua moves an idle Thwomp
+    # thinker, which registers both planes: its tag matches no sector, so
+    # P_AddFakeFloorsByLine adds no 3D floor and T_ThwompSector returns
+    # before it looks for players or moves anything. The extra line lies on
+    # one of the sector's own boundary lines, keeping its bounding box, and
+    # has that sector on both sides, so it blocks nothing. It has no segs,
+    # so it is never drawn.
+    for n in sorted(scripted):
+        a, b = next((a, b) for a, b, front, back in lines
+                    if sides[front][0] == n or back != 65535 and sides[back][0] == n)
+        helper = len(sides)
+        for _ in range(2):
+            actions[len(sides)] = (b"-", b"-", b"-")
+            sides.append((n, 0, 0, 0))
+        linedefs += pack("<7H", a, b, 4, 251, IDLE_TAG, helper, helper+1)
 
     # SRB2 applies 606 to every sector with the specified tag. Never
     # target tag zero (ordinary scenery). Preserve moving pools' tags,

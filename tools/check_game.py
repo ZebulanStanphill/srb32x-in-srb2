@@ -33,6 +33,8 @@ def cases():
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
     yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)]
+    yield "scrollers", [("X6", 150), ("X7", 150)], [
+        "scrollers MAPX6 moves ", "scrollers MAPX7 moves "]
     yield "belts", [("X4", 200), ("X5", 200)], ["belts MAPX4 failures = 0", "belts MAPX5 failures = 0"]
     yield "movers", [("X5", 700)] + [("X5", 300)]*3, [
         "movers steps 590 failures = 0"] + [f"movers crush {kind} " for kind in (61, 53, 54)]

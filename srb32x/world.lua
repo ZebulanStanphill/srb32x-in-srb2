@@ -54,8 +54,8 @@ local function victory(mo)
             floor.fofflags = $ & ~FOF_EXISTS
         end
     end
-    rise = outer.floorheight
-    button.floorheight = rise+16*F
+    rise = {base=outer.floorheight,tick=(leveltime-1)*30/TICRATE}
+    button.floorheight = rise.base+16*F
 end
 addHook("BossDeath",victory,MT_EGGMOBILE)
 addHook("BossDeath",victory,MT_EGGMOBILE2)
@@ -89,11 +89,13 @@ addHook("ThinkFrame",function()
         if trap and trap.valid then release() end
         return
     end
-    if outer.floorheight < rise+128*F then
-        if leveltime*30/TICRATE != (leveltime-1)*30/TICRATE then
-            outer.floorheight = $+2*F
-            button.floorheight = $+2*F
-        end
+    -- 2 units per cartridge tick, moved a little on every SRB2 tic: the
+    -- part of the next tick's rise that the 30 Hz clock has reached.
+    if outer.floorheight < rise.base+128*F then
+        local t = leveltime*30
+        local height = rise.base+min(128*F,2*F*(t/TICRATE-rise.tick)+2*F*(t%TICRATE)/TICRATE)
+        outer.floorheight = height
+        button.floorheight = height+16*F
         return
     end
     for p in players.iterate do
@@ -117,6 +119,9 @@ end)
 -- p_spec.c T_ScrollTex: special 249 lines add the first tagged sector's
 -- floor (X) and ceiling (Y) height to their front offsets every 30 Hz
 -- tick. The cartridge keeps 12-bit offsets, so wrap them the same way.
+-- The cartridge offsets advance on cartridge ticks. Between them, each
+-- wall shows the part of the next tick's scroll that the 30 Hz clock has
+-- reached, so it moves on every SRB2 tic instead of resting one in seven.
 local scrolling
 local function wrap(n) return ((n & 4095) ^^ 2048) - 2048 end
 addHook("MapLoad",function()
@@ -128,20 +133,29 @@ addHook("MapLoad",function()
         local line = lines[i]
         for sec in sectors.iterate do
             if sec.tag == line.tag then
-                table.insert(scrolling,{line.frontside,sec})
+                local side = line.frontside
+                table.insert(scrolling,{side,sec,side.textureoffset/F,side.rowoffset/F})
                 break
             end
         end
     end
 end)
 addHook("NetVars",function(net) scrolling = net(scrolling) end)
+-- P_SetupLevel runs two tics of thinkers before MapLoad.
+addHook("MapChange",function() scrolling = nil end)
 addHook("ThinkFrame",function()
-    if not scrolling or leveltime*30/TICRATE == (leveltime-1)*30/TICRATE then return end
+    if not scrolling then return end
+    local tick = leveltime*30/TICRATE != (leveltime-1)*30/TICRATE
+    local r = leveltime*30%TICRATE
     for _,entry in ipairs(scrolling) do
         local side,control = entry[1],entry[2]
         local x,y = control.floorheight/F,control.ceilingheight/F
-        if x then side.textureoffset = wrap(side.textureoffset/F+x)*F end
-        if y then side.rowoffset = wrap(side.rowoffset/F+y)*F end
+        if tick then
+            if x then entry[3] = wrap(entry[3]+x) end
+            if y then entry[4] = wrap(entry[4]+y) end
+        end
+        side.textureoffset = entry[3]*F+x*F/TICRATE*r
+        side.rowoffset = entry[4]*F+y*F/TICRATE*r
     end
 end)
 
