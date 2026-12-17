@@ -4,6 +4,8 @@
 -- shadow. The fourth tick restores the sky. Close strikes light the sky
 -- sectors fully, distant ones halfway (P_SpawnLightningStrike), and
 -- T_LightningFade then takes 6 per tick, starting with the strike's tick.
+-- The steps use cartridge light levels, and every sky sector shows the
+-- SRB2 level for its colormap row (x32light).
 local F = FRACUNIT
 local failed, sky, base, stepped, prev, normal = 0
 local strikes, watch = {close=0, distant=0}
@@ -13,8 +15,16 @@ local function fail(msg) failed = $+1 print("32X FAIL "..msg) end
 addHook("MapChange",function() sky = nil end)
 addHook("MapLoad",function()
     sky, watch, prev = nil, nil, nil
+    if not mapheaderinfo[gamemap].x32lightning then return end
     for sec in sectors.iterate do
-        if sec.ceilingpic == "F_SKY1" then sky, base = sec, sec.lightlevel break end
+        if sec.ceilingpic == "F_SKY1" then
+            -- BLUA treats a cartridge light of 0 as false.
+            if x32stormlight(sec) == nil then fail("sky sector "..#sec.." has no storm light") end
+            if not sky then sky, base = sec, x32stormlight(sec) end
+        end
+    end
+    if sky and sky.lightlevel != x32light(base) then
+        fail("sky light "..sky.lightlevel.." for cartridge "..base)
     end
 end)
 addHook("PreThinkFrame",function()
@@ -26,13 +36,16 @@ addHook("ThinkFrame",function()
     stepped = leveltime*30/TICRATE != (leveltime-1)*30/TICRATE
 end)
 addHook("PostThinkFrame",function()
+    if sky and sky.lightlevel != x32light(x32stormlight(sky)) then
+        fail("sky light "..sky.lightlevel.." for cartridge "..x32stormlight(sky))
+    end
     if not sky or leveltime < 140 then
-        prev = sky and sky.lightlevel
+        prev = sky and x32stormlight(sky)
         -- Know the normal sky for a strike on the first watched tic.
-        if sky and sky.lightlevel == base then normal = levelskynum end
+        if sky and prev == base then normal = levelskynum end
         return
     end
-    local light = sky.lightlevel
+    local light = x32stormlight(sky)
     if stepped then
         if light != max(base,prev-6) then
             -- A new strike, possibly during an earlier one.

@@ -30,6 +30,24 @@ AMBUSH = 8
 FLOATING_ITEMS = {300, 312, 1706}  # ring, token, blue sphere
 HORIZONTAL_SPRINGS = {558, 559}
 SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 7, 7: 0, 13: 0, 64: 64, 80: 80, 255: 0}
+# The cartridge is built with SIMPLELIGHT. Walls, flats and sprites use
+# colormap row (255-light)>>4 at any distance (r_local.h HWLIGHT), and
+# each row is about 1/16 darker. SRB2 darkens with distance in both
+# renderers, about twice as steeply below full light. Each entry is the
+# SRB2 level with the row's brightness on average over 96 to 1536 units,
+# for walls and floors in Software and OpenGL. See FEATURES.md.
+LIGHT_LEVELS = (255, 228, 214, 200, 192, 184, 176, 168, 160, 152, 144, 136, 128, 120, 108, 79)
+
+
+def light_level(level):
+    """SRB2 light level that matches a cartridge sector light."""
+    return LIGHT_LEVELS[(255 - level) >> 4]
+
+
+def sky_lights(parts):
+    """Cartridge light of each sky-ceiling sector, as P_SpawnLightningSpawner lists them."""
+    return [(n, sector[4]) for n, sector in enumerate(records(parts, "SECTORS", "<hh5Bx"))
+            if sector[3] == 255]
 
 
 def pwad(entries):
@@ -403,7 +421,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
 
     sector_data = bytearray()
     for floor, ceiling, f, c, light, code, tag in sectors:
-        sector_data += pack("<hh8s8sHHH", floor, ceiling, flats[f], flats[c], light,
+        sector_data += pack("<hh8s8sHHH", floor, ceiling, flats[f], flats[c], light_level(light),
                             translate(SECTOR_TYPES, "sector", code), tag)
 
     segs, subs, nodes = bsp(parts, vertices, lines)

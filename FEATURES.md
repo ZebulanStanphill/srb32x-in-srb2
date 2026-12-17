@@ -156,6 +156,25 @@ All 344 enemy and boss placements in the campaign use 32X sprites and [30 Hz beh
 
 Walls, floors, sprites and effects use the low-resolution cartridge artwork. The converter restores the display width of narrow sprites and applies the [32X renderer’s quarter turn](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L381-L410) to [34 floor and ceiling textures](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_main.c#L833-L869), including Techno Hill’s two directional pipe tops. Skies combine scanline gradients, Genesis tile planes and 32X bitmap layers. Castle Eggman and Special Stage 3 [select shadow mode](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/src-md/crt0.s#L1808-L1810) from their sky data, so their Genesis planes show at half brightness, as on the cartridge. The title has its own horizon. Eight sky windows in Greenflower Act 2 and Techno Hill Act 2 use solid boundaries with the sky visible beyond them. Solid overhangs keep the room’s light level. Techno Hill displays alternate between two static patterns or between static and Eggman.
 
+#### Lighting
+
+The cartridge is [built with `SIMPLELIGHT`](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/Makefile#L25). It shades [walls](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase6.c#L559-L574), [floors and ceilings](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L454-L456) and [sprites](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase3.c#L184-L197) with [one colormap row for every 16 light levels](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_local.h#L46-L50), whatever the distance, and it has no fake contrast on straight walls. Each of the 16 rows in the ROM's colormap is about 1/16 darker than the one before. SRB2 darkens with distance in both renderers ([Software](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/r_main.c#L913-L930), [OpenGL](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/hardware/hw_shaders.h#L71-L92)). Below full light, it darkens about twice as fast as the light level falls, so the cartridge levels used to look much darker. A Castle Eggman room at level 144 shows the palette at 61% brightness on the cartridge. In SRB2 it showed 34% on walls and 26% on floors 512 units away in Software, and 30% and 23% in OpenGL.
+
+The converter therefore gives each row the SRB2 level with the same average brightness over 96 to 1536 units, for walls and floors in both renderers (`LIGHT_LEVELS` in `geometry.py`). The 144 room now uses 176, at 62% on average, with 62% on walls and 51% on floors at 512 units in Software. Nearby surfaces are brighter than on the cartridge, and distant ones darker.
+
+| Cartridge light | Cartridge brightness | SRB2 level | SRB2 average before → after |
+| --- | --- | --- | --- |
+| 240–255 | 100% | 255 | 100% → 100% |
+| 224 | 95% | 228 | 94% → 95% |
+| 184 | 74% | 192 | 68% → 74% |
+| 160 | 68% | 184 | 50% → 68% |
+| 144 | 61% | 176 | 38% → 62% |
+| 112 | 49% | 160 | 15% → 50% |
+| 96 | 43% | 152 | 9% → 44% |
+| 0 | 5% | 79 | 3% → 5% |
+
+Lightning brightens and fades the sky sectors in the cartridge's levels, and each step shows the SRB2 level for its row. The black ceiling over the Techno Hill 3 arena is the cartridge's `~PIT` flat, a single black pixel that the 32X [fills as a solid color](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/r_phase7.c#L236-L241) without lighting. The map has no sky ceilings, so the cartridge shows no sky there either. Through the arena windows, the outer ring is lit at 0 to 144 and now shows dimly, as on the cartridge, where it used to be black.
+
 #### Shields and effects
 
 The five shields cycle through cartridge frames behind the character. After Force loses a hit, its orb [switches to the one-hit frames when its cycle next returns to the first frame](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_base.c#L885-L888). It flashes when it stops the player. 32X Sonic uses the cartridge’s shield actions, all with **Spin** while curled. Whirlwind gives one uncurled 12-unit jump and does nothing on a second **Jump**. Force stops horizontal motion but not a fall. Armageddon detonates even after a homing attack. Attraction has no dash. With the Elemental Shield, 32X Sonic dives at 28 units per cartridge tick and rebounds at full impact speed off enemies and monitors. Press **Spin** again during the rebound for another stomp. Hitting bare ground ends the dive without a hop or fire burst. Rolling leaves no fire trail. Other characters keep SRB2’s shield actions. The cartridge torch marks their damaging fire.
@@ -319,6 +338,7 @@ Collision timing, random enemy choices, boss sequences, audio mixing and lightin
 These differences are known:
 
 - SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds.
+- SRB2 still darkens surfaces with distance and adds its fake contrast to straight walls, so nearby surfaces look brighter than on the cartridge and distant ones darker. See [Lighting](#lighting).
 - Conveyors check the sectors under the player’s center and four corners. The cartridge checks the sectors on both sides of every line his box crosses, then his center. They agree everywhere except a 20-by-12-unit patch of Techno Hill 2 where an eastbound and a southbound belt meet beside a wall (sector 111, near x 8580, y −1880): the cartridge carries east there and the add-on south.
 - When a belt pins Sonic against a wall, the cartridge [adds the carry to his momentum and takes it off after the move]({B}p_user.c#L1897-L1899), which leaves him with backward momentum. Jumping or stepping off there throws him back. The add-on carries him separately, so he jumps straight up.
 - Lifts, moving floors, 3D floors and crushers keep the cartridge’s 30 Hz schedule but move on every SRB2 tic, along the straight line between the heights of the surrounding cartridge ticks. Every seventh tic they match the cartridge exactly. An end of travel that the cartridge reaches between SRB2 tics shows up to one slow end step short. SRB2 also crushes enemies under them. The cartridge only checks players.

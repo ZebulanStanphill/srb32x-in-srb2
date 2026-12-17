@@ -12,7 +12,7 @@ from . import art, thumbnails
 from .audio import audio, check_tools, music_id
 from .credits import cards
 from .demo import replays
-from .geometry import chain_paths, convert_map
+from .geometry import LIGHT_LEVELS, chain_paths, convert_map, sky_lights
 from .skies import build_skies, sky_id
 from .source import load, maps, metadata
 
@@ -141,6 +141,11 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     data = "local breakables = {\n" + ",\n".join(triggers) + "\n}\n"
     data += "local wallscrollers = {\n" + ",\n".join(scrolling) + "\n}\n"
     data += "local conveyors = {\n" + ",\n".join(belts) + "\n}\n"
+    data += "local lightlevels = {" + ",".join(map(str, LIGHT_LEVELS)) + "}\n"
+    # P_SpawnLightningSpawner keeps each sky sector's cartridge light.
+    storms = [f"MAP{SLOTS[name]}={{" + ",".join(f"{{{n},{level}}}" for n, level in sky_lights(stages[name]))
+              + "}" for name in SLOTS if "weather" in info[name]]
+    data += "local stormlights = {\n" + ",\n".join(storms) + "\n}\n"
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     files["Lua/objects.lua"] = (HERE/"objects.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"
