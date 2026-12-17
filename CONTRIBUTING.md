@@ -28,6 +28,7 @@ Edit the sources below and rebuild the pack to test your changes.
 | Shield layers, pickups and effects | [objects.lua](srb32x/objects.lua) |
 | Rising floors, moving floors and crushers | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
 | Conveyors and lightning | [world.lua](srb32x/world.lua), [geometry.py](srb32x/geometry.py) and [skies.py](srb32x/skies.py) |
+| Sector light levels | `LIGHT_LEVELS` in [geometry.py](srb32x/geometry.py) |
 | Level objects and title animation | [world.lua](srb32x/world.lua) |
 | Special-stage thumbnail cameras | [thumbnails.py](srb32x/thumbnails.py) and [thumbnails.lua](srb32x/thumbnails.lua) |
 | Added level-title glyphs | `TITLE_GLYPHS` in [art.py](srb32x/art.py) |
@@ -75,7 +76,7 @@ python3 -m unittest -v
 SRB32X_INPUT=/path/to/SRB32X_v0.2a.zip python3 -m unittest -v
 ```
 
-The first command runs synthetic codec, geometry, and PK3 ordering tests. The second also builds the real archive and checks map coverage, start flags, BSP counts, visibility table sizes, exits, music, sphere availability, sky alignment, Techno Hill gradient coverage, water isolation and narrow sprite dimensions. When FFmpeg includes libopus, the archive tests also check Opus loop points and the Vorbis 1-up effect.
+The first command runs synthetic codec, geometry, light level and PK3 ordering tests. The second also builds the real archive and checks map coverage, sector light levels against the ROM's colormap, start flags, BSP counts, visibility table sizes, exits, music, sphere availability, sky alignment, Techno Hill gradient coverage, water isolation and narrow sprite dimensions. When FFmpeg includes libopus, the archive tests also check Opus loop points and the Vorbis 1-up effect.
 
 ### Running SRB2 checks
 
@@ -198,7 +199,7 @@ These cases load after the pack and compare map and object behavior with a simul
 | --- | --- |
 | `belts` | Techno Hill conveyors carry Sonic at the cartridge speed of twice the line’s length per cartridge tick, carry nothing else, leave no momentum behind and stop carrying in the air |
 | `movers` | A Techno Hill 2 crusher, two moving floors and a moving FOF step for step against `p_floor.c` and `p_ceilng.c`, including their easing and delays. Sonic stands in the crusher, on the FOF and on a floor under a lowered ceiling. He must die on the first step that leaves him less than 48 units while the plane keeps its schedule. |
-| `lightning` | Castle Eggman 1 strikes: the sector brightness, the close and distant sky flash sequences and the return to the normal sky |
+| `lightning` | Castle Eggman 1 strikes: the cartridge light steps of every sky sector and the SRB2 level each one shows, the close and distant sky flash sequences and the return to the normal sky |
 | `physics` | Objects the cartridge moves itself. In the Greenflower pool: small and extra-large bubbles rising and drifting tick by tick, a bubble leaving at the surface, eight medium bubbles splitting into signed small ones and the spawner’s 14-tick rhythm. In Greenflower Act 3: the Eggmobile’s two wreck pods for 30 ticks. In Techno Hill Act 3: Egg Slimer’s pinch phase from the pain tick through the stop, the first spray, every bounce branch and step, eight goops per fall, the goop flight and landing, removal on touch, refused during the pain hop and in the last tic of the [23-tick lockout](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L56-L62) after it and accepted in the first tic past it, timed so that the lockout lasts 27 tics, no tank wreckage and no goop after his defeat. In Castle Eggman Act 1: a shattered guard shield’s flight and 15-tick lifetime, counting the tick of the shatter |
 
 ### Switching renderers

@@ -18,11 +18,36 @@ from srb32x.art import chunk as png_chunk
 from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
                           percussion, song_layout, split_music)
 from srb32x.demo import inputs, poses
-from srb32x.geometry import chain_paths, convert_map, expand_reject, signed12
+from srb32x.geometry import LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, signed12
 from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
 from srb32x.thumbnails import read_png, render, thumbnail
+
+
+def srb2_brightness(level, distance, wall, opengl):
+    """Approximate SRB2 2.2.15 brightness factor for a sector light.
+
+    Software follows r_main.c's scalelight and zlight tables at 90 degrees.
+    Each COLORMAP row is close to 1/32 darker. OpenGL follows the
+    GLSL_DOOM_COLORMAP shader with its wall and floor fudges."""
+    if opengl:
+        start, scale = (1.05, 2.2) if wall else (1.06, 1.15)
+        row = max((15 - min(15, level/17)) * 4 * start
+                  - 160 / (min(127, distance/16) + 1) * 0.5 * scale, (155 - level) * 0.26)
+        return 1 - min(31, max(0, int(row // 1) + 0.5)) / 32
+    start = (31 - (level >> 3)) * 2
+    if wall:
+        dim = min(47, int(5120 / distance)) // 2
+    else:
+        dim = 160 // (min(127, int(distance) >> 4) + 1) // 2
+    return 1 - max(0, min(31, start - dim)) / 32
+
+
+def mean_brightness(level):
+    distances = [96 * 16 ** (k/23) for k in range(24)]
+    return sum(srb2_brightness(level, d, wall, gl) for d in distances
+               for wall in (True, False) for gl in (False, True)) / (4*len(distances))
 
 
 def read_pwad(data):
@@ -290,6 +315,20 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         with self.assertRaises(ValueError):
             expand_reject(b"\x00", 4)
 
+    def test_light_levels(self):
+        # r_local.h HWLIGHT: one colormap row for every 16 light levels,
+        # each about 1/16 darker, at any distance.
+        self.assertEqual(len(LIGHT_LEVELS), 16)
+        self.assertEqual([light_level(n) for n in (255, 240, 239, 184, 144, 112, 0)],
+                         [255, 255, 228, 192, 176, 160, 79])
+        self.assertEqual(list(LIGHT_LEVELS), sorted(set(LIGHT_LEVELS), reverse=True))
+        for row, level in enumerate(LIGHT_LEVELS):
+            cartridge = 1 - row/16
+            self.assertAlmostEqual(mean_brightness(level), cartridge, delta=0.035)
+            if 4 <= row <= 12:
+                # SRB2 used to show the cartridge levels about half as bright.
+                self.assertLess(mean_brightness(255 - 16*row - 8), cartridge - 0.1)
+
     def test_map_expansion(self):
         self.assertEqual(signed12(0xfff), -1)
         data = {
@@ -316,7 +355,7 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(list(struct.iter_unpack("<hhHHH", lumps["THINGS"])),
                          # The cartridge floats rings at z 0 by 24 units; SRB2 does that via Ambush.
                          [(1, 2, 90, 1, 0), (6, 7, 0, 300, 9)])
-        self.assertEqual(struct.unpack_from("<H", lumps["SECTORS"], 22)[0], 0x2000)
+        self.assertEqual(struct.unpack_from("<HH", lumps["SECTORS"], 20), (200, 0x2000))
         self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
         self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
         self.assertEqual(struct.unpack_from("<HH", lumps["SEGS"], 20), (1, 2))
@@ -729,6 +768,31 @@ class DemoTests(unittest.TestCase):
         self.assertNotIn("BonusType", soc)
         self.assertIn(b"MAPX6={18,19,22,", files["Lua/world.lua"])
         self.assertIn(b"MAPX7={0,40,621}", files["Lua/world.lua"])
+        # Every sector shows the SRB2 level for its cartridge colormap row.
+        # Lightning steps through the cartridge levels of the sky sectors.
+        self.assertIn(b"local lightlevels = {" + ",".join(map(str, LIGHT_LEVELS)).encode() + b"}\n",
+                      files["Lua/world.lua"])
+        storms = dict(re.findall(r"(MAP..)=[{]([{][0-9,{}]*[}])[}]\n",
+                                 files["Lua/world.lua"].decode().split("local stormlights = {")[1]))
+        self.assertEqual(set(storms), {"MAPX7"})
+        for name, slot in SLOTS.items():
+            rom = list(struct.iter_unpack("<hh5Bx", stages[name]["SECTORS"].read()))
+            sectors = read_pwad(files[f"Maps/MAP{slot}.wad"])["SECTORS"]
+            self.assertEqual([light for light, in struct.iter_unpack("<20xH4x", sectors)],
+                             [light_level(sector[4]) for sector in rom], slot)
+            if slot == "X7":
+                skies = [(n, sector[4]) for n, sector in enumerate(rom) if sector[3] == 255]
+                self.assertGreater(len(skies), 100)
+                self.assertEqual(storms["MAPX7"], ",".join(f"{{{n},{light}}}" for n, light in skies))
+        # SH-2 texel pairs: each row the cartridge selects darkens the
+        # palette by close to 1/16, as LIGHT_LEVELS assumes.
+        colormap = lookup["COLORMAP"].read()
+        luma = [(0.299*r + 0.587*g + 0.114*b)/255 for r, g, b in struct.iter_unpack("3B", palette)]
+        lit = [i for i in range(256) if luma[i] > 0.15]
+        for row in range(16):
+            pairs = [colormap[row*512 + 2*(i ^ 128):][:2] for i in lit]
+            ratio = sum((luma[a]+luma[b])/2/luma[i] for i, (a, b) in zip(lit, pairs)) / len(lit)
+            self.assertAlmostEqual(ratio, 1 - row/16, delta=0.02)
         # Belts carry twice the control line's dx/dy per cartridge tick.
         self.assertIn(b"MAPX4={[58]={4,0},[72]={0,4},", files["Lua/world.lua"])
         self.assertIn(b"[20]={0,8},", files["Lua/world.lua"])

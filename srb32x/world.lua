@@ -191,24 +191,38 @@ addHook("NetVars",function(net)
     walls = breakables[G_BuildMapName(gamemap)]
 end)
 
+-- The converter prepends lightlevels, SRB2's level for each 32X colormap
+-- row (geometry.py LIGHT_LEVELS), and the cartridge light of each sky
+-- sector in maps with weather.
+local function light(level) return lightlevels[((255-level)>>4)+1] end
+rawset(_G,"x32light",light)
+
 -- p_tick.c weather 1: random close and distant strikes brighten every
 -- sky sector, then T_LightningFade dims them by 6 per tick. SRB2's
 -- storm would also add rain and its own thunder. For three ticks of each
 -- strike, skies.lua shows one of the converter's flash skies: 1 and 2 are
 -- the distant brightness steps, 3 and 4 the close ones without shadow.
+-- The steps use the cartridge's light levels. Each sector shows the
+-- matching SRB2 level.
 local storm
 local function flash(n) rawset(_G,"x32skyflash",n) end
+-- The cartridge light of a sky sector during a storm, for tests.
+rawset(_G,"x32stormlight",function(sec)
+    for _,sky in ipairs(storm and storm.skies or {}) do
+        if sky[1] == sec then return sky[3] end
+    end
+end)
 addHook("MapChange",function() flash(nil) end)
 addHook("MapLoad",function()
     storm = nil
     flash(nil)
     local info = mapheaderinfo[gamemap]
-    if not (info and info.x32lightning) then return end
+    local skies = stormlights[G_BuildMapName(gamemap)]
+    if not (info and info.x32lightning and skies) then return end
     storm = {count=0,fading=false,skies={}}
-    for sec in sectors.iterate do
-        if sec.ceilingpic == "F_SKY1" then
-            table.insert(storm.skies,{sec,sec.lightlevel})
-        end
+    for _,sky in ipairs(skies) do
+        -- Sector, base and current cartridge light.
+        table.insert(storm.skies,{sectors[sky[1]],sky[2],sky[2]})
     end
 end)
 addHook("NetVars",function(net)
@@ -226,8 +240,8 @@ addHook("ThinkFrame",function()
         if count == 8 then
             storm.fading = true
             for _,sky in ipairs(storm.skies) do
-                local sec = sky[1]
-                sec.lightlevel = close and 255 or (255+sec.lightlevel)>>1
+                sky[3] = close and 255 or (255+sky[3])>>1
+                sky[1].lightlevel = light(sky[3])
             end
         end
         if close and count == 5 then S_StartSound(nil,sfx_litng1) end
@@ -241,9 +255,10 @@ addHook("ThinkFrame",function()
     if not storm.fading then return end
     local lit = false
     for _,sky in ipairs(storm.skies) do
-        local sec,base = sky[1],sky[2]
-        sec.lightlevel = max(base,sec.lightlevel-6)
-        lit = $ or sec.lightlevel > base
+        local base = sky[2]
+        sky[3] = max(base,sky[3]-6)
+        sky[1].lightlevel = light(sky[3])
+        lit = $ or sky[3] > base
     end
     storm.fading = lit
 end)
