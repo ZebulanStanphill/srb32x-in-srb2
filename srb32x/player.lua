@@ -1,6 +1,31 @@
 local HZ = 30
 local shortLock = (HZ/4)*TICRATE/HZ
 
+-- 32X Sonic's frame hooks run as one list per phase. The level pack
+-- (SL_SRB32X) runs these lists from its Lua/32X.lua, where the single
+-- pack ran them between its world and enemy hooks, whichever pack loads
+-- first. Without the level pack, this pack runs them itself. The level
+-- pack also reaches the character through this table (steam vents, goop
+-- pickups and the Greenflower visitor).
+local frames = {PreThinkFrame={},ThinkFrame={},PostThinkFrame={},PlayerThink={}}
+local sonic = {frames=frames}
+rawset(_G,"x32sonic",sonic)
+for _,phase in ipairs({"PreThinkFrame","ThinkFrame","PostThinkFrame","PlayerThink"}) do
+    local list = frames[phase]
+    addHook(phase,function(p)
+        if rawget(_G,"x32level") then return end
+        for _,fn in ipairs(list) do fn(p) end
+    end)
+end
+local function frame(phase,fn) table.insert(frames[phase],fn) end
+
+-- Converted acts (MAPX1-X7), whose world hooks the level pack runs.
+-- False on every other map and without the level pack.
+local function act()
+    local level = rawget(_G,"x32level")
+    return level and level.act()
+end
+
 -- SRB2 routes jump, roll, dash, pain etc. through S_SKIN. These events
 -- have no skin slot. Only redirect sounds emitted by 32X Sonic himself.
 freeslot("sfx_x32ngs","sfx_x32wdj","sfx_x32dwn","sfx_x323b","sfx_x3235","sfx_x3243")
@@ -8,7 +33,7 @@ local playerSounds = {
     [sfx_ngskid]=sfx_x32ngs, [sfx_wdjump]=sfx_x32wdj, [sfx_dwnind]=sfx_x32dwn,
     [sfx_drown]=sfx_x323b, [sfx_shldls]=sfx_x3235, [sfx_s3k43]=sfx_x3243
 }
-addHook("PostThinkFrame",function()
+frame("PostThinkFrame",function()
     for p in players.iterate do
         local mo = p.mo
         if not mo or not mo.valid or mo.skin != "sonic32x" then continue end
@@ -36,8 +61,11 @@ end
 -- P_LookForTarget only visits blockmap cells within 512 units
 -- (p_user.c:993-1039). Skip anything farther first: the approximate
 -- distance of an object across the map overflows and turns negative.
+-- The guard and shield targets need the level pack's Egg Guard routines,
+-- so other maps keep SRB2's own pick of the shield.
 local function cartTarget(mo, target)
     local reach = 512*FRACUNIT
+    local guards = act()
     local function distance(t)
         local dx,dy,dz = t.x-mo.x,t.y-mo.y,t.z-mo.z
         if abs(dx) >= reach or abs(dy) >= reach or abs(dz) >= reach then return nil end
@@ -48,6 +76,8 @@ local function cartTarget(mo, target)
     for t in mobjs.iterate() do
         if isChain(t) then
             if not t.tracer then continue end
+        elseif not guards then
+            continue
         elseif t.type == MT_EGGGUARD then
             -- An unshielded guard is shootable, so SRB2 already finds it.
             if t.health <= 0 or t.flags & MF_SHOOTABLE then continue end
@@ -122,57 +152,15 @@ local function advanceVertical(mo, j, gravity)
     j.expected = mo.momz + (mo.momz == 0 and 2 or 1)*gravity
 end
 
--- Techno Hill gas jets fire once when the first steam frame starts.
--- The cartridge uses seven two-tic frames and a fifteen-tic pause.
--- SRB2 normally checks contact for two tics and applies 20 units at 35 Hz.
-local function ventMap()
-    return gamestate == GS_LEVEL and gamemap >= spstage_start+3 and gamemap <= spstage_start+5
+-- Techno Hill's steam vents (level pack, Lua/32X.lua) launch 32X Sonic
+-- at 20 units per cartridge tick, sampled like a jump.
+function sonic.steam(mo)
+    mo.state = S_PLAY_FALL
+    local j = {v=20*FRACUNIT,left=TICRATE,remainder=0,cut=true}
+    mo.x32jump,mo.x32ground,mo.x32shell = j,false,nil
+    advanceVertical(mo,j,P_GetMobjGravity(mo))
+    j.launch = mo.momz
 end
-
-addHook("MapThingSpawn",function(jet)
-    if ventMap() then
-        jet.flags = ($ & ~MF_SPECIAL)|MF_NOGRAVITY
-        jet.tics = -1
-    end
-end,MT_STEAM)
-
-addHook("MobjThinker",function(jet)
-    if not ventMap() then return end
-    local time = leveltime*HZ/TICRATE
-    -- At the first recorded input the cartridge has already run its
-    -- four-second level intro. Spawn tics are randomized to one or two.
-    if not jet.x32burst then
-        jet.x32burst = 27+P_RandomKey(2)-(4*HZ+1)%29
-    end
-    local phase = (time+29-jet.x32burst)%29
-    jet.frame = min(6,phase/2)
-    if phase >= 14 then jet.flags2 = $|MF2_DONTDRAW
-    else jet.flags2 = $ & ~MF2_DONTDRAW end
-    if time < jet.x32burst then return true end
-    jet.x32burst = $+29
-    S_StartSound(jet,P_RandomKey(8) and jet.info.painsound or jet.info.deathsound)
-    for p in players.iterate do
-        local mo = p.mo
-        if not mo or not mo.valid or not mo.health or p.spectator or P_PlayerInPain(p)
-        or mo.z < jet.z or mo.z > jet.z+8*FRACUNIT
-        or P_AproxDistance(mo.x-jet.x,mo.y-jet.y) > jet.radius+mo.radius then continue end
-        P_ResetPlayer(p)
-        if mo.skin == "sonic32x" then
-            mo.state = S_PLAY_FALL
-            local j = {v=20*FRACUNIT,left=TICRATE,remainder=0,cut=true}
-            mo.x32jump,mo.x32ground,mo.x32shell = j,false,nil
-            advanceVertical(mo,j,P_GetMobjGravity(mo))
-            j.launch = mo.momz
-        else
-            -- The vent fires on the cartridge's cycle. Its push on other
-            -- characters is SRB2's own (p_inter.c:413-433).
-            mo.eflags = $|MFE_SPRUNG
-            mo.momz = P_MobjFlip(jet)*FixedMul(jet.info.mass,FixedSqrt(FixedMul(jet.scale,mo.scale)))
-            if p.panim != PA_FALL then mo.state = S_PLAY_FALL end
-        end
-    end
-    return true
-end,MT_STEAM)
 
 -- A title replay ends inside P_Ticker, which then finishes the tic with
 -- the level torn down (g_demo.c G_StopDemo), so check the game state first.
@@ -271,8 +259,11 @@ end)
 -- at half speed. The shield keeps its hit point and its MF_SPECIAL, so
 -- the shattered shield can be hit, blocked from the front and shattered
 -- again: p_inter.c:378-381 restarts S_EGGSHIELDBREAK's TICRATE/2 and
--- relaunches it at 3 units along its facing and 4 up.
+-- relaunches it at 3 units along its facing and 4 up. The level pack's
+-- shield thinker moves the shattered shield (enemies.lua), so other maps
+-- keep SRB2's own contact for every character.
 addHook("TouchSpecial",function(shield,mo)
+    if not act() then return end
     local broken = shield.state == S_EGGSHIELDBREAK
     if mo.skin != "sonic32x" then
         -- SRB2 has no contact with a shattered shield.
@@ -372,7 +363,7 @@ end)
 -- Markers are scenery, and SRB2 names their player only after spawning.
 local markers = {}
 addHook("MobjSpawn",function(marker) markers[#markers+1] = marker end,MT_LOCKON)
-addHook("PostThinkFrame",function()
+frame("PostThinkFrame",function()
     for i,marker in ipairs(markers) do
         local p = marker.valid and marker.drawonlyforplayer
         if p and p.mo and p.mo.valid and p.mo.skin == "sonic32x" then
@@ -448,7 +439,7 @@ end
 
 -- Give the host normal forward input for facing, animation, autobrake and
 -- landing. The synced command heading already carries the camera direction.
-addHook("PreThinkFrame",function()
+frame("PreThinkFrame",function()
     for p in players.iterate do
         local cmd,mo = p.cmd,p.mo
         if p.exiting and mo and mo.valid and mo.skin == "sonic32x" then
@@ -484,7 +475,7 @@ addHook("SpinSpecial",function(p)
 end)
 
 -- Curl as descent starts, before the next tick processes jump input.
-addHook("ThinkFrame", function()
+frame("ThinkFrame", function()
     for p in players.iterate do
         local mo = p.mo
         if not (mo and mo.valid and mo.skin == "sonic32x") then continue end
@@ -769,7 +760,7 @@ end,MT_PLAYER)
 -- Sonic's own move has already carried him a whole tic at SRB2's launch.
 -- Put him where the 30 Hz hop is 30/35 of a tick in instead. A hit after
 -- his move, from an enemy's own thinker, starts the hop with the next tic.
-addHook("PostThinkFrame",function()
+frame("PostThinkFrame",function()
     for p in players.iterate do
         local mo = p.mo
         if not (mo and mo.valid) or mo.x32hurtz == nil then continue end
@@ -814,14 +805,14 @@ addHook("PlayerSpawn",function(p)
     p.x32homing = nil
     if p.mo and p.mo.valid then p.mo.x32skin = p.mo.skin end
 end)
-addHook("PlayerThink",function(p)
+frame("PlayerThink",function(p)
     local mo = p.mo
     if not (mo and mo.valid) or mo.x32skin == mo.skin then return end
     for _,field in ipairs(cartFields) do mo[field] = nil end
     mo.x32skin,p.x32homing = mo.skin,nil
 end)
 
-addHook("PlayerThink", function(p)
+frame("PlayerThink", function(p)
     local mo = p.mo
     if not (mo and mo.valid and mo.skin == "sonic32x") then return end
     -- The cartridge homes for 2*TICRATE*2 of its 30 Hz ticks.
@@ -836,7 +827,8 @@ addHook("PlayerThink", function(p)
         mo.x32carried = nil
         if p.cmd.buttons & BT_JUMP and active(p,mo) and not P_IsObjectOnGround(mo) then
             curl(p,mo)
-            if gamemap == spstage_start+6 then
+            local level = rawget(_G,"x32level")
+            if level and level.castle() then
                 -- SRB2 doubles every component of the chain's displacement.
                 -- The 32X doubles only Y and Z. The chain already moves at
                 -- host rate, so convert Z back for the cartridge gravity step.
@@ -944,7 +936,7 @@ local function nextPose(p,mo,sprite)
     return SPR2_WALK,speed > 20*unit and 1 or (speed > 10*unit and 2 or (speed > 4*unit and 3 or 4))
 end
 
-addHook("PostThinkFrame",function()
+frame("PostThinkFrame",function()
     for p in players.iterate do
         local mo = p.mo
         if not mo or not mo.valid or mo.skin != "sonic32x" then continue end
@@ -980,7 +972,9 @@ local ghostTics = {[SPR2_ROLL]=1, [SPR2_RUN]=1, [SPR2_SPIN]=1, [SPR2_WALK]=4,
     [SPR2_FALL]=2, [SPR2_WAIT]=8, [SPR2_EDGE]=12, [SPR2_STND]=105}
 local ghosts = {}
 addHook("MapChange",function() ghosts = {} end)
-addHook("PlayerThink",function(p)
+-- A player joining a netgame needs the list to remove the same ghosts.
+addHook("NetVars",function(net) ghosts = net(ghosts) end)
+frame("PlayerThink",function(p)
     local mo = p.mo
     if not (mo and mo.valid and mo.skin == "sonic32x" and mo.health) or p.spectator
     or mo.sprite != SPR_PLAY or not step() then return end
@@ -1001,7 +995,7 @@ addHook("PlayerThink",function(p)
         tics=ghostTics[ghost.sprite2], length=lengths[ghost.sprite2] or 1}
     ghosts[#ghosts+1] = ghost
 end)
-addHook("PostThinkFrame",function()
+frame("PostThinkFrame",function()
     -- PlayerThink runs before leveltime advances.
     local now = (leveltime-1)*HZ/TICRATE
     for i = #ghosts,1,-1 do
@@ -1015,74 +1009,3 @@ addHook("PostThinkFrame",function()
         end
     end
 end)
-
--- The 32X timer spends one extra tic when submerged. The host deducts
--- five extra even at the surface, before ThinkFrame, and can end the stage.
-local function sphereStage()
-    return gamestate == GS_LEVEL and gamemap >= sstage_start and gamemap < sstage_start+6
-end
-
-addHook("PlayerThink",function(p)
-    if not sphereStage() or p.spectator or p.exiting or not p.nightstime then return end
-    local flags = p.mo.eflags
-    local protection = (flags & MFE_TOUCHLAVA) and SH_PROTECTFIRE or SH_PROTECTWATER
-    if flags & (MFE_TOUCHWATER|MFE_UNDERWATER) and not (p.powers[pw_shield] & protection) then
-        p.nightstime = $+5
-    end
-    if flags & MFE_UNDERWATER then p.nightstime = $-1 end
-end)
-
--- The cartridge switches straight to the jingle on the last sphere.
--- Leave the award and exit to the engine, without the NiGHTS orbit.
-addHook("MobjSpawn",function(mo)
-    if sphereStage() then mo.flags2 = $|MF2_DONTDRAW end
-end,MT_GOTEMERALD)
-
--- Award the short cartridge jingle on a successful sphere collection.
-local previousEmeralds
-addHook("MapLoad", function() previousEmeralds = emeralds end)
-addHook("ThinkFrame", function()
-    if sphereStage() and previousEmeralds != nil and emeralds > previousEmeralds then
-        S_StopSoundByID(nil,sfx_cgot)
-        S_ChangeMusic("32CHAO", false)
-    end
-    previousEmeralds = emeralds
-end)
-
--- SRB2 expects seven stages. The demo has six, so clear surplus tokens
--- only within this pack, including any queued while earning emerald six.
-addHook("ThinkFrame", function()
-    if (gamemap >= spstage_start and gamemap < spstage_start+7)
-    or (gamemap >= sstage_start and gamemap < sstage_start+6) then
-        if (emeralds & 63) == 63 then token = 0 end
-    end
-end)
-
--- Techno Hill Act 2 uses a cartridge-only executor to drop the block
--- over its turret. Its front row offset is an absolute destination.
-local drop
-addHook("MapLoad", function() drop = nil end)
-addHook("LinedefExecute", function(line)
-    drop = {tag = line.tag, height = line.frontside.rowoffset}
-end, "X32DROP")
-
-addHook("ThinkFrame", function()
-    if not drop then return end
-    local done = true
-    for sec in sectors.iterate do
-        if sec.tag == drop.tag and sec.floorheight > drop.height then
-            sec.floorheight = max(drop.height, sec.floorheight - 8*FRACUNIT)
-            done = false
-        end
-    end
-    if done then
-        drop = nil
-        for mo in mobjs.iterate() do
-            if mo.type == MT_TURRET and mo.health > 0 then
-                P_KillMobj(mo)
-                break
-            end
-        end
-    end
-end)
-addHook("NetVars", function(net) drop = net(drop) end)

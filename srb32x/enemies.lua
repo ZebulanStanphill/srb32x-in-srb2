@@ -617,83 +617,6 @@ for kind,def in pairs(bubbles) do
     end,kind)
 end
 
--- 32X Sonic's bubbles, spawned as the cartridge does. Each SRB2 source
--- has the same rule for any character, at its own rate:
--- p_user.c:1547-1556 (P_MovePlayer) breathes once per tick underwater: a
--- small bubble when P_Random()%16 is 0, otherwise a medium one when
--- P_Random()%96 is 0, at the base plus the hitbox height over 1.25, 31
--- units curled or in pain (p_user.c:1482-1487) and 48 otherwise. SRB2's
--- P_DoBubbleBreath has the same odds, but on every tic.
--- p_mobj.c:863-938 (P_MobjCheckWater): crossing into water outside the
--- shallows while falling spills one bubble per whole unit of falling
--- speed, at most eight, each medium when P_Random() < 32 and thrown down
--- at a sixteenth of that speed. Leaving the water spills none. SRB2 spills
--- two per unit, up to 128, a quarter of them medium, both ways.
-local function native(mo)
-    for p in players.iterate do
-        local pm = p.mo
-        if not (pm and pm.valid and pm.skin == "sonic32x") then continue end
-        if mo.x == pm.x and mo.y == pm.y and mo.z == pm.z+FixedDiv(pm.height,5*(F/4)) then
-            return "breath"
-        end
-        local dx,dy,dz = abs(mo.x-pm.x),abs(mo.y-pm.y),mo.z-pm.z
-        if pm.x32wet != nil and pm.x32wet != (pm.eflags & MFE_UNDERWATER != 0)
-        and dx <= 255*F/8 and dy <= 255*F/8 and dz >= 0 and dz <= 255*F/4
-        and dx % (F/8) == 0 and dy % (F/8) == 0 and dz % (F/4) == 0 then
-            return "splash"
-        end
-    end
-end
-local own = false
-for _,kind in ipairs({MT_SMALLBUBBLE,MT_MEDIUMBUBBLE}) do
-    addHook("MobjSpawn",function(mo)
-        if campaign() and not own then mo.x32native = native(mo) end
-    end,kind)
-end
--- The cartridge's signed >>. BLUA's >> is unsigned.
-local function shift(v, bits)
-    local d = 1<<bits
-    if v >= 0 then return v/d end
-    return -((d-1-v)/d)
-end
-local function bubble(x,y,z,kind)
-    own = true
-    local b = P_SpawnMobj(x,y,z,kind)
-    own = false
-    return b
-end
-addHook("PostThinkFrame",function()
-    if not campaign() then return end
-    -- The thinkers that just ran saw leveltime-1.
-    local tick = (leveltime-1)*30/TICRATE != (leveltime-2)*30/TICRATE
-    for p in players.iterate do
-        local mo = p.mo
-        if not (mo and mo.valid and mo.skin == "sonic32x") then continue end
-        local wet = mo.eflags & MFE_UNDERWATER != 0
-        local was = mo.x32wet
-        mo.x32wet = wet
-        if p.spectator or p.playerstate != PST_LIVE then continue end
-        local j = mo.x32jump
-        local momz = j and j.v or mo.momz*TICRATE/30
-        if was == false and wet and momz < 0 and mo.watertop-mo.floorz > 24*F then
-            for i=1,min(8,abs(shift(momz,16))) do
-                local r = {}
-                for k=0,5 do r[k] = P_RandomByte() end
-                local b = bubble(mo.x+(r[1]<<13)*((r[2] & 1) and 1 or -1),
-                    mo.y+(r[3]<<13)*((r[4] & 1) and 1 or -1),mo.z+(r[5]<<14),
-                    r[0] < 32 and MT_MEDIUMBUBBLE or MT_SMALLBUBBLE)
-                if b and b.valid then b.momz = shift(momz,4) end
-            end
-        end
-        if tick and wet then
-            local height = (P_PlayerInPain(p) or p.pflags & (PF_SPINNING|PF_JUMPED)) and 31 or 48
-            local z = mo.z+FixedDiv(height*F,5*(F/4))
-            if not (P_RandomByte()%16) then bubble(mo.x,mo.y,z,MT_SMALLBUBBLE)
-            elseif not (P_RandomByte()%96) then bubble(mo.x,mo.y,z,MT_MEDIUMBUBBLE) end
-        end
-    end
-end)
-
 -- p_enemy.c:1648-1680 A_BubbleSpawn, every 7 ticks on alternate frames,
 -- with SRB2's own 8 tics and extra-large window replaced.
 local spawnBubble = function(mo)
@@ -789,40 +712,13 @@ end,MT_GOOP)
 -- takes one off each tick after that, so pickups resume 23 cartridge
 -- ticks after the landing tick. SRB2's 105-tic timer allows them 26 tics
 -- after it, up to a tic early.
--- This lockout is 32X Sonic's own. Other characters keep SRB2's
--- P_CanPickupItem, for the goop as well.
-local PICKUP_LOCK = (90-1) - (90/4)*3
--- player_t fields outlive the player's object. leveltime restarts with
--- every map load, including a death reload, so a landing tic left over
--- from the previous map would refuse pickups until leveltime passed it.
-addHook("PlayerSpawn",function(p) p.x32inpain,p.x32landed = nil,nil end)
-addHook("PlayerThink",function(p)
-    if not (p.mo and p.mo.valid) then return end
-    local pain = P_PlayerInPain(p)
-    -- The pain state ended during the previous tic's thinkers.
-    if p.x32inpain and not pain then p.x32landed = leveltime-1 end
-    p.x32inpain = pain
-end)
-local function canPickup(p)
-    if not p.mo.health or P_PlayerInPain(p) or p.x32inpain then return false end
-    local landed = p.x32landed
-    return landed == nil or landed >= leveltime
-        or leveltime*30/TICRATE - landed*30/TICRATE >= PICKUP_LOCK
-end
-local function cartPlayer(mo)
-    return mo.player and mo.skin == "sonic32x"
-end
--- p_inter.c:205 and 417 refuse rings, tokens, spheres, fling rings and
--- air bubbles with the same lockout. SRB2's own lockout never ends later.
-for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE,MT_EXTRALARGEBUBBLE}) do
-    addHook("TouchSpecial",function(special,toucher)
-        if campaign() and cartPlayer(toucher) and not canPickup(toucher.player) then return true end
-    end,kind)
-end
+-- 32X Sonic's own lockout comes from the character pack (sonic.lua).
+-- Other characters keep SRB2's P_CanPickupItem, for the goop as well.
 addHook("ShouldDamage",function(mo,inflictor)
     if not (campaign() and inflictor and inflictor.valid and inflictor.x32goop and mo.player) then return end
-    if cartPlayer(mo) and canPickup(mo.player)
-    or not cartPlayer(mo) and P_CanPickupItem(mo.player,false) then
+    local sonic = mo.skin == "sonic32x" and rawget(_G,"x32sonic")
+    if sonic and sonic.canPickup(mo.player)
+    or not sonic and P_CanPickupItem(mo.player,false) then
         inflictor.x32spent = true
     end
 end,MT_PLAYER)

@@ -18,6 +18,14 @@ from .source import load, maps, metadata
 
 HERE = Path(__file__).parent
 DEFAULT_MUSIC_CODEC = "vorbis"
+# SRB2's add-on prefixes: C for a character, S for single-player levels
+# and L for Lua. Load both for the campaign, or the character on any map.
+CHARACTER_PACK = "CL_SRB32X-Sonic.pk3"
+LEVEL_PACKS = {"vorbis": "SL_SRB32X.pk3", "opus": "SL_SRB32X-Opus.pk3"}
+# Lua files in load order. The level pack's 32X.lua runs the character
+# pack's frame hooks where the single pack ran them (campaign.lua).
+CHARACTER_LUA = {"Lua/player.lua": "player.lua", "Lua/camera.lua": "camera.lua",
+                 "Lua/sonic.lua": "sonic.lua"}
 COURSE = ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06", "MAP10"]
 SPECIAL = [f"MAP{i}" for i in range(60, 66)]
 SLOTS = {**{name: f"X{i}" for i, name in enumerate(COURSE, 1)},
@@ -40,8 +48,9 @@ TitlePicsY = 8
 SPStage_Start = X1
 SStage_Start = Y0
 SMPStage_Start = Y0
+"""
 
-Character
+CHARACTER = """Character
 SkinName = sonic32x
 PicName = X32CHAR
 DisplayName = 32X Sonic
@@ -160,8 +169,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     data = "local paths = {\n" + "".join(
         f"    [{i}]={{" + ",".join(map(str, path)) + "},\n" for i, path in paths.items()) + "}\n"
     files["Lua/chains.lua"] = data.encode() + (HERE/"chains.lua").read_bytes()
-    files["Lua/32X.lua"] = (HERE/"player.lua").read_bytes()
-    files["Lua/camera.lua"] = (HERE/"camera.lua").read_bytes()
+    files["Lua/32X.lua"] = (HERE/"campaign.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
     # Reuse the title backdrop's empty play area behind the full-screen cards.
     files["Maps/MAPXC.wad"] = convert_map("XC", stages["MAP30"], walls, flats, warnings, [])
@@ -175,13 +183,36 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     art.interface(lookup, files, palette, SLOTS)
     build_skies(lookup, palette, files, stages, info, SLOTS)
     audio(lumps, files, music_codec)
-    # S_SKIN must precede its animation lumps and follow the global sprites.
     graphics = {}
     art.sprites(lumps, graphics, palette, patches)
     files.update((k, v) for k, v in graphics.items() if not k.startswith("Skins/"))
-    files["Skins/32X/S_SKIN"] = (HERE/"S_SKIN").read_bytes()
-    files.update((k, v) for k, v in graphics.items() if k.startswith("Skins/"))
-    return files, warnings
+    character = split(files, graphics)
+    return files, character, warnings
+
+
+def split(files, graphics):
+    """Move 32X Sonic out of the level files into the character pack's.
+
+    The character takes his skin, portrait, Lua and every sound that S_SKIN
+    or his Lua names. A sound the level Lua also names stays in both packs,
+    so each works alone."""
+    character = {"SOC/32XSONIC.soc": CHARACTER.encode()}
+    lua = {path: (HERE/name).read_bytes() for path, name in CHARACTER_LUA.items()}
+    skin = (HERE/"S_SKIN").read_bytes()
+
+    def sounds(text):
+        names = re.findall(r'"sfx_(\w+)"', text) + re.findall(r"^DS\w+ = DS(\w+)$", text, re.M)
+        return {f"Sounds/DS{name.upper()}.wav" for name in names} & files.keys()
+    own = sounds(b"".join([skin, *lua.values()]).decode())
+    shared = sounds(b"".join(v for k, v in files.items() if k.startswith("Lua/")).decode())
+    for key in sorted(own):
+        character[key] = files[key] if key in shared else files.pop(key)
+    character["Graphics/X32CHAR.png"] = files.pop("Graphics/X32CHAR.png")
+    character.update(lua)
+    # S_SKIN must precede its animation lumps.
+    character["Skins/32X/S_SKIN"] = skin
+    character.update((k, v) for k, v in graphics.items() if k.startswith("Skins/"))
+    return character
 
 
 def write_pk3(files, output):
@@ -208,7 +239,9 @@ def _write_zip(files, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="v0.2a ZIP, 32X ROM or big-endian WAD")
-    parser.add_argument("-o", "--output", type=Path, default=Path("build/SCL_SRB32X.pk3"))
+    parser.add_argument("-o", "--output", type=Path, default=Path("build"), metavar="DIR",
+                        help=f"directory for {CHARACTER_PACK} and {LEVEL_PACKS['vorbis']}, "
+                             f"or {LEVEL_PACKS['opus']} with Opus music (default: %(default)s)")
     parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
                         help="music encoding (default: %(default)s for cross-platform playback)")
     parser.add_argument("--engine", type=Path,
@@ -217,27 +250,36 @@ def main():
                         help="directory with srb2.pk3 (default: the executable's, or Resources in a macOS app)")
     parser.add_argument("--inspect", action="store_true", help="list maps without writing files")
     args = parser.parse_args()
+    if not args.inspect:
+        if args.output.suffix.lower() == ".pk3":
+            parser.error(f"-o names a directory: the converter writes {CHARACTER_PACK} "
+                         f"and {LEVEL_PACKS[args.music_codec]} there")
+        if args.output.exists() and not args.output.is_dir():
+            parser.error(f"{args.output} is not a directory")
     try:
         lumps = load(args.source)
         if args.inspect:
             for name, fields in metadata(lumps).items():
                 print(name, "-> MAP" + SLOTS.get(name, "??"), fields["title"], fields["music"])
             return
-        if args.output.resolve() == args.source.resolve() or args.output.suffix.lower() != ".pk3":
-            parser.error("choose a separate .pk3 output file")
+        levels_path = args.output / LEVEL_PACKS[args.music_codec]
+        character_path = args.output / CHARACTER_PACK
         check_tools(args.music_codec)
-        files, warnings = build(lumps, args.music_codec)
+        files, character, warnings = build(lumps, args.music_codec)
         if args.engine:
-            # The ROM has no special-stage pictures. Photograph a draft.
+            # The ROM has no special-stage pictures. Photograph a draft of
+            # the level pack with stock Sonic.
             palette = next(l for l in lumps if l.name == "PLAYPALS").read()[:768]
             with tempfile.TemporaryDirectory() as temp:
                 draft = Path(temp) / "draft.pk3"
                 write_pk3(files, draft)
                 files.update(thumbnails.render(args.engine, draft, palette, SLOTS, args.engine_data))
-        write_pk3(files, args.output)
+        write_pk3(character, character_path)
+        write_pk3(files, levels_path)
         for warning in sorted(warnings):
             print(warning, file=sys.stderr)
-        print(f"Built {args.output} ({len(files)} files, {len(SLOTS)} source maps + credits)")
+        print(f"Built {character_path} ({len(character)} files, 32X Sonic)")
+        print(f"Built {levels_path} ({len(files)} files, {len(SLOTS)} source maps + credits)")
     except (OSError, ValueError, KeyError, IndexError, struct.error, zipfile.BadZipFile) as exc:
         parser.error(f"conversion failed: {exc}")
     except Exception as exc:

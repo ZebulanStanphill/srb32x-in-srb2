@@ -15,7 +15,7 @@ local expected = {
     MAPX4={kills=1,rings=15,spheres=0,score=100},
     MAPY1={kills=0,rings=20,spheres=35,score=0},
 }
-local index,last,track = 0,-1,nil
+local index,last,track,skin = 0,-1,nil,nil
 local list,matched,stats,robotsAlive = nil,{},nil,{}
 local function fail(why) print("32X FAIL "..order[index].." "..why) end
 
@@ -30,7 +30,7 @@ addHook("MapLoad",function()
         for _,k in ipairs({"kills","rings","spheres","score"}) do
             if stats[k] != want[k] then fail(k.." "..stats[k].." expected "..want[k]) end
         end
-        print("32X demo "..order[index].." 1050 kills "..stats.kills.." rings "..stats.rings
+        print("32X demo "..order[index].." 1050 "..skin.." kills "..stats.kills.." rings "..stats.rings
             .." spheres "..stats.spheres.." score "..stats.score)
         track = nil
     end
@@ -65,10 +65,11 @@ addHook("MobjDeath",function(mo)
 end)
 
 -- The recordings never skid, charge a spindash or run through water, so
--- the host's own motion must not raise dust or splashes.
+-- the host's own motion must not raise dust or splashes. A stock
+-- character standing in for 32X Sonic keeps SRB2's own effects.
 for _,kind in ipairs({MT_SPINDUST,MT_SPLISH}) do
     addHook("MobjSpawn",function(mo)
-        if track and gamestate == GS_LEVEL then
+        if track and gamestate == GS_LEVEL and skin == "sonic32x" then
             fail("host effect "..mo.type.." at "..leveltime)
         end
     end,kind)
@@ -92,12 +93,19 @@ addHook("PostThinkFrame",function()
     last = t
     local r,p = track[t+1],displayplayer
     local m,F = p.mo,FRACUNIT
+    skin = m.skin
     local frame = poses[1]
     for _,v in ipairs(poses) do if r[10] >= v[1] then frame = v end end
+    -- Without the character pack, SRB2's default character plays the
+    -- recordings in its own frames (demo.lua).
+    local number = r[10]-frame[1]
+    if m.skin != "sonic32x" and frame[2] != SPR2_STND then
+        number = $%skins[m.skin].sprites[frame[2]].numframes
+    end
     if m.x != r[1]*F or m.y != r[2]*F or m.z != r[3]*F
     or p.drawangle != r[4]<<16 or camera.angle != r[8]<<16
     or m.sprite != SPR_PLAY or m.sprite2 != frame[2]
-    or m.frame & FF_FRAMEMASK != r[10]-frame[1] or m.flags2 & MF2_DONTDRAW then
+    or m.frame & FF_FRAMEMASK != number or m.flags2 & MF2_DONTDRAW then
         print("32X FAIL "..order[index].." demo pose "..t)
     end
     stats.rings,stats.score = p.rings,p.score

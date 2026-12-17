@@ -6,6 +6,8 @@ local auto = PF_ANALOGMODE|PF_DIRECTIONCHAR
 local views = {{},{}}
 local boss
 local deadzone = {CV_FindVar("joy_deadzone"),CV_FindVar("joy_deadzone2")}
+local sonic = rawget(_G,"x32sonic") -- player.lua
+local function frame(phase,fn) table.insert(sonic.frames[phase],fn) end
 
 local function enabled(p,cam)
     if gamestate != GS_LEVEL or not leveltime or not consoleplayer or not p or not cam.chase
@@ -15,9 +17,10 @@ local function enabled(p,cam)
     return mo and mo.valid and mo.skin == "sonic32x" and not (mo.flags2 & MF2_TWOD)
 end
 
+-- p_setup.c:516-518 focuses on the map's first Eggmobile or Egg Slimer,
+-- on any map. Of the converted maps only the two boss acts have one.
 addHook("MapLoad",function()
     views,boss = {{},{}},nil
-    if gamemap != spstage_start+2 and gamemap != spstage_start+5 then return end
     for mo in mobjs.iterate() do
         if mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2 then
             boss = mo
@@ -26,8 +29,9 @@ addHook("MapLoad",function()
     end
 end)
 
--- Greenflower's postgame visitor uses the cartridge's boss focus.
-addHook("MobjSpawn",function(mo) boss = mo end,MT_XMBROWN)
+-- Greenflower's postgame visitor uses the cartridge's boss focus
+-- (st_main.c:615). The level pack's secrets.lua spawns it.
+function sonic.focus(mo) boss = mo end
 
 -- Techno Hill 2's 221 lines point the chase camera toward a marker.
 -- They never switch to looking through the marker as SRB2's 422 does.
@@ -69,7 +73,7 @@ addHook("PlayerCmd",function(p,cmd)
     if not v.center then cmd.angleturn = cam.angle>>16 end
 end)
 
--- Keep a submerged player visible through the pack's opaque pools.
+-- Keep a submerged player visible through the converted acts' opaque pools.
 local function poolCamera(mo,cam)
     if not mo.health or not (mo.eflags & MFE_UNDERWATER)
         or mo.z+mo.height > mo.watertop or mo.eflags & MFE_VERTICALFLIP then return end
@@ -114,7 +118,8 @@ local function after(p,cam,v)
     if v.mo != mo then
         v.mo,v.x,v.y,v.pitch,v.still = mo,cam.x,cam.y,cam.aiming,0
     end
-    if gamemap >= spstage_start and gamemap < spstage_start+7 then poolCamera(mo,cam) end
+    local level = rawget(_G,"x32level")
+    if level and level.act() then poolCamera(mo,cam) end
     local stopped = scale*30/(16*TICRATE)
     if turn or p.cmd.forwardmove or p.cmd.sidemove or p.cmd.buttons & BT_CUSTOM1
     or abs(p.rmomx) > stopped
@@ -161,12 +166,12 @@ local function after(p,cam,v)
     cam.aiming = v.pitch
 end
 
-addHook("PreThinkFrame",function()
+frame("PreThinkFrame",function()
     before(displayplayer,camera,views[1])
     if splitscreen then before(secondarydisplayplayer,camera2,views[2]) end
 end)
 
-addHook("PostThinkFrame",function()
+frame("PostThinkFrame",function()
     after(displayplayer,camera,views[1])
     if splitscreen then after(secondarydisplayplayer,camera2,views[2]) end
 end)
