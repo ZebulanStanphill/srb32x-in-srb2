@@ -68,8 +68,9 @@ end,"game")
 -- Castle Eggman 1. Techno Hill 3 carries no tokens, but a special stage
 -- entered from it returns to the same choice.
 local origin
+local Y0 = M_MapNumber("Y0")
 addHook("MapLoad",function()
-    if not (gamemap >= sstage_start and gamemap < sstage_start+6) then
+    if not (gamemap >= Y0 and gamemap < Y0+6) then
         origin = gamemap
     end
 end)
@@ -77,7 +78,7 @@ addHook("NetVars",function(net) origin = net(origin) end)
 
 addHook("ThinkFrame",function()
     if gamestate != GS_LEVEL or origin != spstage_start+5 or (emeralds & 63) != 63 then return end
-    if gamemap == spstage_start+5 or (gamemap >= sstage_start and gamemap < sstage_start+6) then
+    if gamemap == spstage_start+5 or (gamemap >= Y0 and gamemap < Y0+6) then
         -- Signs and the capsule exit through SRB2, which reads this override.
         G_SetCustomExitVars(spstage_start+6)
     end
