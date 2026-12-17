@@ -18,7 +18,7 @@ from srb32x.art import chunk as png_chunk
 from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
                           percussion, song_layout, split_music)
 from srb32x.demo import inputs, poses
-from srb32x.geometry import LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, signed12
+from srb32x.geometry import LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
@@ -103,9 +103,11 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(gradient(table, 9)[-1], bytes([74, 74, 255]))
 
     def test_cartridge_flat_rotation(self):
-        # Asymmetric pixels distinguish a quarter turn from a transpose.
+        # Asymmetric pixels distinguish a clockwise quarter turn from the
+        # opposite turn and from a transpose. The ROM's top-left texel
+        # ends up top-right, as a frozen-camera probe of the cartridge shows.
         for index in (7, 46, 77, 78, 108):
-            self.assertEqual(flat_rows(index, b"abcdefghi"), [b"cfi", b"beh", b"adg"])
+            self.assertEqual(flat_rows(index, b"abcdefghi"), [b"gda", b"heb", b"ifc"])
         for index in (9, 76, 79, 80):
             self.assertEqual(flat_rows(index, b"abcdefghi"), [b"abc", b"def", b"ghi"])
         with self.assertRaises(ValueError):
@@ -482,8 +484,41 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
                 self.assertEqual(z.namelist()[2], "Skins/32X/S_SKIN")
 
 
+# P_LoadSidedefs reads text, not textures, from the sidedefs of these
+# specials, and the last linedef that uses a sidedef sets its special.
+TEXT_SPECIALS = {4, 9, 14, 15, 331, 332, 333, 334, 335, 336, 413, 414, 425, 434, 442, 443,
+                 447, 455, 459, 461, 463, 606}
+
+
 @unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
 class DemoTests(unittest.TestCase):
+    def check_cartridge_walls(self, slot, source, m):
+        """Every texture a cartridge sidedef names survives into SRB2."""
+        cart_sides = records(source, "SIDEDEFS", "<HBBH")
+        cart_textures = records(source, "SIDETEX", "BBB")
+        lines = list(struct.iter_unpack("<7H", m["LINEDEFS"]))
+        names = [struct.unpack_from("<8s8s8s", m["SIDEDEFS"], i*30+4)
+                 for i in range(len(m["SIDEDEFS"])//30)]
+        special = {}
+        for line in lines:
+            for side in line[5:]:
+                if side != 65535:
+                    special[side] = line[3]
+        checked = 0
+        for i, (_, _, *cart) in enumerate(records(source, "LINEDEFS", ">4H")):
+            for cart_side, side in zip(cart, lines[i][5:]):
+                if cart_side == 65535:
+                    continue
+                top, mid, bottom = cart_textures[cart_sides[cart_side][1]]
+                got = [name.rstrip(b"\0") for name in names[side]]
+                for index, name in ((top, got[0]), (bottom, got[1]), (mid, got[2])):
+                    if index:
+                        self.assertEqual(name, b"XW%03d" % index, f"MAP{slot} line {i}")
+                        checked += 1
+                if top or mid or bottom:
+                    self.assertNotIn(special[side], TEXT_SPECIALS, f"MAP{slot} line {i}")
+        self.assertTrue(checked)
+
     def check_track_lengths(self, lumps, files, rate):
         drums = drum_bank(lumps)
         for lump in lumps:
@@ -808,6 +843,7 @@ class DemoTests(unittest.TestCase):
         # Continuous mover: 16-unit line, 4 units at most, no delay.
         self.assertIn(b"{424,0,642,586,262144,0,0}", files["Lua/lifts.lua"])
         self.assertIn("NextLevel = Credits", soc.split("Level XC\n")[1])
+        self.assertIn("SkyNum = 3230", soc.split("Level XC\n")[1])
         self.assertNotIn("CreditsCutscene", soc)
         self.assertIn("MAPXC", read_pwad(files["Maps/MAPXC.wad"]))
         self.assertIn("Music/O_32CRED.ogg", files)
@@ -825,9 +861,10 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(soc.count("WarningTitle = true"), 2)
         self.assertEqual(soc.count("SpecialStageSpheres"), 6)
         self.assertEqual(soc.count("SpecialStageTime"), 6)
-        for slot in SLOTS.values():
+        for source_name, slot in SLOTS.items():
             m = read_pwad(files[f"Maps/MAP{slot}.wad"])
             self.assertEqual(next(iter(m)), "MAP"+slot)
+            self.check_cartridge_walls(slot, stages[source_name], m)
             self.assertEqual(len(m["SSECTORS"])//4, 1+len(m["NODES"])//28)
             sectors = len(m["SECTORS"]) // 26
             self.assertEqual(len(m["REJECT"]), (sectors*sectors+7)//8)
@@ -840,9 +877,16 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(set(water), {i for i, (tag,) in enumerate(tags) if tag in tints})
             self.assertFalse(any(line[3] in (121, 123) for line in lines))
             if slot in ("X2", "X5"):
-                windows = {252} if slot == "X2" else {343, 436, 464, 708, 828, 838, 860}
+                # R_WallEarlyPrep shows sky through every closed sky sector,
+                # including 583 behind an upper texture in Techno Hill 2.
+                windows = {252} if slot == "X2" else {343, 436, 464, 583, 708, 828, 838, 860}
                 horizons = {sides[r[5]][0] for r in lines if r[3] == 41}
                 self.assertEqual(horizons, windows)
+                # From inside, every window edge is a one-sided horizon,
+                # so no other room shows through it.
+                for _, _, _, line, side, _ in struct.iter_unpack("<6H", m["SEGS"]):
+                    if sides[lines[line][5+side]][0] in windows:
+                        self.assertEqual((lines[line][3], side, lines[line][6]), (41, 0, 65535))
                 for index in windows:
                     low, high = struct.unpack_from("<hh", m["SECTORS"], index*26)
                     self.assertLess(low, high)
@@ -859,6 +903,21 @@ class DemoTests(unittest.TestCase):
                     if name == b"X32FOCUS":
                         focus.append((action, tag, duration))
                 self.assertCountEqual(focus, [(443, 69, 256), (443, 81, 0), (443, 81, -1)])
+                # The executors are undrawn copies of their walls. Their
+                # triggers run every line of the control sector, as
+                # P_LinedefExecute does on the cartridge.
+                drawn = len(stages["MAP05"]["LINEDEFS"].read()) // 8
+                copies = [line for line in lines if line[3] == 443]
+                self.assertEqual(len(copies), 4)
+                for a, b, _, _, _, side, back in copies:
+                    self.assertEqual(back, 65535)
+                    walls = [line for line in lines[:drawn] if line[:2] == (a, b)]
+                    self.assertEqual(len(walls), 1)
+                    self.assertEqual(walls[0][3], 0)
+                    self.assertEqual(sides[walls[0][5]], sides[side])
+                for i in (619, 1711, 2959, 4188):
+                    self.assertTrue(lines[i][2] & 1024)
+                    self.assertEqual(lines[i][3] // 100, 3)
             if slot == "X2":
                 self.assertEqual(len(water), 20)
                 self.assertIn(b"#40A0FFM", m["SIDEDEFS"])

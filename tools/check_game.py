@@ -61,6 +61,8 @@ def cases():
     ):
         yield name, [(m, ticks) for m in maps], [
             f"{marker} MAP{m} {t}" for m in maps for t in ((8, 90) if name == "enemies" else ("",))]
+    every = CAMPAIGN + SPECIAL + ["XT", "XC"]
+    yield "provenance", [(m, 64) for m in every], [f"provenance MAP{m} " for m in every]
     yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 540)], [
         "cycles MAPX1", "cycles MAPX5", "cycles MAPX7"]
     yield "rebound-stock", [("X1", 90)], ["stock rebound failures = 0"]
@@ -141,6 +143,17 @@ def run(args, name, maps, markers, home, env, log_name):
         data = script.read_bytes() + b"\n" + source
         script = home / (kind+"check.lua")
         script.write_bytes(data)
+    if kind == "provenance":
+        names, errors = art_names(args)
+        if errors:
+            return errors
+        tables = [f"local {key} = {{{','.join(f'[{n!r}]=true' for n in sorted(v))}}}"
+                  for key, v in names.items()]
+        walls = map_walls(args.pack)
+        tables.append(f"local SIDES = {{{','.join(f'{k}={v!r}' for k, v in sorted(walls.items()))}}}")
+        data = "\n".join(tables).encode() + b"\n" + script.read_bytes()
+        script = home / "provenancecheck.lua"
+        script.write_bytes(data)
     files = [args.pack, script]
     if maps:
         # Count game tics, not console frames: under load SRB2 runs several
@@ -172,6 +185,65 @@ def run(args, name, maps, markers, home, env, log_name):
         cmd += ["+quit"]
     log, code = launch(args, log_name, home, files, cmd, env)
     return check_output(log, markers, code)
+
+
+def art_names(args):
+    """Texture, flat and patch names of the pack and srb2.pk3, and the pack's sprite frames.
+
+    A converted name must never also exist in srb2.pk3, so SRB2 can only
+    resolve it to the cartridge art and the pack never alters vanilla maps."""
+    def names(path):
+        found = {"Textures": set(), "Flats": set(), "Patches": set(), "TEXTURES": set()}
+        frames = set()
+        with zipfile.ZipFile(path) as archive:
+            for entry in archive.namelist():
+                folder, base = entry.split("/")[0], entry.rpartition("/")[2]
+                stem = base.split(".")[0].upper()
+                if "/" not in entry:
+                    if stem == "TEXTURES":
+                        text = archive.read(entry).decode("latin-1")
+                        found["TEXTURES"].update(n.upper() for n in re.findall(
+                            r'^\s*(?:WallTexture|Texture|Flat)\s+"?([^",\s]+)', text, re.M | re.I))
+                elif folder in ("Textures", "Flats", "Patches"):
+                    found[folder].add(stem)
+                elif folder == "Sprites" and len(stem) >= 6:
+                    # Frame letters past Z are case-sensitive.
+                    lump = base.split(".")[0]
+                    frames.add(lump[:5])
+                    if len(lump) >= 8:
+                        frames.add(lump[:4] + lump[6])
+        return found, frames
+    pack, frames = names(args.pack)
+    vanilla, _ = names(args.data / "srb2.pk3")
+    errors = [f"{folder} {name} also in srb2.pk3" for folder in pack
+              for name in sorted(pack[folder] & set().union(*vanilla.values()))]
+    textures = pack["Textures"] | pack["Flats"] | pack["TEXTURES"]
+    return {"PACK": textures, "VANILLA": set().union(*vanilla.values()), "FRAMES": frames}, errors
+
+
+def map_walls(pack):
+    """The wall texture each sidedef of each converted map names, three
+    digits per name: 000 for none and --- for text such as a colormap."""
+    walls = {}
+    with zipfile.ZipFile(pack) as archive:
+        for entry in archive.namelist():
+            found = re.fullmatch(r"Maps/(MAP\w\w)\.wad", entry)
+            if not found:
+                continue
+            data = archive.read(entry)
+            count, offset = struct.unpack_from("<II", data, 4)
+            lumps = {}
+            for i in range(count):
+                start, size, name = struct.unpack_from("<II8s", data, offset + 16*i)
+                lumps[name.rstrip(b"\0")] = data[start:start+size]
+            codes = []
+            for i in range(0, len(lumps[b"SIDEDEFS"]), 30):
+                for name in struct.unpack_from("<8s8s8s", lumps[b"SIDEDEFS"], i+4):
+                    name = name.rstrip(b"\0")
+                    codes.append("000" if name == b"-" else name[2:].decode()
+                                 if re.fullmatch(rb"XW\d{3}", name) else "---")
+            walls[found[1]] = "".join(codes)
+    return walls
 
 
 PORTS = itertools.count(random.randrange(16000, 30000, 1000))
