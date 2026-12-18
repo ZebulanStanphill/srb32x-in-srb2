@@ -616,8 +616,12 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(character["Skins/32X/S_SKIN"], (source / "S_SKIN").read_bytes())
         keys = list(character)
         self.assertLess(keys.index("Skins/32X/S_SKIN"), keys.index("Skins/32X/STNDA1.png"))
-        self.assertIn("PlayerText = Jump twice to home in. Hold Spin to charge a dash.\n#\n",
-                      character["SOC/32XSONIC.soc"].decode())
+        soc = character["SOC/32XSONIC.soc"].decode()
+        # The layout of SRB2's own descriptions (characters.pk3 SOC/Characters.txt).
+        text = soc.split("PlayerText = ")[1].split("\n#\n")[0]
+        self.assertTrue(text.startswith("^432X Sonic^0 jumps higher"))
+        self.assertEqual([p.split("\n")[0][:11] for p in text.split("\n\n")],
+                         ["^432X Sonic", "^4Ability:^", "^4Tip:^0 Ho"])
 
     def test_character_lua_needs_no_level_pack(self):
         """The character pack's Lua names nothing only the level pack defines,

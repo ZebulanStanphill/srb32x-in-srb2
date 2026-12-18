@@ -105,7 +105,12 @@ PicName = X32CHAR
 DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_BLUE
 TagOutlineColor = SKINCOLOR_YELLOW
-PlayerText = Jump twice to home in. Hold Spin to charge a dash.
+PlayerText = ^432X Sonic^0 jumps higher than the others, and his homing attack can chain through enemies without ever touching the ground.
+
+^4Ability:^0 Homing Attack
+Double jump near an enemy, monitor or spring to dash straight into it. Destroying a target lets him home in again.
+
+^4Tip:^0 Hold Custom 1 to drive forward with the gas pedal. Hold spin while standing still to charge a spindash.
 #
 """
 
