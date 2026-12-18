@@ -34,7 +34,6 @@ SLOTS = {**{name: f"X{i}" for i, name in enumerate(COURSE, 1)},
 # 1/64 degree per tic at 35 Hz, rounded to the nearest integer.
 MAINCFG = """MainCfg
 GameData = srb32x.dat
-ExtraLifeTics = 116
 NumDemos = 3
 DemoDelayTime = 53
 DemoIdleTime = 630
