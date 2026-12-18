@@ -128,6 +128,16 @@ def metadata(lumps):
     return result
 
 
+def gameinfo(lumps):
+    """DMAPINFO's gameinfo block, with lowercase keys: the songs it plays
+    outside the maps' own and the title and credits settings."""
+    info = next((l for l in lumps if l.name == "DMAPINFO"), None)
+    block = info and re.search(r"(?im)^\s*gameinfo\s*\{([^}]*)\}", info.read().decode("latin1"))
+    if not block:
+        raise ValueError("missing DMAPINFO gameinfo")
+    return {k.lower(): v for k, v in re.findall(r'(?m)^\s*(\w+)\s*=\s*"?([^"\s;]+)', block.group(1))}
+
+
 MAP_LUMPS = "THINGS LINEDEFS LDFLAGS SIDEDEFS SIDETEX VERTEXES SEGS SSECTORS NODES SECTORS REJECT BLOCKMAP".split()
 
 
