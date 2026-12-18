@@ -75,9 +75,11 @@ def cases():
     yield "titlemusic", [], ["title music passed"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]
     yield "spheres", [(m, 28) for m in SPECIAL], [f"spheres {i} failures = 0" for i in range(1, 7)]
-    yield "music", [("X2", 235)], ["loop true jingle true resume true"]
-    yield "sounds", [("X1", 22)], ["sounds checked sonic32x"]
-    yield "sounds-stock", [("X1", 22)], ["sounds checked sonic"]
+    yield "music", [("X2", 260)], ["loop true jingle true resume true", "music failures = 0"]
+    yield "jingles", [("X1", 300), ("XC", 15)], ["jingles failures = 0"]
+    yield "sounds", [("X1", 30)], ["sounds checked sonic32x"]
+    yield "sounds-stock", [("X1", 30)], ["sounds checked sonic"]
+    yield "sstimeout", [("Y0", 60), ("Y5", 60)], ["sstimeout MAPY0 failures = 0", "sstimeout MAPY5 failures = 0"]
     for mode, skin, view in (("auto", "sonic32x", "32X"), ("manual", "sonic32x", "stock"),
                              ("stock", "sonic", "stock")):
         maps = ("X1", "X2", "X5")
@@ -134,6 +136,7 @@ def cases():
     yield "thumbnails", [("X1", 35)], ["thumbnails 13 failures = 0"]
     yield "bosses", [("X3", 595), ("X6", 595)], [
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
+        "boss music MAPX3 32BOSS then 32GFZ1", "boss music MAPX6 32BOSS then 32THZ1",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]
     foes = [("X1", 200), ("X5", 500), ("X5", 60), ("X7", 400), ("X3", 420), ("X6", 720)]
     yield "foes", foes, [f"foes {kind} MAP{m} failures = 0" for kind, m in (
@@ -268,7 +271,7 @@ def run(args, name, maps, markers, home, env, log_name):
     stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
-    if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "drown", "drownmusic",
+    if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
                     "dash", "actorcycles", "foes"):
         cmd += ["-nosound"]
     if kind == "titlemusic":

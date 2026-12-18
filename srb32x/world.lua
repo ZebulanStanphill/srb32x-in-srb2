@@ -473,6 +473,14 @@ addHook("MusicChange",function(old,new,flags,loop)
         return true
     end
 end)
+-- The cartridge starts the post-boss song at once (p_enemy.c:843-844).
+-- SRB2 fades the boss song out over 1.5 seconds first (p_enemy.c:3804).
+addHook("MusicChange",function(old,new,flags,loop,position,prefade)
+    if prefade == MUSICRATE+MUSICRATE/2 and campaign()
+    and new:upper() == mapheaderinfo[gamemap].muspostbossname:upper() then
+        return nil,nil,nil,nil,0
+    end
+end)
 -- SRB32X p_user.c:1768-1772 starts the drowning music with 12 seconds of
 -- air left; SRB2 waits until 11. By the time PlayerThink runs, SRB2 has
 -- checked 12*TICRATE+1 and counted it down. SRB2's own start a second

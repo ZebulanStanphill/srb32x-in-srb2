@@ -1,3 +1,4 @@
+from array import array
 from collections import Counter
 import os
 import plistlib
@@ -16,12 +17,12 @@ from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, S
 from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay, patch, player_frame, png,
                         png_size, sky_layers, sky_mix, sky_rows, title_glyph)
 from srb32x.art import chunk as png_chunk
-from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
-                          percussion, song_layout, split_music)
+from srb32x.audio import (COPIES, PLAYABLE, audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
+                          music_id, percussion, playable, song_layout, split_music, wav_format)
 from srb32x.demo import inputs, poses, robots
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import _patch, _trim_layers
-from srb32x.source import decompress, directory, load, Lump, maps, metadata
+from srb32x.source import decompress, directory, group, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
 from srb32x.thumbnails import read_png, render, thumbnail
 from srb32x import offscreen, thumbnails
@@ -357,7 +358,8 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(music[128:], bytes([0x52, 0x2b, 0, 0x77, 0x66]))
         self.assertEqual(struct.unpack_from("<I", music, 28)[0]+28, 128)
         pcm = percussion(events, {1: [256, -256]}, ticks)
-        self.assertEqual(struct.unpack("<8f", pcm), (1/256, 1/256, -1/256, -1/256, 0, 0, 0, 0))
+        # Centered, the left side takes 127/255 and the right 128/255.
+        self.assertEqual(struct.unpack("<8f", pcm), (127/32768, 1/256, -127/32768, -1/256, 0, 0, 0, 0))
 
     def test_looping_stereo_percussion(self):
         events = [(4, 1, 64, 0), (2, 1, 64, 255)]
@@ -368,14 +370,57 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         ticks, loop, events = extend(events, drums, 6, 2)
         self.assertEqual((ticks, loop, events[2:]), (8, 4, [(6, 1, 64, 255)]))
         pcm = percussion(events, drums, ticks)
+        # sh2_mixer.s crossfades linearly: a hard-panned hit plays at
+        # 255/128 of a centered one on its side and not at all on the other.
         self.assertEqual(tuple(v*32768 for v in struct.unpack("<8f", pcm)),
-                         (0, 0, 1, 128, 130, 256, 257, 128))
+                         (0, 0, 0, 255, 255, 510, 510, 255))
         # A jingle played once simply ends after the tail.
         self.assertEqual(extend([(4, 1, 64, 0)], drums, 6, None)[:2], (8, None))
 
-    def test_percussion_headroom(self):
+    def test_loop_skips_intro_tails(self):
+        # A long hit just before the source loop point (PWM sample 2) rings
+        # 3 samples into the loop, past the 1-sample tail at the end. Only
+        # the first pass has it, so the loop must start after it ends:
+        # 6 ticks later, not the 2 the end tail alone would need.
+        drums = {1: [100]*4, 2: [7]*2}
+        events = [(2, 1, 64, 128), (11, 2, 64, 128)]
+        ticks, loop, events = extend(events, drums, 12, 4)
+        self.assertEqual((ticks, loop, events[2:]), (18, 10, []))
+        pcm = struct.unpack("<18f", percussion(events, drums, ticks))
+        hit, tail = (100*64*127) >> 14, (7*64*127) >> 14
+        # The jump from the end back to sample 5 lands after the intro hit,
+        # on the loop's own last hit.
+        self.assertEqual([round(v*32768) for v in pcm[::2]], [0, hit, hit, hit, hit, tail, tail, 0, 0])
+
+    def test_percussion_sums_past_full_scale(self):
+        # Three centered hits add past 16-bit full scale. The float stream
+        # keeps them for the mix, which applies the headroom.
         pcm = percussion([(0, 1, 64, 128)]*3, {1: [30000]}, 2)
-        self.assertEqual(struct.unpack("<2f", pcm), (45000/32768, 45000/32768))
+        self.assertEqual(struct.unpack("<2f", pcm), (3*((30000*64*127) >> 14)/32768, 45000/32768))
+
+    def test_cartridge_drum_formats(self):
+        # S_SetChannelData plays PCM and IMA ADPCM and silences the rest,
+        # including MS ADPCM, the format of the THZ1 open hi-hat.
+        def wav(fmt, extensible=False, data=b"\0\0\x10\x00"):
+            body = struct.pack("<HHIIHH", 0xfffe if extensible else fmt, 1, 22050, 44100, 2, 16)
+            if extensible:
+                body += struct.pack("<HHI", 22, 16, 4) + struct.pack("<I", fmt) + bytes.fromhex("00001000800000aa00389b71")
+            fmt_chunk = b"fmt " + struct.pack("<I", len(body)) + body
+            chunk = b"data" + struct.pack("<I", len(data)) + data
+            return b"RIFF" + struct.pack("<I", 4+len(fmt_chunk)+len(chunk)) + b"WAVE" + fmt_chunk + chunk
+        self.assertEqual(wav_format(wav(0x11)), 0x11)
+        self.assertEqual(wav_format(wav(1, extensible=True)), 1)
+        self.assertEqual(wav_format(wav(2)), 2)
+        self.assertIsNone(wav_format(b"\x10\0\0\0raw"))
+        self.assertEqual(set(PLAYABLE), {1, 0x11})
+        names = [("DS_START", b""), ("DRKICK1", wav(1)), ("DROHAT1", wav(2)), ("DRRAW", b"\x02\0raw"),
+                 ("DRSNARE1", wav(1, extensible=True)), ("DS_END", b"")]
+        lumps = [Lump(k, len(v), False, memoryview(v)) for k, v in names]
+        drums = drum_bank(lumps)
+        self.assertEqual(sorted(drums), [1, 4])
+        self.assertEqual(list(drums[1]), [0, 16])
+        events = [(0, 1, 60, 128), (0, 2, 60, 128), (2, 3, 60, 128), (4, 4, 60, 128)]
+        self.assertEqual(playable(events, drums), [events[0], events[3]])
 
     def test_reject_matrix(self):
         # Upper triangle for three sectors, only sectors zero and two occluded.
@@ -787,7 +832,7 @@ class DemoTests(unittest.TestCase):
               files, "opus")
         self.check_track_lengths(lumps, files, 48000)
         # The source loops at 160230 and 273420. Cymbal tails move them on.
-        for key, ms, sample in (("32GFZ1", 4153, 199364), ("32GFZ2", 6737, 323365),
+        for key, ms, sample in (("32GFZ1", 4170, 200165), ("32GFZ2", 6737, 323365),
                                 ("32BOSS", 24950, 1197600), ("_1UP", 17, 800)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertEqual(track[28:38], b"OpusHead\x01\x02")  # version 1, stereo
@@ -902,6 +947,59 @@ class DemoTests(unittest.TestCase):
             if line[3] == 120:
                 ripples[9 <= cart_sectors[sides[line[5]][3]][3] <= 30, bool(line[2] & 1024)] += 1
         self.assertEqual(ripples, {(True, True): 70, (False, False): 7})
+
+    def check_level_music(self, lookup, levels):
+        """Every level's music and post-boss music follow DMAPINFO."""
+        soc = levels["SOC/32X.soc"].decode()
+        headers = {slot: dict(re.findall(r"^(\w+) = (.*)$", body, re.M))
+                   for slot, body in re.findall(r"^Level (\w+)\n(.*?)(?=^Level |\Z)", soc, re.M | re.S)}
+        cart = {name: (dict((k.lower(), v) for k, v in re.findall(r'(\w+)\s*=\s*"([^"]*)"', body)))
+                for name, body in re.findall(r'map\s+"(MAP\w\w)"[^{]*\{([^}]*)\}',
+                                             lookup["DMAPINFO"].read().decode("latin1"))}
+        game = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', lookup["DMAPINFO"].read().decode("latin1")))
+        expected = {"X1": ("32GFZ1", None), "X2": ("32GFZ2", None), "X3": ("32BOSS", "32GFZ1"),
+                    "X4": ("32THZ1", None), "X5": ("32THZ2", None), "X6": ("32BOSS", "32THZ1"),
+                    "X7": ("32CEZ1", None), "XT": ("_TITLE", None),
+                    **{f"Y{i}": ("32SS", None) for i in range(6)}, "XC": ("32CRED", None)}
+        self.assertEqual(set(headers), set(expected))
+        for name, slot in SLOTS.items():
+            fields = cart[name]
+            self.assertEqual(headers[slot]["Music"], music_id(fields["music"]), slot)
+            self.assertEqual(headers[slot].get("MusicPostBoss"),
+                             fields.get("afterbossmusic") and music_id(fields["afterbossmusic"]), slot)
+            self.assertEqual(headers[slot]["MusicInter"], music_id(game["intermissionMus"]))
+        self.assertEqual(headers["XC"]["Music"], music_id(game["victoryMus"]))
+        for slot, (music, post) in expected.items():
+            self.assertEqual((headers[slot]["Music"], headers[slot].get("MusicPostBoss")), (music, post), slot)
+            for song in filter(None, (music, post)):
+                self.assertIn(f"Music/O_{song}.ogg", levels)
+        # The jingles the engine plays by slot are the cartridge's.
+        for key, slot in (("titleMus", "_TITLE"), ("xtlifeMus", "_1UP"), ("invincMus", "_INV"),
+                          ("sneakerMus", "_SHOES"), ("drowningMus", "_DROWN"), ("gameoverMus", "_GOVER"),
+                          ("emeraldMus", "32CHAO")):
+            self.assertEqual(music_id(game[key]), slot)
+            self.assertIn(f"Music/O_{slot}.ogg", levels)
+
+    def check_drum_formats(self, lumps):
+        """The drum bank holds exactly the samples the cartridge can play."""
+        drums = drum_bank(lumps)
+        formats = {i: wav_format(lump.read()) for i, lump in enumerate(group(lumps, "DS"), 1)
+                   if lump.name.startswith("DR")}
+        self.assertEqual(set(drums), {i for i, fmt in formats.items() if fmt in PLAYABLE})
+        names = {lump.name: i for i, lump in enumerate(group(lumps, "DS"), 1)}
+        self.assertEqual(formats[names["DROHAT1"]], 2)  # MS ADPCM
+        self.assertNotIn(names["DROHAT1"], drums)
+        self.assertEqual({fmt for fmt in formats.values()}, {0x11, 2, None})
+
+    def check_headroom(self, files):
+        """No rendered track clips when decoded."""
+        for key in sorted(k for k in files if k.startswith("Music/")):
+            pcm = array("f", subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "f32le", "pipe:1"],
+                                            input=files[key], capture_output=True, check=True).stdout)
+            if sys.byteorder == "big":
+                pcm.byteswap()
+            peak = max(max(pcm), -min(pcm))
+            self.assertLess(peak, 10**(-0.5/20), key)  # half a decibel below full scale
 
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
@@ -1039,13 +1137,21 @@ class DemoTests(unittest.TestCase):
         songs = [data for name, data in files.items() if name.startswith("Music/")]
         self.assertEqual(len(songs), 16)
         self.check_track_lengths(lumps, files, 44100)
+        self.check_level_music(lookup, levels)
+        self.check_drum_formats(lumps)
+        self.check_headroom(files)
+        # Private copies of the effects the scripts start in SRB2's place.
+        self.assertEqual(character["Sounds/DSX32AIR.wav"], levels["Sounds/DSS3KA9.wav"])
+        self.assertEqual(levels["Sounds/DSX32TUP.wav"], levels["Sounds/DSS3KB2.wav"])
+        self.assertEqual(set(COPIES.values()), {"X32AIR", "X32TUP"})
+        self.assertNotIn("ExtraLifeTics", levels["SOC/32X.soc"].decode())
         for song in songs:
             self.assertTrue(song.startswith(b"OggS"))
             self.assertEqual(song[28:35], b"\x01vorbis")
             self.assertEqual(struct.unpack_from("<BI", song, 39), (2, 44100))
             self.assertNotIn(b"LOOPMS=", song)
         self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O__1UP.ogg"])
-        for key, sample in (("32GFZ1", 183166), ("32GFZ2", 297092),
+        for key, sample in (("32GFZ1", 183902), ("32GFZ2", 297092),
                             ("32BOSS", 1100295), ("_1UP", 735)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertIn(f"LOOPPOINT={sample}".encode(), track)
