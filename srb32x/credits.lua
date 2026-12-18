@@ -74,6 +74,8 @@ end,"game")
 -- shows that an act was cleared, so a stage without one starts the 32X
 -- campaign instead. G_HandleSaveLevel still records MAP01 in a completed
 -- save slot for that one exit (g_game.c:4003-4008); Lua cannot change it.
+-- Nothing reads it: the slot keeps its completion mark, shows CLEAR! and
+-- opens the level select when loaded (m_menu.c:8665-8668).
 local function special(map) return x32level.which(map) == "stage" end
 local origin, cleared
 addHook("IntermissionThinker",function()
