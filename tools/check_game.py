@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -77,6 +78,8 @@ def cases():
         maps = ("X1", "X2", "X5")
         yield "camera-"+mode, [(m, 112) for m in maps], [
             f"camera MAP{m} {skin} {view} failures = 0" for m in maps]
+    # The character pack is added during the level (see the script).
+    yield "bosscamera", [("X3", 200)], ["bosscamera off "]
     for name, maps, ticks, marker in (
         ("animated", ("X1", "X4", "X7", "Y0"), 135, "animation"),
         ("graphics", CAMPAIGN+SPECIAL, 24, "art"),
@@ -189,6 +192,8 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_saves(args, log_name, home, env, loaded)
     if kind == "stock":
         return run_stock(args, log_name, home, env, loaded)
+    if kind == "bosscamera":
+        loaded = [args.levels]
     if kind == "creditskip":
         # tools/preload.c types the Enter key the script asks for.
         if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
@@ -211,6 +216,14 @@ def run(args, name, maps, markers, home, env, log_name):
                 source = source[source.index(b"-- The 32X title"):]
         data = script.read_bytes() + b"\n" + source
         script = home / (kind+"check.lua")
+        script.write_bytes(data)
+    if kind == "bosscamera":
+        # addfile only reads from SRB2's own folders (d_main.c D_IsPathAllowed).
+        addon = home / "srb2" / "addons" / args.character.name
+        addon.parent.mkdir(parents=True)
+        shutil.copyfile(args.character, addon)
+        data = f"local CHARACTER = {str(addon)!r}\n".encode() + script.read_bytes()
+        script = home / "bosscameracheck.lua"
         script.write_bytes(data)
     if kind == "provenance":
         names, errors = art_names(args)
@@ -237,7 +250,7 @@ def run(args, name, maps, markers, home, env, log_name):
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
                 "progress", "springlock", "springs", "chain", "handling", "rebound", "splash", "creditskip"):
         files = files[len(loaded):][::-1] + loaded
-    stock = base.endswith("-stock") or variant == "levels"
+    stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "drown", "drownmusic",
