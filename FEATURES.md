@@ -72,6 +72,8 @@ A held jump rises 150 map units in 0.8 seconds. A one-tick tap rises 48 units. T
 
 Damage throws Sonic six units per tick against his own motion, not away from the hazard, in a 6.9-unit hop (four underwater). The hop [loses half a unit of speed per tick from its first tick](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L598-L616) and peaks about 51 units up. Until [23 cartridge ticks after he lands](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L56-L62), he cannot collect rings, tokens, spheres or air bubbles, up to a tic longer than SRB2 allows. Each map load and respawn starts without the lockout.
 
+Losing a life [tosses him up at 14 units per tick](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L496-L499) under [half a unit of gravity per tick](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L385-L393), 203 units over 28 ticks. Drowning floats him up at an eighth of a unit per tick before he sinks under a third of that gravity.
+
 #### Homing
 
 A lock lasts up to [119 cartridge ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1110), just under four seconds, and SRB2’s lock-on marker stays hidden. A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.

@@ -930,7 +930,7 @@ end
 -- afresh whenever either happens.
 local cartFields = {"x32jump","x32move","x32charge","x32ground","x32shell","x32lock",
     "x32lockend","x32lockuntil","x32spinheld","x32dash","x32skid","x32pain","x32hurt",
-    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet","x32pmomz","x32fallz","x32jumped"}
+    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet","x32pmomz","x32fallz","x32jumped","x32dead"}
 addHook("PlayerSpawn",function(p)
     p.x32homing = nil
     if p.mo and p.mo.valid then p.mo.x32skin = p.mo.skin end
@@ -942,9 +942,32 @@ frame("PlayerThink",function(p)
     mo.x32skin,p.x32homing = mo.skin,nil
 end)
 
+-- p_inter.c:496-499 P_KillMobj tosses Sonic up at 14 units a tick, or
+-- floats a drowned Sonic up at 1/8, and p_user.c:385-393 then moves him and
+-- pulls him down GRAVITY/2 each tick, a third of that under water. SRB2
+-- (p_mobj.c:8222-8225) tosses at 14 and pulls 2/3 a tic, or sinks a
+-- drowned player at 1/2 from rest. Sample the cartridge arc instead. SRB2's
+-- pull comes before the move (p_mobj.c:10222-10268), so add it back.
+local function deathToss(p, mo)
+    if mo.scale != FRACUNIT or mo.eflags & MFE_VERTICALFLIP or mo.flags2 & MF2_TWOD or twodlevel then return end
+    local j = mo.x32dead
+    if not j then
+        j = {v=mo.movedir == DMG_DROWNED and FRACUNIT/8 or 14*FRACUNIT,left=TICRATE,remainder=0}
+        mo.x32dead = j
+    end
+    local gravity = -FRACUNIT/2
+    if mo.eflags & MFE_UNDERWATER then gravity = $/3 end
+    advanceVertical(mo,j,gravity)
+    mo.momz = $+(mo.movedir == DMG_DROWNED and FRACUNIT/2 or 2*FRACUNIT/3)
+end
+
 frame("PlayerThink", function(p)
     local mo = p.mo
     if not (mo and mo.valid and mo.skin == "sonic32x") then return end
+    if p.playerstate == PST_DEAD then
+        deathToss(p,mo)
+        return
+    end
     -- The cartridge homes for 2*TICRATE*2 of its 30 Hz ticks.
     -- SRB2 has already counted this tic down by the time the hook runs.
     -- The stretched countdown passes 104 again; only stretch a new lock.
