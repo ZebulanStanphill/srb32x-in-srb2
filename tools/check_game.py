@@ -62,6 +62,7 @@ def cases():
     yield "credits", [("XC", 15)], ["emerald masks passed"]
     yield "creditskip", [("XC", 3000)], ["creditskip passed"]
     yield "route", [("X6", 4000)], ["route failures = 0"]
+    yield "tokens", [("01", 4000)], ["tokens failures = 0"]
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]
@@ -124,6 +125,8 @@ def cases():
     yield "physics", physics, [f"physics MAP{m} failures = 0" for m, _ in physics]
     # Without the character pack SRB2 plays the title demos with Sonic.
     yield "demos-levels", [], [f"demo MAP{m} 1050 sonic" for m in ("X1", "X4", "Y1")]
+    # Tokens on SRB2's own maps without the character pack.
+    yield "tokens-levels", [("01", 4000)], ["tokens failures = 0"]
 
 
 def all_cases():
