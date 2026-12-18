@@ -49,13 +49,28 @@ SStage_Start = Y0
 SMPStage_Start = Y0
 """
 
+# m_menu.c M_CanShowLevelOnPlatter lists a map in a level select when its
+# LevelSelect bits share one with the menu's. SRB2's own maps use 1 and 2
+# (zones.pk3 SOC_HEAD), so the pack's Level Select lists only maps with 4.
+# A completed save slot opens SRB2's fixed 1+2 select (M_LoadGameLevelSelect),
+# so the pack's maps keep 1 to stay there too.
+PLATTER = 4
+# Maps the level select shows as "???" until srb32x.dat records a visit,
+# with the unlockable each header names. Both of Castle Eggman's routes, the
+# Greenflower 1 shortcut and a Techno Hill 3 clear with all six emeralds,
+# lead there, and a special stage unlocks once entered. The level select
+# can only lock a map by save data, never leave it out (m_menu.c
+# M_LevelAvailableOnPlatter). As for SRB2's Dream Hill (zones.pk3), each
+# lock is a Type None unlockable at height 0. Without a name, neither the
+# Extras menu nor its checklist lists it, and NoCecho keeps it silent.
+LOCKS = {"MAP10": 12, **{name: 13+i for i, name in enumerate(SPECIAL)}}
 # SRB2's own unlockables (zones.pk3 SOC_SECR) are global and ask for its
 # own zones. GameData moves all unlocks to srb32x.dat, so replace them for
 # the session with the menu unlocks that suit the 32X campaign. Each keeps
 # SRB2's slot number for the same kind of unlock. Fang, Amy and Metal
 # Sonic need no unlock, and the warps, NiGHTS Mode, emblem extras and
 # extra emblems that name SRB2's zones are gone.
-UNLOCKS = """CLEAR UNLOCKABLES
+UNLOCKS = f"""CLEAR UNLOCKABLES
 CLEAR CONDITIONSETS
 CLEAR EXTRAEMBLEMS
 
@@ -72,7 +87,7 @@ Objective = Complete the game
 Height = 20
 ConditionSet = 2
 Type = LevelSelect
-Var = 1
+Var = {PLATTER}
 
 Unlockable 31
 Name = Sound Test
@@ -97,7 +112,9 @@ Condition1 = GameClear 1
 
 ConditionSet 3
 Condition1 = MapBeaten X6
-"""
+""" + "".join(
+    f"\nUnlockable {n}\nHeight = 0\nConditionSet = {n}\nType = None\nNoCecho = true\n"
+    f"\nConditionSet {n}\nCondition1 = MapVisited {SLOTS[name]}\n" for name, n in LOCKS.items())
 
 CHARACTER = """Character
 SkinName = sonic32x
@@ -135,8 +152,12 @@ def header(name, fields):
         "NextLevel": SLOTS[next_map] if next_map else "Title",
         "SkyNum": sky_id(name, fields),
         "Music": music_id(fields["music"]), "MusicInter": music_id("VGM_ACLR"),
-        "LevelSelect": 1, "NoVisitNeeded": "true",
+        # NoVisitNeeded lists an unlocked act in Record Attack before its
+        # first visit. The level select only asks for the unlock.
+        "LevelSelect": 1 | PLATTER, "NoVisitNeeded": "true",
     }
+    if name in LOCKS:
+        values["Unlockable"] = LOCKS[name]
     # maps.lua recognizes the pack's maps by these keys, not by the
     # spstage_start and sstage_start ranges another MAINCFG could move.
     if special:
