@@ -48,7 +48,7 @@ Both [Greenflower secrets](FEATURES.md#greenflower-secrets) work. Revisit Act 1 
 
 Use Python 3.10+, FFmpeg with `libvorbis` and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
 
-The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Only rebuilding the music needs these dependencies. Playing the add-on only requires SRB2.
+The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Every conversion needs both, since FFmpeg also decodes the sound effects, and the converter checks for them before it starts. Only `--inspect` works without them. Playing the add-ons only requires SRB2.
 
 ```sh
 python3 -m srb32x --inspect SRB32X_v0.2a.zip
@@ -87,6 +87,6 @@ See the [contributor guide](CONTRIBUTING.md) for the converter internals, demo c
 
 The [SRB32X team](https://www.ssntails.srb2.org/srb32x/) created the original 32X adaptation. All game content comes from the supplied archive. This is an unofficial converter.
 
-The enemy implementation follows the [cartridge actor and animation definitions](https://github.com/SSNTails/d32xr/blob/master/info.c), [enemy routines](https://github.com/SSNTails/d32xr/blob/master/p_enemy.c) and [contact rules](https://github.com/SSNTails/d32xr/blob/master/p_inter.c).
+The enemy implementation follows the [cartridge actor and animation definitions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c), [enemy routines](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c) and [contact rules](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c).
 
-The technical references include the [32X map record definitions](https://github.com/SSNTails/d32xr/blob/master/doomdata.h), [32X level loader](https://github.com/SSNTails/d32xr/blob/master/p_setup.c), [player behavior](https://github.com/SSNTails/d32xr/blob/master/p_user.c), [chase camera](https://github.com/SSNTails/d32xr/blob/master/p_camera.c), [WAD appender](https://github.com/dgrove727/srb32x-wad-appender), and SRB2's [PK3](https://www.wiki.srb2.org/wiki/PK3) and [level header](https://www.wiki.srb2.org/wiki/Level_header) documentation.
+The technical references include the [32X map record definitions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/doomdata.h), [32X level loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_setup.c), [player behavior](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c), [chase camera](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_camera.c), [WAD appender](https://github.com/dgrove727/srb32x-wad-appender), and SRB2's [PK3](https://www.wiki.srb2.org/wiki/PK3) and [level header](https://www.wiki.srb2.org/wiki/Level_header) documentation.
