@@ -1,8 +1,9 @@
 -- MAPX1 then MAPXC, with digital music on. Pop real invincibility and
 -- speed shoes monitors, end each power early and check that the level
 -- song comes back, then lose the last life for the game-over music.
--- MAPXC plays the credits song. The names are the pack's music lumps.
-local SONGS = {level="32GFZ1", inv="_INV", shoes="_SHOES", gover="_GOVER", credits="32CRED"}
+-- MAPXC plays the credits song. The names are the pack's music lumps,
+-- which separate.lua plays when SRB2 asks for its own jingles.
+local SONGS = {level="32GFZ1", inv="32INVC", shoes="32SHOE", gover="32OVER", credits="32CRED"}
 local F = FRACUNIT
 local failed, step, since, asked = 0, 0, 0, nil
 local function check(ok,label)
@@ -20,7 +21,9 @@ end
 addHook("MapLoad",function() step,since,asked = 0,leveltime,nil end)
 addHook("MusicChange",function(old,new)
     -- S_ChangeMusicToQueue asks again after the fade.
-    if new:upper() == SONGS.gover and not asked then asked = leveltime end
+    -- SRB2 asks for _GOVER. A hook after separate.lua's sees the copy.
+    local name = new:upper()
+    if (name == "_GOVER" or name == SONGS.gover) and not asked then asked = leveltime end
 end)
 addHook("ThinkFrame",function()
     local p = consoleplayer

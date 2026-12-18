@@ -5,6 +5,8 @@
 local F = FRACUNIT
 local slots = {{SKSJUMP,sfx_jump},{SKSSPIN,sfx_spin},{SKSSPNDSH,sfx_spndsh},
                {SKSSKID,sfx_skid},{SKSGASP,sfx_gasp},{SKSTHOK,sfx_thok},{SKSZOOM,sfx_zoom}}
+-- The level pack is absent in the -vanilla run on MAP01.
+local level = rawget(_G,"x32level")
 local failed = 0
 local function check(ok,label)
     if not ok then
@@ -44,7 +46,16 @@ addHook("ThinkFrame",function()
                 check(false,"character sound slot "..index)
             end
         end
+        -- On a 32X map, SRB2's ring sound started by number from an object
+        -- plays the cartridge's private copy by the end of the tic, and
+        -- objects name the copies (separate.lua).
+        S_StartSound(mo,sfx_itemup)
+        check(not (level and (mobjinfo[MT_YELLOWSPRING].painsound != sfx_x32b1
+            or mobjinfo[MT_RING].deathsound != sfx_x3233 or mobjinfo[MT_EXTRALARGEBUBBLE].deathsound != sfx_gasp)),
+            "object sounds on a 32X map")
     elseif t == 7 then
+        check(not (level and (not S_SoundPlaying(mo,sfx_x3233) or S_SoundPlaying(mo,sfx_itemup))),
+            "ring sound routing")
         local x,y,z = water()
         P_SetOrigin(mo,x,y,z)
     elseif t == 12 then

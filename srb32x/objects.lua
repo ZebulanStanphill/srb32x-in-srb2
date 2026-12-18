@@ -132,7 +132,7 @@ local function draw(mo)
     elseif kind == MT_GOOPTRAIL then
         -- The cartridge leaves no trail behind the falling goop.
         mo.flags2 = $|MF2_DONTDRAW
-    elseif kind == MT_SMOKE and (gamemap == spstage_start+2 or gamemap == spstage_start+5) then
+    elseif kind == MT_SMOKE and (x32level.act(3) or x32level.act(6)) then
         mo.flags2 = $|MF2_DONTDRAW
     elseif mo.state == S_SPRK1 or mo.sprite == SPR_SPRK then
         -- The PC alternates between an immediate sparkle and a one-tic
@@ -148,8 +148,7 @@ end
 
 local pending,pickups = {},{}
 local function campaign()
-    return gamestate == GS_LEVEL and ((gamemap >= spstage_start and gamemap < spstage_start+7)
-        or (gamemap >= sstage_start and gamemap < sstage_start+6))
+    return x32level.act() or x32level.stage()
 end
 
 -- The enemy death state already chooses a species from FlickyList.

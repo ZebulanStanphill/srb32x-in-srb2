@@ -833,14 +833,14 @@ class DemoTests(unittest.TestCase):
         self.check_track_lengths(lumps, files, 48000)
         # The source loops at 160230 and 273420. Cymbal tails move them on.
         for key, ms, sample in (("32GFZ1", 4170, 200165), ("32GFZ2", 6737, 323365),
-                                ("32BOSS", 24950, 1197600), ("_1UP", 17, 800)):
+                                ("32BOSS", 24950, 1197600), ("321UP", 17, 800)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertEqual(track[28:38], b"OpusHead\x01\x02")  # version 1, stereo
             self.assertNotIn(b"LOOPPOINT=", track)
             self.assertIn(f"LOOPMS={ms}".encode(), track)
             self.assertIn(f"LOOPSTART={sample}".encode(), track)
-        self.assertNotIn(b"LOOPMS=", files["Music/O__CLEAR.ogg"])
-        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
+        self.assertNotIn(b"LOOPMS=", files["Music/O_32ACLR.ogg"])
+        self.assertNotIn(b"LOOPSTART=", files["Music/O_32ACLR.ogg"])
         oneup = files["Sounds/DSONEUP.ogg"]
         self.assertEqual(oneup[28:35], b"\x01vorbis")
         self.assertIn(b"LOOPPOINT=735", oneup)
@@ -852,8 +852,10 @@ class DemoTests(unittest.TestCase):
         # campaign.lua (Lua/32X.lua) runs the character pack's frame hooks
         # where the combined pack loaded player.lua.
         scripts = [k for k in levels if k.startswith("Lua/")]
-        self.assertEqual(scripts[:7], ["Lua/world.lua", "Lua/objects.lua", "Lua/secrets.lua", "Lua/lifts.lua",
-                                       "Lua/chains.lua", "Lua/32X.lua", "Lua/enemies.lua"])
+        # maps.lua, which tells the pack's maps apart, runs first.
+        self.assertEqual(scripts[:9], ["Lua/maps.lua", "Lua/hud.lua", "Lua/world.lua", "Lua/objects.lua",
+                                       "Lua/secrets.lua", "Lua/lifts.lua", "Lua/chains.lua", "Lua/32X.lua",
+                                       "Lua/enemies.lua"])
         self.assertFalse(set(scripts) & set(CHARACTER_LUA))
         self.assertEqual([k for k in character if k.startswith("Lua/")], list(CHARACTER_LUA))
         self.assertEqual(set(levels) & set(character), {"Sounds/DSX32B6.wav"})
@@ -872,6 +874,13 @@ class DemoTests(unittest.TestCase):
                 for sfx in re.findall(r'"sfx_(\w+)"', name):
                     if sfx.startswith("x32"):
                         self.assertIn(f"Sounds/DS{sfx.upper()}.wav", pack, sfx)
+        # And so does each copy separate.lua plays for an SRB2 sound.
+        table = re.search(rb"^local sounds = \{(.*)\}$", levels["Lua/separate.lua"], re.M).group(1).decode()
+        copies = dict(re.findall(r"(\w+)='(\w+)'", table))
+        self.assertEqual(copies["spring"], "x32b1")
+        self.assertNotIn("jump", copies)
+        for copy in copies.values():
+            self.assertIn(f"Sounds/DS{copy.upper()}.wav", levels, copy)
 
     def test_level_geometry(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
@@ -959,7 +968,7 @@ class DemoTests(unittest.TestCase):
         game = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', lookup["DMAPINFO"].read().decode("latin1")))
         expected = {"X1": ("32GFZ1", None), "X2": ("32GFZ2", None), "X3": ("32BOSS", "32GFZ1"),
                     "X4": ("32THZ1", None), "X5": ("32THZ2", None), "X6": ("32BOSS", "32THZ1"),
-                    "X7": ("32CEZ1", None), "XT": ("_TITLE", None),
+                    "X7": ("32CEZ1", None), "XT": ("32NTRO", None),
                     **{f"Y{i}": ("32SS", None) for i in range(6)}, "XC": ("32CRED", None)}
         self.assertEqual(set(headers), set(expected))
         for name, slot in SLOTS.items():
@@ -973,12 +982,19 @@ class DemoTests(unittest.TestCase):
             self.assertEqual((headers[slot]["Music"], headers[slot].get("MusicPostBoss")), (music, post), slot)
             for song in filter(None, (music, post)):
                 self.assertIn(f"Music/O_{song}.ogg", levels)
-        # The jingles the engine plays by slot are the cartridge's.
-        for key, slot in (("titleMus", "_TITLE"), ("xtlifeMus", "_1UP"), ("invincMus", "_INV"),
-                          ("sneakerMus", "_SHOES"), ("drowningMus", "_DROWN"), ("gameoverMus", "_GOVER"),
-                          ("emeraldMus", "32CHAO")):
-            self.assertEqual(music_id(game[key]), slot)
-            self.assertIn(f"Music/O_{slot}.ogg", levels)
+        # The jingles SRB2 asks for by name play the cartridge's private
+        # copies on the converted maps (separate.lua).
+        table = re.search(rb"^local jingles = \{(.*?)\}$", levels["Lua/separate.lua"], re.M | re.S).group(1)
+        jingles = dict(re.findall(r'(_\w+)="(\w+)"', table.decode()))
+        for key, slot, song in (("titleMus", None, "32NTRO"), ("xtlifeMus", "_1up", "321UP"),
+                                ("invincMus", "_inv", "32INVC"), ("sneakerMus", "_shoes", "32SHOE"),
+                                ("drowningMus", "_drown", "32DRWN"), ("gameoverMus", "_gover", "32OVER"),
+                                ("emeraldMus", None, "32CHAO")):
+            self.assertEqual(music_id(game[key]), song)
+            self.assertIn(f"Music/O_{song}.ogg", levels)
+            if slot:
+                self.assertEqual(jingles[slot], song)
+        self.assertIn(b'return "32NTRO"', levels["Lua/separate.lua"])
 
     def check_drum_formats(self, lumps):
         """The drum bank holds exactly the samples the cartridge can play."""
@@ -1141,8 +1157,8 @@ class DemoTests(unittest.TestCase):
         self.check_drum_formats(lumps)
         self.check_headroom(files)
         # Private copies of the effects the scripts start in SRB2's place.
-        self.assertEqual(character["Sounds/DSX32AIR.wav"], levels["Sounds/DSS3KA9.wav"])
-        self.assertEqual(levels["Sounds/DSX32TUP.wav"], levels["Sounds/DSS3KB2.wav"])
+        self.assertEqual(character["Sounds/DSX32AIR.wav"], levels["Sounds/DSX32A9.wav"])
+        self.assertEqual(levels["Sounds/DSX32TUP.wav"], levels["Sounds/DSX32B2.wav"])
         self.assertEqual(set(COPIES.values()), {"X32AIR", "X32TUP"})
         self.assertNotIn("ExtraLifeTics", levels["SOC/32X.soc"].decode())
         for song in songs:
@@ -1150,14 +1166,14 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(song[28:35], b"\x01vorbis")
             self.assertEqual(struct.unpack_from("<BI", song, 39), (2, 44100))
             self.assertNotIn(b"LOOPMS=", song)
-        self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O__1UP.ogg"])
+        self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O_321UP.ogg"])
         for key, sample in (("32GFZ1", 183902), ("32GFZ2", 297092),
-                            ("32BOSS", 1100295), ("_1UP", 735)):
+                            ("32BOSS", 1100295), ("321UP", 735)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertIn(f"LOOPPOINT={sample}".encode(), track)
             self.assertIn(f"LOOPSTART={sample}".encode(), track)
-        self.assertNotIn(b"LOOPPOINT=", files["Music/O__CLEAR.ogg"])
-        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
+        self.assertNotIn(b"LOOPPOINT=", files["Music/O_32ACLR.ogg"])
+        self.assertNotIn(b"LOOPSTART=", files["Music/O_32ACLR.ogg"])
         self.assertIn("Skins/32X/STNDA1.png", files)
         self.assertEqual(files["Lua/world.lua"].split(b"local wallscrollers", 1)[0].count(b"]={"), 23)
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
@@ -1167,14 +1183,19 @@ class DemoTests(unittest.TestCase):
             self.assertIn(f"Graphics/{key}.png", files)
         for key in ("XFRTA0", "XINGG0", "XIGNA0", "XIGND0", "XUS1A0", "XWR2J0", "XYSRA1"):
             self.assertIn(f"Sprites/{key}.png", files)
-        for key, source in (("SPRING", "B1"), ("ITEMUP", "33"), ("POP", "3D"), ("X323C", "3C"),
-                            ("X3262", "62"), ("X32AB", "AB")):
-            effect = files[f"Sounds/DS{key}.wav"]
+        for source in ("B1", "33", "3D", "3C", "62", "AB"):
+            effect = files[f"Sounds/DSX32{source}.wav"]
             samples = decode_adpcm(lookup["S3K_"+source].read())
             self.assertEqual(effect[44:], struct.pack(f"<{len(samples)}h", *samples))
-            if key != "ITEMUP":
-                self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
+            self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
+        # Only the 1-up Sound setting keeps an SRB2 name (FEATURES.md, Shared
+        # resources). Every other effect and track is private.
+        self.assertEqual([k for k in files if k.startswith("Sounds/") and not k.startswith("Sounds/DSX32")],
+                         ["Sounds/DSONEUP.ogg"])
+        self.assertEqual([k for k in files if k.startswith("Music/") and not k.startswith("Music/O_32")], [])
+        for event in ("SPRING", "SPRONG", "ITEMUP", "POP", "STRPST", "DMPAIN", "TOKEN", "S3K33"):
+            self.assertNotIn(f"Sounds/DS{event}.wav", files)
         for event in ("JUMP", "SPIN", "SPNDSH", "SKID", "GASP", "THOK", "ZOOM", "DROWN",
                       "NGSKID", "WDJUMP", "DWNIND", "SHLDLS", "S3K4A", "S3K43"):
             self.assertNotIn(f"Sounds/DS{event}.wav", files)
@@ -1183,21 +1204,24 @@ class DemoTests(unittest.TestCase):
             self.assertIn(f"Sounds/{sample}.wav", files)
         for i in range(64):
             self.assertIn(f"Graphics/X32C{i}.png", files)
-        for key in ("NBRACKET", "LTZZWARN", "LTZZTEXT", "LTZIGZAG", "LTZIGRED",
-                    "YB_TOTAL", "SLIDGAME", "SLIDOVER", "LTFNT065", "STTMINUS"):
+        for key in ("X32BRACK", "X32ZZRD", "X32ZZBL", "X32ZIGBL", "X32ZIGRD",
+                    "X32YBTOT", "SLIDGAME", "SLIDOVER", "X32F065", "X32MINUS"):
             self.assertIn(f"Graphics/{key}.png", files)
-        # SRB2 draws these in the level-title font, which v0.2a lacks.
+        # The HUD graphics have private names, which only srb32x/hud.lua draws, on the 32X maps.
+        from srb32x.art import HUD_GRAPHICS
+        self.assertEqual([k for k in files if k[9:-4] in HUD_GRAPHICS], [])
+        # The title cards draw these in the level-title font, which v0.2a lacks.
         for char in "123456?":
-            data = files[f"Graphics/LTFNT{ord(char):03}.png"]
+            data = files[f"Graphics/X32F{ord(char):03}.png"]
             self.assertEqual(struct.unpack_from(">I", data, 20)[0], 20)
-        self.assertNotIn("Graphics/LTFNT048.png", files)
+        self.assertNotIn("Graphics/X32F048.png", files)
         # Only a build with --engine photographs the special stages.
         self.assertEqual(sorted(k for k in files if re.fullmatch(r"Graphics/MAP..P\.png", k)),
                          [f"Graphics/MAPX{i}P.png" for i in range(1, 8)])
         for i in range(1, 5):
-            self.assertEqual(files[f"Graphics/NARROW{i}.png"], files[f"Graphics/NARROW{i+4}.png"])
+            self.assertEqual(files[f"Graphics/X32ARRO{i}.png"], files[f"Graphics/X32ARRO{i+4}.png"])
         for key, width in (("XUS1A0", 74), ("XSTAA0", 142), ("XANRA0", 40),
-                           ("XFZCA0", 70), ("BOM1A0", 16), ("LASRA0", 28)):
+                           ("XFZCA0", 70), ("XOM1A0", 16), ("XASRA0", 28)):
             self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{key}.png"], 16)[0], width)
         source = Path(__file__).resolve().parents[1] / "srb32x"
         self.assertEqual(levels["Lua/32X.lua"], (source / "campaign.lua").read_bytes())

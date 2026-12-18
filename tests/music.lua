@@ -29,7 +29,7 @@ addHook("ThinkFrame",function()
         before = S_GetMusicPosition()
         P_PlayLivesJingle(consoleplayer)
     elseif t > 83 and not back then
-        if name == "_1UP" then jingle = true end
+        if name == "321UP" then jingle = true end
         if jingle and name == "32GFZ2" then
             back = t
             -- pw_extralife starts at extralifetics+1, and P_PlayerThink

@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 from . import art, thumbnails
-from .audio import audio, check_tools, music_id
+from .audio import audio, check_tools, music_id, sounds
 from .credits import cards
 from .demo import replays
 from .geometry import LIGHT_LEVELS, chain_paths, convert_map, sky_lights
@@ -119,6 +119,7 @@ LevelSelect = 0
 TypeOfLevel = Singleplayer,Co-op
 Music = 32CRED
 NextLevel = Credits
+Lua.X32Map = credits
 """
 
 
@@ -133,9 +134,17 @@ def header(name, fields):
         "LevelName": title, "TypeOfLevel": "Singleplayer,Co-op",
         "NextLevel": SLOTS[next_map] if next_map else "Title",
         "SkyNum": sky_id(name, fields),
-        "Music": music_id(fields["music"]), "MusicInter": "_CLEAR",
+        "Music": music_id(fields["music"]), "MusicInter": music_id("VGM_ACLR"),
         "LevelSelect": 1, "NoVisitNeeded": "true",
     }
+    # maps.lua recognizes the pack's maps by these keys, not by the
+    # spstage_start and sstage_start ranges another MAINCFG could move.
+    if special:
+        values.update({"Lua.X32Map": "stage", "Lua.X32Number": SPECIAL.index(name)+1})
+    elif name in COURSE:
+        values.update({"Lua.X32Map": "act", "Lua.X32Number": COURSE.index(name)+1})
+    else:
+        values["Lua.X32Map"] = "title"
     if special:
         values.update(NoZone="true", SpecialStageTime=int(fields["timelimit"]),
                       SpecialStageSpheres=int(fields["spheresneeded"]))
@@ -215,6 +224,10 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     storms = [f"MAP{SLOTS[name]}={{" + ",".join(f"{{{n},{level}}}" for n, level in sky_lights(stages[name]))
               + "}" for name in SLOTS if "weather" in info[name]]
     data += "local stormlights = {\n" + ",\n".join(storms) + "\n}\n"
+    # First, so every later script can use x32level.
+    files["Lua/maps.lua"] = (HERE/"maps.lua").read_bytes()
+    # Before every other HUD hook, which SRB2 would draw over its own HUD.
+    files["Lua/hud.lua"] = (HERE/"hud.lua").read_bytes()
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     files["Lua/objects.lua"] = (HERE/"objects.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"
@@ -244,7 +257,11 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     audio(lumps, files, music_codec)
     graphics = {}
     art.sprites(lumps, graphics, palette, patches)
+    shared = art.shared_sprites(graphics)
     files.update((k, v) for k, v in graphics.items() if not k.startswith("Skins/"))
+    # Last, after every script that sets a sprite or starts a sound.
+    effects = "local sounds = {" + ",".join(f"{k}={v!r}" for k, v in sounds(lumps).items()) + "}\n"
+    files["Lua/separate.lua"] = (shared + effects).encode() + (HERE/"separate.lua").read_bytes()
     character = split(files, graphics)
     return files, character, warnings
 

@@ -12,14 +12,47 @@ import tempfile
 from .source import decompress, group
 
 
-# SRB2 special music slots. Level music has private six-character names.
-SONGS = {"NTRO": "_TITLE", "ACLR": "_CLEAR", "1UP": "_1UP", "INVC": "_INV",
-         "SHOE": "_SHOES", "DRWN": "_DROWN", "OVER": "_GOVER"}
+# The private names of the cartridge's own effects, DSX32 and three
+# characters. Effects from Sonic 3 keep their number.
+EFFECTS = {
+    "ARMASG": "ARM", "ATTRSG": "ATT", "CANNON": "CAN", "DETON": "DET", "DWNIND": "DWN",
+    "ELEMSG": "ELE", "FORCSG": "FOR", "FRCSSG": "FRS", "GHIT": "GHT", "GSPRAY": "GSP",
+    "LITNG1": "LT1", "LITNG2": "LT2", "LVPASS": "LVP", "NGSKID": "NGS", "POGO": "POG",
+    "RLAUNC": "RLA", "TELEPT": "TEL", "THOK": "THK", "STEAM1": "ST1", "STEAM2": "ST2",
+    "TINK": "TNK", "TOKEN": "TOK", "TRFIRE": "TRF", "TRPOWR": "TRP", "TURHIT": "TUR",
+    "WBREAK": "WBR", "WDJUMP": "WDJ", "WIRLSG": "WIR", "WSLAP": "WSL",
+}
+# Effects 32X Sonic plays himself (S_SKIN, player.lua). SRB2's sounds of
+# these names stay SRB2's for everyone else, as do the three below.
+CHARACTER_EFFECTS = {"S3K35", "S3K36", "S3K38", "S3K3B", "S3K3C", "S3K43", "S3K4A", "S3K62",
+                     "S3KAB", "S3KB6", "S3KB9", "THOK", "NGSKID", "WDJUMP", "DWNIND"}
+# The cartridge's effects for SRB2 events of another name: its springs,
+# popped robots and monitors, starposts, ring pickups and boss hits.
+EVENTS = {"SPRING": "S3KB1", "SPRONG": "S3KB1", "POP": "S3K3D", "STRPST": "S3K63",
+          "ITEMUP": "S3K33", "DMPAIN": "S3K6E"}
+
+
+def private_effect(name):
+    """The private sound slot, without sfx_, for a cartridge effect."""
+    return "x32" + (name[3:] if name.startswith("S3K") else EFFECTS[name]).lower()
+
+
+def sounds(lumps):
+    """SRB2 sound to the private cartridge effect played in its place on the
+    converted maps: every effect SRB2 also names, and the EVENTS."""
+    names = {l.name.replace("S3K_", "S3K").removeprefix("DS") for l in group(lumps, "DS")
+             if not l.name.startswith("DR")}
+    # The old pack also kept effects 33 and 6E under their own names.
+    table = {n.lower(): private_effect(n) for n in names
+             if n not in CHARACTER_EFFECTS and n not in ("S3KB1", "S3K3D", "S3K63")}
+    table.update((event.lower(), private_effect(source)) for event, source in EVENTS.items())
+    return dict(sorted(table.items()))
 
 
 def music_id(name):
-    key = name.removeprefix("VGM_")
-    return SONGS.get(key, "32" + key)
+    """Every track's private six-character name. SRB2's own jingles, such as
+    _1UP, stay SRB2's: separate.lua plays the cartridge's on its maps."""
+    return "32" + name.removeprefix("VGM_")
 
 
 def decode_adpcm(wav, rate=11025):
@@ -175,7 +208,7 @@ def clock_ratio(gme, data, tempo=1.0):
 
 
 # SRB2 plays these jingles once, although their VGM loops from the start.
-ONCE = {"_DROWN", "_GOVER"}
+ONCE = {"32DRWN", "32OVER"}
 
 
 def overhang(events, drums, ticks):
@@ -347,18 +380,13 @@ def audio(lumps, files, music_codec):
             files[f"Sounds/{name}.wav"] = header + pcm
             if lump.name in COPIES:
                 files[f"Sounds/DS{COPIES[lump.name]}.wav"] = header + pcm
-    # Character effects have private lumps. Naming these DSJUMP etc. would
-    # replace the default samples for every character, including vanilla Sonic.
-    for source in ("35", "36", "38", "3B", "3C", "43", "4A", "62", "AB", "B6", "B9"):
-        files[f"Sounds/DSX32{source}.wav"] = files.pop(f"Sounds/DSS3K{source}.wav")
-    for source, suffix in (("THOK", "THK"), ("NGSKID", "NGS"), ("WDJUMP", "WDJ"), ("DWNIND", "DWN")):
-        files[f"Sounds/DSX32{suffix}.wav"] = files.pop(f"Sounds/DS{source}.wav")
-    # Shared map objects use their original SRB2 event names for all players.
-    for source, event in {"B1": "SPRING", "3D": "POP", "63": "STRPST"}.items():
-        files[f"Sounds/DS{event}.wav"] = files.pop(f"Sounds/DSS3K{source}.wav")
-    files["Sounds/DSSPRONG.wav"] = files["Sounds/DSSPRING.wav"]
-    for alias, source in {"ITEMUP": "33", "DMPAIN": "6E"}.items():
-        files[f"Sounds/DS{alias}.wav"] = files[f"Sounds/DSS3K{source}.wav"]
+    # Every effect has a private lump. Under its SRB2 name it would replace
+    # SRB2's own sound on every map. separate.lua plays these where SRB2
+    # starts its own on the converted maps (sounds()).
+    for key in [k for k in files if k.startswith("Sounds/DS") and not k.startswith("Sounds/DSX32")]:
+        name = key[9:-4]
+        source = name[3:] if name.startswith("S3K") else EFFECTS[name]
+        files[f"Sounds/DSX32{source}.wav"] = files.pop(key)
     tempo = None
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):
@@ -370,4 +398,4 @@ def audio(lumps, files, music_codec):
             if lump.name == "VGM_1UP":
                 # SRB2's Sound setting uses the effect decoder even for a jingle.
                 files["Sounds/DSONEUP.ogg"] = (song if music_codec == "vorbis"
-                                               else render(gme, data, drums, "vorbis", tempo, "_1UP"))
+                                               else render(gme, data, drums, "vorbis", tempo, "321UP"))

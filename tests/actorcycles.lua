@@ -352,7 +352,7 @@ function measure.stab(kind,r,def,now,old,tick,dx,dy)
         check(r.mo.health == 1,"Facestabber health")
         r.healed,r.phase,phase = leveltime,nil,nil
     end
-    local rang = S_SoundPlaying(r.mo,sfx_s3kc5)
+    local rang = S_SoundPlaying(r.mo,sfx_x32c5)
     if not phase or phase == "done" then
         if back then
             r.phase,r.back = "rev",1
@@ -488,7 +488,7 @@ addHook("PostThinkFrame",function()
                     if how then measure[how](kind,r,def,now,old,tick,dx,dy,dz) end
                 end
                 r.last = now
-            elseif mo.sprite == SPR_BOM1 then
+            elseif x32level.sprite(mo) == SPR_BOM1 then
                 r.blast[f] = true
             else
                 check(kind == MT_FACESTABBER and (mo.sprite == SPR_XBFS or mo.sprite == SPR_NULL),

@@ -1,0 +1,170 @@
+-- Keep the cartridge's resources off SRB2's own maps. The level pack names
+-- none of SRB2's sprites or music, and of its sounds only the 1-up Sound
+-- setting's (FEATURES.md, Shared resources). On the converted maps this
+-- file shows the private copies where the engine would use SRB2's own. It
+-- loads last, after every script that sets sprites or starts sounds.
+local level = x32level
+local function converted(map)
+    local kind = level.which(map)
+    return kind == "act" or kind == "stage"
+end
+
+-- Sprites. The converter prepends `shared`: for each SRB2 sprite, the
+-- private copy and the frames the cartridge has (art.py SHARED_SPRITES).
+-- After the last thinker, each object showing one of those frames shows
+-- the copy instead, and before the next tic's thinkers it gets SRB2's
+-- sprite back, so every script and state sees the sprites SRB2 set. A
+-- frame the cartridge lacks keeps SRB2's sprite.
+local private,frames = {},{}
+for name,def in pairs(shared) do
+    freeslot("SPR_"..def[1])
+    local sprite = _G["SPR_"..name]
+    private[sprite],frames[sprite] = _G["SPR_"..def[1]],def[2]
+end
+local vanilla = {}
+for sprite,copy in pairs(private) do vanilla[copy] = sprite end
+local swapped,rescan = {},true
+
+local function restore()
+    if rescan then
+        -- After a map change or a netgame join, any object may still
+        -- hold a copy.
+        rescan,swapped = false,{}
+        if gamestate != GS_LEVEL then return end
+        for mo in mobjs.iterate() do
+            local sprite = vanilla[mo.sprite]
+            if sprite then mo.sprite = sprite end
+        end
+        return
+    end
+    for i,mo in ipairs(swapped) do
+        if mo.valid and vanilla[mo.sprite] then mo.sprite = vanilla[mo.sprite] end
+        swapped[i] = nil
+    end
+end
+level.restore = restore
+addHook("MapChange",function() rescan,swapped = true,{} end)
+addHook("NetVars",function() rescan = true end)
+
+addHook("PostThinkFrame",function()
+    if gamestate != GS_LEVEL or not converted() then return end
+    for mo in mobjs.iterate() do
+        local copy = private[mo.sprite]
+        if copy and frames[mo.sprite][mo.frame & FF_FRAMEMASK] then
+            mo.sprite = copy
+            swapped[#swapped+1] = mo
+        end
+    end
+end)
+
+-- The SRB2 sprite an object shows, whichever copy it is drawn with.
+level.sprite = function(mo) return vanilla[mo.sprite] or mo.sprite end
+
+-- Music. SRB2 asks for its jingles by name (p_user.c jingleinfo, p_inter.c
+-- and y_inter.c). On the converted maps, and in their intermissions, play
+-- the cartridge's under its private name instead. The music stack keeps
+-- SRB2's name, and each later request for it comes back here, so the
+-- jingle still ends and the level music still resumes as in SRB2.
+local jingles = {_1up="321UP", _shoes="32SHOE", _inv="32INVC", _drown="32DRWN",
+    _gover="32OVER", _clear="32ACLR"}
+addHook("MusicChange",function(old,new)
+    local name = new:lower()
+    if name == "_title" then
+        -- The title screen and its menus are the pack's while MAPXT is
+        -- the title map (MAINCFG TitleMap). SRB2 never plays a title map's
+        -- own level music (p_setup.c P_SetupLevel), so redirect the song.
+        if gamestate != GS_LEVEL and titlemap and G_BuildMapName(titlemap) == "MAPXT" then
+            return "32NTRO"
+        end
+    elseif jingles[name] and (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)
+    and converted() then
+        return jingles[name]
+    end
+end)
+
+-- Sounds. The converter prepends `sounds`: each SRB2 sound and the private
+-- cartridge effect to play in its place (audio.py sounds()). Most object
+-- sounds come from mobjinfo, which names the copies while a converted map
+-- runs. For the sounds the engine starts by number, after the last thinker
+-- each SRB2 sound that started from an object or a sector is stopped and
+-- its copy started from the same origin, within the same tic. A sound
+-- started without an origin cannot be found or stopped (s_sound.c
+-- S_StopSoundByID) and stays SRB2's own.
+local copies = {}
+for name,copy in pairs(sounds) do
+    local id = _G["sfx_"..name]
+    if id then
+        freeslot("sfx_"..copy)
+        local sfx,info = _G["sfx_"..copy],sfxinfo[id]
+        copies[id] = sfx
+        sfxinfo[sfx].singular = info.singular
+        sfxinfo[sfx].priority = info.priority
+        sfxinfo[sfx].flags = info.flags
+        sfxinfo[sfx].caption = info.caption
+    end
+end
+-- The sound to start on this map for an SRB2 sound.
+level.sound = function(id) return converted() and copies[id] or id end
+
+local fields = {"seesound","attacksound","painsound","deathsound","activesound"}
+local switched
+local function unswitch()
+    for _,v in ipairs(switched) do
+        -- Unless another script has changed it since.
+        if v[1][v[2]] == copies[v[3]] then v[1][v[2]] = v[3] end
+    end
+    switched = nil
+end
+local function switch(map)
+    if converted(map) then
+        if switched then return end
+        switched = {}
+        for i = 0,#mobjinfo-1 do
+            local info = mobjinfo[i]
+            for _,field in ipairs(fields) do
+                local id = info[field]
+                if copies[id] then
+                    info[field] = copies[id]
+                    switched[#switched+1] = {info,field,id}
+                end
+            end
+        end
+    elseif switched then
+        unswitch()
+    end
+end
+-- MapChange names the next map before anything in it spawns.
+addHook("MapChange",switch)
+addHook("PreThinkFrame",function() switch() end)
+-- A later add-on may define objects with SRB2's sounds.
+addHook("AddonLoaded",function() if switched then unswitch() end end)
+
+local unfound = {}
+local function replace(origin,playing)
+    for _,id in ipairs(playing) do
+        -- S_StopSoundByID stops one channel at a time.
+        for _=1,8 do
+            if not S_SoundPlaying(origin,id) then break end
+            S_StopSoundByID(origin,id)
+            S_StartSound(origin,copies[id])
+        end
+    end
+end
+addHook("PostThinkFrame",function()
+    if gamestate != GS_LEVEL or not converted() then return end
+    local playing = {}
+    for id in pairs(copies) do
+        if not S_IdPlaying(id) then unfound[id] = nil
+        elseif not unfound[id] then playing[#playing+1] = id end
+    end
+    if not playing[1] then return end
+    for mo in mobjs.iterate() do replace(mo,playing) end
+    for _,id in ipairs(playing) do
+        if S_IdPlaying(id) then
+            for sec in sectors.iterate do replace(sec,{id}) end
+            -- No origin: leave it, and stop looking until it ends.
+            if S_IdPlaying(id) then unfound[id] = true end
+        end
+    end
+end)
+addHook("MapChange",function() unfound = {} end)

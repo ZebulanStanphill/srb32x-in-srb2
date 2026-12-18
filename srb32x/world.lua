@@ -2,9 +2,9 @@
 -- line. Several lines can lead to one wall, so check its current height.
 local F = FRACUNIT
 local walls, outer, button, trap, rise, pressed
-local function campaign()
-    return gamestate == GS_LEVEL and gamemap >= spstage_start and gamemap < spstage_start+7
-end
+-- maps.lua loads first and sets x32level.
+local level = x32level
+local campaign = level.act
 
 -- P_SetupLevel runs two tics of thinkers before MapLoad, so forget the
 -- old level's capsule when a reload or a map change starts.
@@ -14,7 +14,7 @@ end)
 addHook("MapLoad",function()
     walls = breakables[G_BuildMapName(gamemap)]
     outer,button,trap,rise,pressed = nil,nil,nil,nil,nil
-    if gamemap != spstage_start+2 and gamemap != spstage_start+5 then return end
+    if not (level.act(3) or level.act(6)) then return end
     for sec in sectors.iterate do
         if sec.tag == 254 then outer = sec end
         if sec.tag == 255 then button = sec end
@@ -107,7 +107,7 @@ addHook("ThinkFrame",function()
         if not mo or not mo.valid or not mo.health or p.spectator or p.bot then continue end
         if mo.subsector.sector != button or mo.z != button.floorheight then continue end
         pressed = {start=leveltime,rescuer=mo}
-        outer.floorheight = $-(gamemap == spstage_start+2 and 64 or 80)*F
+        outer.floorheight = $-(level.act(3) and 64 or 80)*F
         -- Re-anchor the exposed lower texture as the cartridge does
         -- with ML_DONTPEGBOTTOM and a 96-unit offset from the ceiling.
         for line in lines.iterate do
@@ -270,8 +270,9 @@ addHook("ThinkFrame",function()
                 sky[1].lightlevel = light(sky[3])
             end
         end
-        if close and count == 5 then S_StartSound(nil,sfx_litng1) end
-        if not close and count == 1 then S_StartSound(nil,sfx_litng2) end
+        -- Without an origin, separate.lua cannot swap in the cartridge's.
+        if close and count == 5 then S_StartSound(nil,level.sound(sfx_litng1)) end
+        if not close and count == 1 then S_StartSound(nil,level.sound(sfx_litng2)) end
         storm.count = $-1
     end
     -- Brightness steps 0, 1 and 2 of p_tick.c's table. Step 3 is zero.
@@ -326,7 +327,7 @@ local function animation(kind, name, period, seq, selectFrame)
     local late = (mobjinfo[kind].flags & MF_SPRING) or kind == MT_STARPOST or kind == MT_GFZDEBRIS
     local function update(mo)
         if gamestate != GS_LEVEL or mo.health <= 0 then return end
-        if not campaign() and not (gamemap >= sstage_start and gamemap < sstage_start+6) then return end
+        if not campaign() and not level.stage() then return end
         -- Stop the engine from incrementing the PC sprite's frame counter.
         if mo.state == mo.info.spawnstate then mo.tics = -1 end
         if late then afterThink[mo] = draw else draw(mo) end

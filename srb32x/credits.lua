@@ -74,7 +74,7 @@ end,"game")
 -- shows that an act was cleared, so a stage without one starts the 32X
 -- campaign instead. G_HandleSaveLevel still records MAP01 in a completed
 -- save slot for that one exit (g_game.c:4003-4008); Lua cannot change it.
-local function special(map) return map >= sstage_start and map < sstage_start+6 end
+local function special(map) return x32level.which(map) == "stage" end
 local origin, cleared
 addHook("IntermissionThinker",function()
     if not special(gamemap) then cleared = gamemap end
@@ -91,10 +91,10 @@ addHook("ThinkFrame",function()
     if gamestate != GS_LEVEL or modeattacking then return end
     -- Signs and the capsule exit through SRB2, which reads this override.
     if special(gamemap) and origin == nil then
-        G_SetCustomExitVars(spstage_start)
-    elseif origin == spstage_start+5 and (emeralds & 63) == 63
-    and (gamemap == spstage_start+5 or special(gamemap)) then
-        G_SetCustomExitVars(spstage_start+6)
+        G_SetCustomExitVars(x32level.map("act",1))
+    elseif origin != nil and origin == x32level.map("act",6) and (emeralds & 63) == 63
+    and (x32level.act(6) or x32level.stage()) then
+        G_SetCustomExitVars(x32level.map("act",7))
     end
 end)
 
@@ -102,18 +102,22 @@ end)
 -- seventh emerald, so SRB2's evaluation after the credits can show its
 -- good ending (f_finale.c:1476). The cards still show only the six.
 addHook("IntermissionThinker",function()
-    if gamemap == spstage_start+6 and not modeattacking then emeralds = $|64 end
+    if x32level.castle() and not modeattacking then emeralds = $|64 end
 end)
 
 -- SRB2 only lets a player skip its own credits after its evaluation has
 -- counted a clear in this pack's game data. The cartridge has no such
--- credits, so let the same keys and buttons skip them to the evaluation.
+-- credits, so let the same keys and buttons skip them to the evaluation,
+-- when they follow the cards. Other credits, such as those after SRB2's
+-- own campaign or from Extras, follow another map's last tic.
 local skip = {}
 for _,name in ipairs({"escape","enter","space","backspace","mouse1","mouse2","joy1","joy2","joy3"}) do
     skip[input.keyNameToNum(name)] = true
 end
+local afterCards = false
+addHook("ThinkFrame",function() afterCards = active() end)
 addHook("KeyDown",function(key)
-    if gamestate != GS_CREDITS or netgame or multiplayer or not skip[key.num] then return end
+    if gamestate != GS_CREDITS or not afterCards or netgame or multiplayer or not skip[key.num] then return end
     G_ExitLevel()
     return true
 end)

@@ -132,6 +132,7 @@ def cases():
     yield "savedata", [], []
     yield "records", [], []
     yield "stock", [], []
+    yield "isolation", [], []
     # Needs a pack built with --engine for the special stages (README).
     yield "thumbnails", [("X1", 35)], ["thumbnails 13 failures = 0"]
     yield "bosses", [("X3", 595), ("X6", 595)], [
@@ -208,6 +209,8 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_saves(args, log_name, home, env, loaded)
     if kind == "stock":
         return run_stock(args, log_name, home, env, loaded)
+    if kind == "isolation":
+        return run_isolation(args, log_name, home, env, loaded)
     if kind == "records":
         return run_records(args, log_name, home, env, loaded)
     if kind == "bosscamera":
@@ -573,6 +576,48 @@ def run_stock(args, log_name, home, env, loaded):
                 errors.append(f"{skin} {name} {left} differs from {right}: {a[n]} / {b[n]}")
     if not errors:
         print(f"stock trajectories match for {', '.join(STOCK_SKINS)}", flush=True)
+    return errors
+
+
+def run_isolation(args, log_name, home, env, loaded):
+    """Run tests/isolation.lua on SRB2's own maps with both packs, each pack
+    alone and none, and require each session's checksums, tables, sounds,
+    music, HUD items and screenshots to match the session without packs."""
+    if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+        return ["the isolation case needs macOS or Linux"]
+    sessions = {"no pack": [], "packs": loaded, "levels": [args.levels], "character": [args.character]}
+    script = ROOT / "tests" / "isolation.lua"
+    results, errors = {}, []
+    for label, packs in sessions.items():
+        folder = home / label.replace(" ", "-")
+        shots = folder / "shots"
+        shots.mkdir(parents=True)
+        # tools/preload.c presses Enter in the credits for the script.
+        keys = dict(env, SRB32X_KEYS=str(folder / "srb2" / "luafiles" / "keys.txt"))
+        # Enough channels that no sound waits on another's real-time end.
+        options = ["+skin", "sonic", "+cheats", "on", "+snd_channels", "128",
+                   "+con_hudtime", "0", "+screenshot_option", "Custom",
+                   "+screenshot_folder", str(shots), "+map", "MAP01"]
+        log, code = launch(args, f"{log_name}-{label.replace(' ', '-')}", folder, [script, *packs], options, keys)
+        errors += [f"{label}: {e}" for e in check_output(log, ["isolation finished"], code)]
+        lines = [line for line in log.splitlines() if line.startswith("32X isolation ")]
+        results[label] = lines, [path.read_bytes() for path in sorted(shots.glob("*.png"))]
+    reference, pictures = results["no pack"]
+    # One in each map and in each of the two results screens.
+    if len(pictures) != 5:
+        errors.append(f"no pack: {len(pictures)} screenshots, not 5")
+    for label, (lines, shots) in results.items():
+        if lines != reference:
+            n = next((i for i, (x, y) in enumerate(zip(lines, reference)) if x != y), min(len(lines), len(reference)))
+            errors.append(f"{label} differs from no pack at line {n}: "
+                          f"{lines[n] if n < len(lines) else 'end'} / {reference[n] if n < len(reference) else 'end'}")
+        for n, (shot, base) in enumerate(zip(shots, pictures)):
+            if shot != base:
+                errors.append(f"{label} screenshot {n+1} differs from no pack")
+        if len(shots) != len(pictures):
+            errors.append(f"{label}: {len(shots)} screenshots, {len(pictures)} without packs")
+    if not errors:
+        print(f"isolation matches on {len(reference)} lines and {len(pictures)} screenshots", flush=True)
     return errors
 
 

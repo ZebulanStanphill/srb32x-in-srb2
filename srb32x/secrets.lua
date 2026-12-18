@@ -41,7 +41,7 @@ addHook("ThinkFrame",function()
     started = nil
     -- A queued special stage would take precedence over the direct warp.
     token = 0
-    G_ExitLevel(spstage_start+6,1)
+    G_ExitLevel(x32level.map("act",7),1)
 end)
 
 hud.add(function(v)

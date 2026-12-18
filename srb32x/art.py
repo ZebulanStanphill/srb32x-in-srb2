@@ -361,6 +361,24 @@ WORLD_SPRITES.update(YSPR="XYSR", RSPR="XRSR", MBWN="XMWN", FRET="XFRT")
 # The PC shield cycles use different frames and extra overlays.
 WORLD_SPRITES.update(FORC="XFOR", ELEM="XELE", MAGN="XMAG", WIND="XWND", ARMA="XARM")
 BOSS_BASE = {"EGGM": "EGG1", "EGGN": "EGG2"}
+# Cartridge art for objects that keep SRB2's own states. Under these names
+# it would also replace SRB2's art on every other map, merged frame by frame
+# with SRB2's own. The level pack's separate.lua swaps each private sprite
+# in on the converted maps, after every thinker, where it has the frame.
+SHARED_SPRITES = {
+    "AROW": "XROW", "BBLS": "XBLS", "BMCE": "XBCE", "BMCH": "XBCH", "BOM1": "XOM1",
+    "BOM2": "XOM2", "BOM3": "XOM3", "BUBL": "XUBL", "DRWN": "XRWN", "DUST": "XUST",
+    "EGLZ": "XGLZ", "FL01": "XL01", "FL02": "XL02", "FL03": "XL03", "FL12": "XL12",
+    "GOOP": "XOOP", "IVSP": "XVSP", "JETF": "XETF", "LASF": "XASF", "LASR": "XASR",
+    "MINE": "XINE", "MISL": "XISL", "MSTV": "XSTV", "SCOR": "XCOR", "SMCE": "XSCE",
+    "SMCH": "XSCH", "SPLH": "XPLH", "SPRK": "XPRK", "STEM": "XTEM", "TANK": "XANK",
+    "TRLS": "XRLS", "TV1U": "XV1U", "TVAR": "XVAR", "TVAT": "XVAT", "TVEL": "XVEL",
+    "TVFO": "XVFO", "TVIV": "XVIV", "TVRI": "XVRI", "TVSS": "XVSS", "TVWW": "XVWW",
+}
+# The frame letters of R_Char2Frame (r_things.h).
+FRAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz!@"
+# The cartridge's view to use for each missing one, by rotation (1-8).
+NEAREST_VIEW = {1: (1,), 2: (1, 3), 3: (1, 5), 4: (5, 3), 5: (5,), 6: (5, 7), 7: (1, 5), 8: (1, 7)}
 
 
 def overlay(base, front):
@@ -432,6 +450,8 @@ def sprites(lumps, files, palette, patches):
                 name = WORLD_SPRITES[name[:4]] + name[4:]
             if name.startswith("IVSP") and ord(name[4]) > ord("Z"):
                 name = "IVSP" + str(ord(name[4])-91) + "0"
+            if name[:4] in SHARED_SPRITES:
+                name = SHARED_SPRITES[name[:4]] + name[4:]
             files[f"Sprites/{name}.png"] = png(rows, palette, origin, True, wide=wide)
     face = next(l.read() for l in lumps if l.name == "STFACE")
     icon = [face[p:p+16] for p in range(16, 272, 16)]
@@ -446,6 +466,42 @@ def sprites(lumps, files, palette, patches):
     files["Skins/32X/SIGNA0.png"] = png(icon, palette, (8, 8), True, zoom=2)
 
 
+def shared_sprites(files):
+    """Complete each private copy of a shared sprite for SRB2's loader and
+    return the frames the cartridge has, as a Lua table for separate.lua.
+
+    SRB2 refuses a sprite with a gap in its frames or a frame missing some
+    of its eight views (r_things.c CheckFrame). A gap gets a blank patch,
+    which separate.lua never shows: on such a frame it leaves SRB2's own
+    sprite in place, as the merged sprite did. A missing view repeats the
+    cartridge's nearest view of the same frame.
+    """
+    views = {}
+    for path in files:
+        stem = path[8:-4]
+        if path.startswith("Sprites/") and stem[:4] in SHARED_SPRITES.values():
+            frames = views.setdefault(stem[:4], {})
+            for frame, angle in zip(stem[4::2], stem[5::2]):
+                frames.setdefault(frame, {})[int(angle)] = path
+    blank = png([bytes(1)], bytes(768), (0, 0), True)
+    entries = []
+    for vanilla, private in sorted(SHARED_SPRITES.items()):
+        frames = views[private]
+        last = max(FRAME_CHARS.index(f) for f in frames)
+        for frame in FRAME_CHARS[:last+1]:
+            angles = frames.get(frame)
+            if angles is None:
+                files[f"Sprites/{private}{frame}0.png"] = blank
+            elif 0 not in angles:
+                for angle in range(1, 9):
+                    if angle not in angles:
+                        source = next(angles[a] for a in NEAREST_VIEW[angle] if a in angles)
+                        files[f"Sprites/{private}{frame}{angle}.png"] = files[source]
+        present = ",".join(f"[{FRAME_CHARS.index(f)}]=true" for f in sorted(frames, key=FRAME_CHARS.index))
+        entries.append(f"{vanilla}={{\"{private}\",{{{present}}}}}")
+    return "local shared = {\n" + ",\n".join(entries) + "\n}\n"
+
+
 def bitmap(lookup, key):
     data = lookup[key].read()
     w, h, depth = unpack_from(">HHH", data)
@@ -453,9 +509,9 @@ def bitmap(lookup, key):
         raise ValueError(f"{key}: unexpected Jaguar bitmap")
     return [data[p:p+w] for p in range(16, len(data), w)]
 
-# SRB2 draws these with the level-title font, but v0.2a has no glyph for
-# them: the special-stage numbers, the digits in 32X Sonic's results line
-# and the game-over "Continue?". Without them SRB2 mixes in its own font.
+# hud.lua draws these with the level-title font, but v0.2a has no glyph
+# for them: the special-stage numbers, the digits in 32X Sonic's results
+# line and the question mark. Without them it would mix in SRB2's font.
 # Each glyph copies strokes of cartridge letters (source, x0, y0, x1, y1,
 # x offset): A's diagonal and stem for 1 and 4, B's bars and bowls for 2,
 # 3, 5 and the question mark, G's curve for 6 and the dot from !.
@@ -514,6 +570,24 @@ def title_glyph(font, pieces, height=20):
     return [bytes(row[:width]) for row in rows]
 
 
+# Private names for the cartridge's interface graphics. Under SRB2's names
+# they would replace SRB2's HUD, title cards, results and menus everywhere.
+# hud.lua draws them on the converted maps in place of SRB2's own.
+HUD_GRAPHICS = {
+    "STTSCORE": "X32SCORE", "STTTIME": "X32TIME", "STTRINGS": "X32RINGS", "STTRRING": "X32RRING",
+    "STTCOLON": "X32COLON", "STTPERIO": "X32PERIO", "STTMINUS": "X32MINUS", "STLIVEX": "X32LIVEX",
+    "NRNG1": "X32NRNG1", "NSSHUD": "X32SSHUD", "NBRACKET": "X32BRACK",
+    "YB_SCORE": "X32YBSCO", "YB_RING": "X32YBRIN", "YB_TIME": "X32YBTIM", "YB_TOTAL": "X32YBTOT",
+    "YB_PERFE": "X32YBPER", "LTACTBLU": "X32ACTBL", "LTACTRED": "X32ACTRD",
+    "LTZIGZAG": "X32ZIGBL", "LTZIGRED": "X32ZIGRD", "LTZZTEXT": "X32ZZBL", "LTZZWARN": "X32ZZRD",
+    **{f"STTNUM{i}": f"X32NUM{i}" for i in range(10)},
+    **{f"TTL{i:02}": f"X32TTL{i:02}" for i in range(10)},
+    **{f"CHAOS{i}": f"X32CHAO{i}" for i in range(1, 8)},
+    **{f"NARROW{i}": f"X32ARRO{i}" for i in range(1, 10)},
+    **{f"LTFNT{i:03}": f"X32F{i:03}" for i in range(22, 127)},
+}
+
+
 def interface(lookup, files, palette, slots):
     def graphic(key):
         return bitmap(lookup, key)
@@ -560,6 +634,9 @@ def interface(lookup, files, palette, slots):
     for i in range(9):
         rows = graphic("NARROW"+str(9 if i == 8 else i%4+1))
         files[f"Graphics/NARROW{i+1}.png"] = png(rows, palette, transparent=True)
+
+    for key in [k for k in files if k[9:-4] in HUD_GRAPHICS]:
+        files[f"Graphics/{HUD_GRAPHICS[key[9:-4]]}.png"] = files.pop(key)
 
     title = graphic("M_TITLE")
     files["Graphics/X32TITLE.png"] = png(title, palette, transparent=True)

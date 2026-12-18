@@ -80,7 +80,7 @@ addHook("ThinkFrame",function()
     -- p_base.c plays the pop from the capsule itself.
     if leveltime > 495 and not pop then
         for mo in mobjs.iterate() do
-            if S_SoundPlaying(mo,sfx_pop) then pop = true break end
+            if S_SoundPlaying(mo,x32level.sound(sfx_pop)) then pop = true break end
         end
     end
     if leveltime == 495 then
@@ -158,7 +158,7 @@ addHook("PostThinkFrame",function()
     if not opened or leveltime <= opened then return end
     for _,a in ipairs(animals) do
         local mo = a.mo
-        if not mo.valid or mo.sprite != species[mo.type] or mo.flags2 & MF2_DONTDRAW
+        if not mo.valid or x32level.sprite(mo) != species[mo.type] or mo.flags2 & MF2_DONTDRAW
         or mo.target != consoleplayer.mo or mo.frame & FF_FRAMEMASK > 3 then
             print("32X FAIL missing or hidden Flicky")
             return
