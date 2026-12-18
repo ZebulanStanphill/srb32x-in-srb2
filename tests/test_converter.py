@@ -17,7 +17,7 @@ from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, S
 from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay, patch, player_frame, png,
                         png_size, sky_layers, sky_mix, sky_rows, title_glyph)
 from srb32x.art import chunk as png_chunk
-from srb32x.audio import (COPIES, PLAYABLE, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
+from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
 from srb32x.demo import inputs, poses, robots
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
@@ -424,7 +424,7 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertFalse(cartridge_plays(wav(1, extensible=True)))
         self.assertFalse(cartridge_plays(wav(2)))
         self.assertFalse(cartridge_plays(b"\x10\0\0\0raw"))
-        names = [("DS_START", b""), ("DRKICK1", wav(1)), ("DROHAT1", wav(2)), ("DRRAW", b"\x02\0raw"),
+        names = [("DS_START", b""), ("DRKICK1", wav(1)), ("DRMSAD1", wav(2)), ("DRRAW", b"\x02\0raw"),
                  ("DRSNARE1", wav(1, extra=bytes(20))), ("DRTOM1", wav(1, extensible=True)), ("DS_END", b"")]
         lumps = [Lump(k, len(v), False, memoryview(v)) for k, v in names]
         drums = drum_bank(lumps)
@@ -1008,17 +1008,26 @@ class DemoTests(unittest.TestCase):
         self.assertIn(b'return "32NTRO"', levels["Lua/separate.lua"])
 
     def check_drum_formats(self, lumps):
-        """The drum bank holds exactly the samples the cartridge can play."""
+        """The drum bank holds exactly the samples the cartridge can play,
+        and the Techno Hill 1 hi-hat it drops."""
         drums = drum_bank(lumps)
         formats = {i: wav_format(lump.read()) for i, lump in enumerate(group(lumps, "DS"), 1)
                    if lump.name.startswith("DR")}
         plays = {i for i, lump in enumerate(group(lumps, "DS"), 1)
                  if lump.name.startswith("DR") and cartridge_plays(lump.read())}
-        self.assertEqual(set(drums), plays)
         self.assertEqual(plays, {i for i, fmt in formats.items() if fmt in PLAYABLE})
         names = {lump.name: i for i, lump in enumerate(group(lumps, "DS"), 1)}
+        self.assertEqual(RESTORED, {"DROHAT1"})
         self.assertEqual(formats[names["DROHAT1"]], 2)  # MS ADPCM
-        self.assertNotIn(names["DROHAT1"], drums)
+        self.assertNotIn(names["DROHAT1"], plays)
+        self.assertEqual(set(drums), plays | {names["DROHAT1"]})
+        # It decodes to real hi-hat audio, not silence.
+        hat = drums[names["DROHAT1"]]
+        self.assertGreater(len(hat), 9000)
+        self.assertGreater(max(map(abs, hat)), 1000)
+        song = next(lump for lump in group(lumps, "68") if lump.name == "VGM_THZ1")
+        events = split_music(decompress(song.read()))[3]
+        self.assertEqual(sum(e[1] == names["DROHAT1"] for e in playable(events, drums)), 164)
         self.assertEqual({fmt for fmt in formats.values()}, {0x11, 2, None})
 
     def check_headroom(self, files):

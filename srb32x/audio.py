@@ -355,13 +355,21 @@ def render(gme, data, drums, codec, tempo, name=None):
     return proc.stdout
 
 
+# Drums the cartridge's mixer leaves silent that the pack plays anyway.
+# DROHAT1, the open hi-hat that only Techno Hill 1 calls, is MS ADPCM, and
+# its 50-byte format chunk puts the data chunk at byte 70, so the mixer
+# drops it twice over. Every other drum is IMA ADPCM, so this looks like an
+# export slip rather than a choice, and the song has a gap on every
+# off-beat without it. FFmpeg decodes it like the rest.
+RESTORED = {"DROHAT1"}
+
+
 def drum_bank(lumps):
-    """The 32X percussion samples the cartridge plays, keyed by their VGM
-    instrument number (drumsfxmap in sounds.c). DROHAT1, the THZ1 open
-    hi-hat, is MS ADPCM, and its 50-byte format chunk puts the data chunk
-    at byte 70, so the cartridge's mixer leaves it silent twice over."""
+    """The 32X percussion samples the pack plays, keyed by their VGM
+    instrument number (drumsfxmap in sounds.c): those the cartridge plays,
+    and RESTORED."""
     return {i: decode_adpcm(lump.read(), 22050) for i, lump in enumerate(group(lumps, "DS"), 1)
-            if lump.name.startswith("DR") and cartridge_plays(lump.read())}
+            if lump.name.startswith("DR") and (cartridge_plays(lump.read()) or lump.name in RESTORED)}
 
 
 def song_layout(data, drums, name):
