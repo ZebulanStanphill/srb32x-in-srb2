@@ -94,7 +94,7 @@ python3 -m unittest -v
 SRB32X_INPUT=/path/to/SRB32X_v0.2a.zip python3 -m unittest -v
 ```
 
-The first command runs synthetic codec, geometry, light level and PK3 ordering tests, and checks that a title demo robot path moves on every tic and matches its capture on cartridge ticks. The second also builds the real archive and checks map coverage, sector light levels against the ROM's colormap, start flags, BSP counts, visibility table sizes, exits, music, sphere availability, sky alignment, Techno Hill gradient coverage, water isolation and narrow sprite dimensions. It also converts every map on its own and checks the 3D floor types, the walls of texture 0 and of height-swapping 3D floors, the object flags and bobbing-platform light. When FFmpeg includes libopus, the archive tests also check Opus loop points and the Vorbis 1-up effect.
+The first command runs synthetic codec, geometry, light level and PK3 ordering tests, and checks that a title demo robot path moves on every tic and matches its capture on cartridge ticks. The second also builds the real archive and checks map coverage, sector light levels against the ROM's colormap, start flags, BSP counts, visibility table sizes, exits, music, sphere availability, sky alignment, Techno Hill gradient coverage, water isolation and narrow sprite dimensions. It also converts every map on its own and checks the 3D floor types, the walls of texture 0 and of height-swapping 3D floors, the object flags, water ripples and bobbing-platform light. When FFmpeg includes libopus, the archive tests also check Opus loop points and the Vorbis 1-up effect.
 
 ### Running SRB2 checks
 

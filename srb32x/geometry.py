@@ -408,6 +408,13 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             floor = min((s[0] for s in sectors if s[-1] == tag), default=sectors[control][0])
             if floor < sectors[control][0]:
                 sectors[control] = (floor, *sectors[control][1:])
+            # The 32X ripples every span of flats 9-30 (r_main.c IsWavyFlat,
+            # r_phase7.c R_MapPlane). SRB2 ripples 3D floor planes, and
+            # binary water lines need ML_WRAPMIDTEX for it. On two-sided
+            # lines that flag also reads a repeat count from the x offset.
+            offsets = [signed12(sides[s][3]) for s in (front, back) if s != 65535]
+            if 9 <= sectors[control][3] <= 30 and all(0 <= x < 2048 for x in offsets):
+                bits |= 1024
         if code == 160 and sides[front][0] not in water:
             # R_FakeFlat keeps the target's own light on both sides of a
             # swapped platform (r_phase1.c:709-745). SRB2's bobbing 3D

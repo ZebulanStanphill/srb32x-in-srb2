@@ -733,6 +733,14 @@ class DemoTests(unittest.TestCase):
                     and sides[l[5]][3] == control}
             tagged = {sides[l[5]][3]: fofs[l[4]] for l in lines if l[3] == 97 and l[4] in fofs}
             self.assertEqual(tagged, expected, f"{name} line {line}")
+        # Water ripples where its surface is a wavy flat (r_main.c IsWavyFlat).
+        lines, sides, _ = converted["MAP05"]
+        cart_sectors = records(stages["MAP05"], "SECTORS", "<hh5Bx")
+        ripples = Counter()
+        for line in lines:
+            if line[3] == 120:
+                ripples[9 <= cart_sectors[sides[line[5]][3]][3] <= 30, bool(line[2] & 1024)] += 1
+        self.assertEqual(ripples, {(True, True): 70, (False, False): 7})
 
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
