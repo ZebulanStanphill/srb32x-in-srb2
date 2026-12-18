@@ -498,7 +498,7 @@ map "MAP60" "Special Stage 1"
                          {"32gfz1": "Greenflower Zone 1", "32ss": "Special Stage (Old)"})
         self.assertEqual({k: e["authors"] for k, e in entries.items() if "authors" in e},
                          {"32cez1": "Arrow, Clairebun", "32ss": "NotQuiteHere",
-                          "32cred": "SNick!, Arr. by Joy Tay"})
+                          "32cred": "SNick!, Arr. by John Tay"})
         for name, entry in entries.items():
             self.assertEqual(entry["soundtestpage"], "1", name)
             self.assertEqual(entry["soundtestcond"], "X7" if name == "32cez1" else "0", name)
@@ -1297,7 +1297,7 @@ class DemoTests(unittest.TestCase):
             "32X Techno Hill 2", "32X Castle Eggman 1"])
         self.assertEqual({k: e["authors"] for k, e in entries.items() if "authors" in e}, {
             "32cez1": "Nerreave, Arrow, DrTapeworm, Clairebun", "32ss": "NotQuiteHere",
-            "32cred": "SNick!, Arr. by Joy Tay"})
+            "32cred": "SNick!, Arr. by John Tay"})
         self.assertEqual(entries["32cred"]["alttitle"], "Set Me Free And We Will Fly!... For Knothole Coast (Act 2)")
         self.assertEqual([k for k, e in entries.items() if e["soundtestcond"] != "0"], ["32cez1"])
         self.assertEqual(entries["32cez1"]["soundtestcond"], SLOTS["MAP10"])

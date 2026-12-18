@@ -65,7 +65,7 @@ def cards(lookup, files, palette):
     text(160, 32, "TRACKING", True, True)
     for i in range(7):
         draw(f"C_TRACK{i+1}", 24+48*(i % 3 if i < 6 else 1), 64+48*(i//3))
-    text(168, 64, "Cryptik\n\nWessquiid\n\nNerreave\n\nNotQuiteHere\n\nJoy Tay\n\nJustKam\n\nMattM4nia")
+    text(168, 64, "Cryptik\n\nWessquiid\n\nNerreave\n\nNotQuiteHere\n\nJohn Tay\n\nJustKam\n\nMattM4nia")
     save(2)
 
     for i, (picture, heading, name, roles, links) in enumerate(STAFF, 3):

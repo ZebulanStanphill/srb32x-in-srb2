@@ -26,9 +26,10 @@ ONCE = {"xtlifemus", "invincmus", "drowningmus", "gameovermus", "intermissionmus
 # The Sound Test page. The pack's Sound Test unlock has no Var, so it opens
 # page 1 (m_menu.c M_SoundTest), where SRB2's own tracks are listed too.
 PAGE = 1
-# The VGM tags credit the arrangers of three tracks. Two names differ from
-# the cartridge's tracking card (credits.py), which the pack follows.
-SPELLING = {"NotQutieHere": "NotQuiteHere", "John Tay": "Joy Tay"}
+# The VGM tags credit the arrangers of three tracks. One tag misspells
+# NotQuiteHere. Another credits John Tay, whom the cartridge's tracking card
+# lists as Joy Tay; the pack says John Tay in both (credits.py).
+SPELLING = {"NotQutieHere": "NotQuiteHere"}
 # GD3 strings, in order (VGM specification).
 GD3_FIELDS = ("track", "track_jp", "game", "game_jp", "system", "system_jp",
               "author", "author_jp", "date", "ripper", "notes")
