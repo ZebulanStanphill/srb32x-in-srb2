@@ -71,6 +71,10 @@ def decode_adpcm(wav, rate=11025):
 # The formats the cartridge's mixer plays. S_SetChannelData leaves any
 # other channel silent: https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marssound.c#L1131-L1146
 PLAYABLE = {0x1: "PCM", 0x11: "IMA ADPCM"}
+# S_SetChannelData looks for the data chunk only among chunk headers that
+# start in the first 60 bytes (0x40 - 4) and silences the sample if it is
+# not there: https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marssound.c#L1088-L1129
+REACH = 0x40 - 4
 
 
 def wav_format(wav):
@@ -93,6 +97,20 @@ def wav_format(wav):
             return fmt
         pos += 8 + length + (length & 1)
     return None
+
+
+def cartridge_plays(wav):
+    """Whether S_SetChannelData gives the sample data: a playable format and
+    a data chunk whose header starts within REACH bytes."""
+    if wav_format(wav) not in PLAYABLE:
+        return False
+    pos = 12
+    while pos < REACH and pos+8 <= len(wav):
+        tag, length = wav[pos:pos+4], unpack_from("<I", wav, pos+4)[0]
+        if tag == b"data":
+            return True
+        pos += 8 + length + (length & 1)
+    return False
 
 
 def split_music(data):
@@ -340,9 +358,10 @@ def render(gme, data, drums, codec, tempo, name=None):
 def drum_bank(lumps):
     """The 32X percussion samples the cartridge plays, keyed by their VGM
     instrument number (drumsfxmap in sounds.c). DROHAT1, the THZ1 open
-    hi-hat, is MS ADPCM, which the cartridge's mixer leaves silent."""
+    hi-hat, is MS ADPCM, and its 50-byte format chunk puts the data chunk
+    at byte 70, so the cartridge's mixer leaves it silent twice over."""
     return {i: decode_adpcm(lump.read(), 22050) for i, lump in enumerate(group(lumps, "DS"), 1)
-            if lump.name.startswith("DR") and wav_format(lump.read()) in PLAYABLE}
+            if lump.name.startswith("DR") and cartridge_plays(lump.read())}
 
 
 def song_layout(data, drums, name):

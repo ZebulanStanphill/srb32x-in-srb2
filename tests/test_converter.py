@@ -17,7 +17,7 @@ from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, S
 from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay, patch, player_frame, png,
                         png_size, sky_layers, sky_mix, sky_rows, title_glyph)
 from srb32x.art import chunk as png_chunk
-from srb32x.audio import (COPIES, PLAYABLE, audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
+from srb32x.audio import (COPIES, PLAYABLE, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
 from srb32x.demo import inputs, poses, robots
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
@@ -400,11 +400,13 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
 
     def test_cartridge_drum_formats(self):
         # S_SetChannelData plays PCM and IMA ADPCM and silences the rest,
-        # including MS ADPCM, the format of the THZ1 open hi-hat.
-        def wav(fmt, extensible=False, data=b"\0\0\x10\x00"):
+        # including MS ADPCM, the format of the THZ1 open hi-hat. It also
+        # needs the data chunk's header within the first 60 bytes.
+        def wav(fmt, extensible=False, data=b"\0\0\x10\x00", extra=b""):
             body = struct.pack("<HHIIHH", 0xfffe if extensible else fmt, 1, 22050, 44100, 2, 16)
             if extensible:
                 body += struct.pack("<HHI", 22, 16, 4) + struct.pack("<I", fmt) + bytes.fromhex("00001000800000aa00389b71")
+            body += extra
             fmt_chunk = b"fmt " + struct.pack("<I", len(body)) + body
             chunk = b"data" + struct.pack("<I", len(data)) + data
             return b"RIFF" + struct.pack("<I", 4+len(fmt_chunk)+len(chunk)) + b"WAVE" + fmt_chunk + chunk
@@ -413,13 +415,22 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(wav_format(wav(2)), 2)
         self.assertIsNone(wav_format(b"\x10\0\0\0raw"))
         self.assertEqual(set(PLAYABLE), {1, 0x11})
+        # A 20-byte format chunk puts the data header at byte 40, a 36-byte
+        # one at 56, both within reach. The 40-byte extensible header puts
+        # it at 60, just past the cartridge's scan.
+        self.assertTrue(cartridge_plays(wav(0x11)))
+        self.assertTrue(cartridge_plays(wav(1, extra=bytes(20))))
+        self.assertFalse(cartridge_plays(wav(0x11, extra=bytes(24))))
+        self.assertFalse(cartridge_plays(wav(1, extensible=True)))
+        self.assertFalse(cartridge_plays(wav(2)))
+        self.assertFalse(cartridge_plays(b"\x10\0\0\0raw"))
         names = [("DS_START", b""), ("DRKICK1", wav(1)), ("DROHAT1", wav(2)), ("DRRAW", b"\x02\0raw"),
-                 ("DRSNARE1", wav(1, extensible=True)), ("DS_END", b"")]
+                 ("DRSNARE1", wav(1, extra=bytes(20))), ("DRTOM1", wav(1, extensible=True)), ("DS_END", b"")]
         lumps = [Lump(k, len(v), False, memoryview(v)) for k, v in names]
         drums = drum_bank(lumps)
         self.assertEqual(sorted(drums), [1, 4])
         self.assertEqual(list(drums[1]), [0, 16])
-        events = [(0, 1, 60, 128), (0, 2, 60, 128), (2, 3, 60, 128), (4, 4, 60, 128)]
+        events = [(0, 1, 60, 128), (0, 2, 60, 128), (2, 3, 60, 128), (4, 4, 60, 128), (5, 5, 60, 128)]
         self.assertEqual(playable(events, drums), [events[0], events[3]])
 
     def test_reject_matrix(self):
@@ -1001,7 +1012,10 @@ class DemoTests(unittest.TestCase):
         drums = drum_bank(lumps)
         formats = {i: wav_format(lump.read()) for i, lump in enumerate(group(lumps, "DS"), 1)
                    if lump.name.startswith("DR")}
-        self.assertEqual(set(drums), {i for i, fmt in formats.items() if fmt in PLAYABLE})
+        plays = {i for i, lump in enumerate(group(lumps, "DS"), 1)
+                 if lump.name.startswith("DR") and cartridge_plays(lump.read())}
+        self.assertEqual(set(drums), plays)
+        self.assertEqual(plays, {i for i, fmt in formats.items() if fmt in PLAYABLE})
         names = {lump.name: i for i, lump in enumerate(group(lumps, "DS"), 1)}
         self.assertEqual(formats[names["DROHAT1"]], 2)  # MS ADPCM
         self.assertNotIn(names["DROHAT1"], drums)
