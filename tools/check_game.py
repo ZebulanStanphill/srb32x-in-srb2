@@ -120,6 +120,7 @@ def cases():
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
+    yield "records", [], []
     yield "stock", [], []
     # Needs a pack built with --engine for the special stages (README).
     yield "thumbnails", [("X1", 35)], ["thumbnails 13 failures = 0"]
@@ -192,6 +193,8 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_saves(args, log_name, home, env, loaded)
     if kind == "stock":
         return run_stock(args, log_name, home, env, loaded)
+    if kind == "records":
+        return run_records(args, log_name, home, env, loaded)
     if kind == "bosscamera":
         loaded = [args.levels]
     if kind == "creditskip":
@@ -445,6 +448,36 @@ def run_saves(args, log_name, home, env, loaded):
     return errors
 
 
+def run_records(args, log_name, home, env, loaded):
+    """Unlock Record Attack through the real menus and a new game, then
+    start Greenflower 1 in it with 32X Sonic and with stock Sonic."""
+    if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+        return ["the records case needs macOS or Linux"]
+    data = home / "srb2"
+    env = dict(env, SRB32X_KEYS=str(data / "luafiles" / "keys.txt"))
+    errors = []
+    for phase, markers in (
+        ("locked", ["records locked map ", "records locked failures = 0"]),
+        ("unlock", ["records unlock map MAPX1 ", "records unlock map MAPX3 ",
+                    "records unlock map MAPX4 ", "records unlock failures = 0"]),
+        ("sonic32x", ["records sonic32x map MAPX1 sonic32x attacking true", "records sonic32x failures = 0"]),
+        ("sonic", ["records sonic map MAPX1 sonic attacking true", "records sonic failures = 0"]),
+    ):
+        script = home / f"records-{phase}.lua"
+        script.write_text(f'local phase = "{phase}"\n' + (ROOT/"tests"/"recordattack.lua").read_text())
+        log, code = launch(args, f"{log_name}-{phase}", home, [*loaded, script],
+                           ["+tutorialprompt", "off", "-nosound"], env)
+        errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
+        if errors:
+            break
+        if phase in ("sonic32x", "sonic"):
+            # M_ChooseTimeAttack records every run.
+            replays = [p.name for p in data.glob(f"replay/*/MAPX1-{phase}-last.lmp")]
+            if not replays:
+                errors.append(f"{phase}: no Record Attack replay of MAPX1")
+    return errors
+
+
 STOCK_SKINS = ("sonic", "tails", "knuckles")
 STOCK_TICS = 300
 
@@ -528,7 +561,7 @@ def cost(item):
     name, maps, _markers, _seed = item
     kind = split_name(name)[0]
     tics = sum(t for _, t in maps) + 70*len(maps) + {
-        "demos": 5450, "savedata": 4000, "stock": 10000}.get(kind, 105)
+        "demos": 5450, "savedata": 4000, "records": 4000, "stock": 10000}.get(kind, 105)
     return tics * (SPEED if name in REAL_TIME else 1)
 
 

@@ -215,6 +215,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `bosscamera` | after | Greenflower 3 with only the level pack, then `addfile` of the character pack during the act, as a client that joins skips MapLoad. 32X Sonic stands facing away from the frozen Eggmobile, and the Automatic camera must turn to within 20° of it |
 | `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 2,868, after their 4,915 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
 | `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
+| `records` | after | Record Attack through SRB2’s own menus in four sessions: hidden at first, so the item below Start Game is the Tutorial; unlocked by a new game that skips to Greenflower 3 and clears it; then Record Attack runs of MAPX1 with 32X Sonic and stock Sonic, each recording its replay |
 
 #### Save slots
 

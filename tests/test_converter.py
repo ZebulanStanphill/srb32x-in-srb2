@@ -911,6 +911,19 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Lua.X32Lightning = true", castle)
         self.assertNotIn("Weather", soc)
         self.assertNotIn("BonusType", soc)
+        # Only the acts are in Record Attack, under their own headings.
+        # Marathon skips the cards, and the title map is hidden.
+        self.assertEqual(soc.count("RecordAttack = true"), 7)
+        self.assertEqual(soc.count("MarathonNext = Credits"), 2)
+        self.assertIn("SelectHeading = 32X Greenflower", soc.split("Level X1\n")[1].split("\n\n")[0])
+        self.assertIn("Hidden = true", soc.split("Level XT\n")[1].split("\n\n")[0])
+        # The pack's own unlocks replace SRB2's: Record Attack after
+        # Greenflower 3, after the main configuration names the game data.
+        self.assertLess(soc.index("GameData = srb32x.dat"), soc.index("CLEAR UNLOCKABLES"))
+        for clear in ("UNLOCKABLES", "CONDITIONSETS", "EXTRAEMBLEMS"):
+            self.assertIn("CLEAR "+clear, soc)
+        self.assertIn("Type = RecordAttack\n", soc)
+        self.assertIn("ConditionSet 1\nCondition1 = MapBeaten X3\n", soc)
         # The main configuration makes MAPY0-Y5 the special stages.
         maincfg = soc.split("\n\n")[0]
         self.assertIn("\nSStage_Start = Y0\nSMPStage_Start = Y0", maincfg)
