@@ -2,7 +2,7 @@
 -- them as widths and angles can turn a single end into a row of 128.
 local F = FRACUNIT
 local function setup(center,mt)
-    if gamemap != spstage_start+6 then return end
+    if not x32level.castle() then return end
     local path = paths[#mt]
     if not path then return end
     local large = mt.options & MTF_AMBUSH
@@ -26,7 +26,7 @@ local function setup(center,mt)
 end
 
 local function rotate(center)
-    if gamestate != GS_LEVEL or gamemap != spstage_start+6 or not center.spawnpoint then return end
+    if gamestate != GS_LEVEL or not x32level.castle() or not center.spawnpoint then return end
     local path = paths[#center.spawnpoint]
     if not path then return end
     -- As on the cartridge, distant chains can skip the position updates.

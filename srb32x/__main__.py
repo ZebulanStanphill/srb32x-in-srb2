@@ -70,6 +70,7 @@ LevelSelect = 0
 TypeOfLevel = Singleplayer,Co-op
 Music = 32CRED
 NextLevel = Credits
+Lua.X32Map = credits
 """
 
 
@@ -87,6 +88,14 @@ def header(name, fields):
         "Music": music_id(fields["music"]), "MusicInter": "_CLEAR",
         "LevelSelect": 1, "NoVisitNeeded": "true",
     }
+    # maps.lua recognizes the pack's maps by these keys, not by the
+    # spstage_start and sstage_start ranges another MAINCFG could move.
+    if special:
+        values.update({"Lua.X32Map": "stage", "Lua.X32Number": SPECIAL.index(name)+1})
+    elif name in COURSE:
+        values.update({"Lua.X32Map": "act", "Lua.X32Number": COURSE.index(name)+1})
+    else:
+        values["Lua.X32Map"] = "title"
     if special:
         values.update(NoZone="true", SpecialStageTime=int(fields["timelimit"]),
                       SpecialStageSpheres=int(fields["spheresneeded"]))
@@ -158,6 +167,8 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     storms = [f"MAP{SLOTS[name]}={{" + ",".join(f"{{{n},{level}}}" for n, level in sky_lights(stages[name]))
               + "}" for name in SLOTS if "weather" in info[name]]
     data += "local stormlights = {\n" + ",\n".join(storms) + "\n}\n"
+    # First, so every later script can use x32level.
+    files["Lua/maps.lua"] = (HERE/"maps.lua").read_bytes()
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     files["Lua/objects.lua"] = (HERE/"objects.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"

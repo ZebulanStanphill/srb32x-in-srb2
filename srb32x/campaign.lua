@@ -2,15 +2,8 @@
 -- loaded player.lua here, between chains.lua and enemies.lua. SRB2 runs
 -- hooks in the order they were added, so this file runs the character
 -- pack's frame hooks at that point, whichever pack loads first.
-local function act()
-    return gamestate == GS_LEVEL and gamemap >= spstage_start and gamemap < spstage_start+7
-end
-rawset(_G,"x32level",{
-    -- A converted act, MAPX1-X7, where the world hooks run.
-    act = act,
-    -- Castle Eggman 1, where chains.lua swings the chains at host rate.
-    castle = function() return gamemap == spstage_start+6 end,
-})
+-- maps.lua sets x32level, with the map tests the packs share.
+local level = x32level
 for _,phase in ipairs({"PreThinkFrame","ThinkFrame","PostThinkFrame","PlayerThink"}) do
     addHook(phase,function(p)
         local sonic = rawget(_G,"x32sonic")
@@ -23,7 +16,7 @@ end
 -- The cartridge uses seven two-tic frames and a fifteen-tic pause.
 -- SRB2 normally checks contact for two tics and applies 20 units at 35 Hz.
 local function ventMap()
-    return gamestate == GS_LEVEL and gamemap >= spstage_start+3 and gamemap <= spstage_start+5
+    return level.act(4) or level.act(5) or level.act(6)
 end
 
 addHook("MapThingSpawn",function(jet)
@@ -71,9 +64,7 @@ end,MT_STEAM)
 
 -- The 32X timer spends one extra tic when submerged. The host deducts
 -- five extra even at the surface, before ThinkFrame, and can end the stage.
-local function sphereStage()
-    return gamestate == GS_LEVEL and gamemap >= sstage_start and gamemap < sstage_start+6
-end
+local sphereStage = level.stage
 
 addHook("PlayerThink",function(p)
     if not sphereStage() or p.spectator or p.exiting or not p.nightstime then return end
@@ -105,8 +96,8 @@ end)
 -- SRB2 expects seven stages. The demo has six, so clear surplus tokens
 -- only within this pack, including any queued while earning emerald six.
 addHook("ThinkFrame", function()
-    if (gamemap >= spstage_start and gamemap < spstage_start+7)
-    or (gamemap >= sstage_start and gamemap < sstage_start+6) then
+    local kind = level.which()
+    if kind == "act" or kind == "stage" then
         if (emeralds & 63) == 63 then token = 0 end
     end
 end)

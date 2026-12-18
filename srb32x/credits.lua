@@ -69,17 +69,17 @@ end,"game")
 -- entered from it returns to the same choice.
 local origin
 addHook("MapLoad",function()
-    if not (gamemap >= sstage_start and gamemap < sstage_start+6) then
-        origin = gamemap
-    end
+    if x32level.which() != "stage" then origin = gamemap end
 end)
 addHook("NetVars",function(net) origin = net(origin) end)
 
 addHook("ThinkFrame",function()
-    if gamestate != GS_LEVEL or origin != spstage_start+5 or (emeralds & 63) != 63 then return end
-    if gamemap == spstage_start+5 or (gamemap >= sstage_start and gamemap < sstage_start+6) then
+    if gamestate != GS_LEVEL or origin == nil or (emeralds & 63) != 63 then return end
+    local kind,act = x32level.which(origin)
+    if kind != "act" or act != 6 then return end
+    if x32level.act(6) or x32level.stage() then
         -- Signs and the capsule exit through SRB2, which reads this override.
-        G_SetCustomExitVars(spstage_start+6)
+        G_SetCustomExitVars(x32level.map("act",7))
     end
 end)
 

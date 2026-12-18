@@ -641,8 +641,9 @@ class DemoTests(unittest.TestCase):
         # campaign.lua (Lua/32X.lua) runs the character pack's frame hooks
         # where the combined pack loaded player.lua.
         scripts = [k for k in levels if k.startswith("Lua/")]
-        self.assertEqual(scripts[:7], ["Lua/world.lua", "Lua/objects.lua", "Lua/secrets.lua", "Lua/lifts.lua",
-                                       "Lua/chains.lua", "Lua/32X.lua", "Lua/enemies.lua"])
+        # maps.lua, which tells the pack's maps apart, runs first.
+        self.assertEqual(scripts[:8], ["Lua/maps.lua", "Lua/world.lua", "Lua/objects.lua", "Lua/secrets.lua",
+                                       "Lua/lifts.lua", "Lua/chains.lua", "Lua/32X.lua", "Lua/enemies.lua"])
         self.assertFalse(set(scripts) & set(CHARACTER_LUA))
         self.assertEqual([k for k in character if k.startswith("Lua/")], list(CHARACTER_LUA))
         self.assertEqual(set(levels) & set(character), {"Sounds/DSX32B6.wav"})
