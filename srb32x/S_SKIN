@@ -11,6 +11,7 @@ ability2 = CA2_SPINDASH
 thokitem = MT_NULL
 spinitem = MT_NULL
 noskid = 1
+nospindashdust = 1
 noshieldability = 1
 actionspd = 45
 normalspeed = 30

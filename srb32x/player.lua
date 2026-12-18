@@ -756,16 +756,71 @@ local function step()
     return leveltime*HZ/TICRATE != (leveltime-1)*HZ/TICRATE
 end
 
+-- 32X Sonic's dust puffs, on every map. Both are opaque SPR_DUST frames
+-- that the cartridge runs on its own clock: the skid's MT_DUST for 4, 5,
+-- 3 and 2 ticks (info.c:753-756) and the spindash's S_SPINDUST ghosts for
+-- 6, 4, 2 and 2 (info.c:463-466). A puff thinks in the tick it spawns
+-- (p_base.c:1058-1065), so its first frame shows one tick less. SRB2's
+-- MT_DUST carries no thinker of its own, so these spawn as MT_DUST and
+-- keep their frames here, with or without the level pack. p_base.c:421
+-- moves an object twice its momentum each tick, and p_base.c:385-411
+-- slows it by 0xd240 on the floor.
+local SKID_DUST,DASH_DUST = {3,8,11,13},{5,9,11,13}
+local function puff(x,y,z,frames,angle,speed)
+    local dust = P_SpawnMobj(x,y,z,MT_DUST)
+    if not (dust and dust.valid) then return end
+    dust.tics,dust.frame = -1,0
+    dust.x32puff = {tick=leveltime*HZ/TICRATE,frames=frames,angle=angle or 0,v=speed or 0}
+    return dust
+end
+addHook("MobjThinker",function(dust)
+    local f = dust.x32puff
+    if not f then return end
+    local now = leveltime*HZ/TICRATE
+    if f.last != nil and f.last != now and f.v and dust.z <= dust.floorz then
+        f.v = FixedMul(f.v,0xd240)
+        if abs(f.v) < FRACUNIT/30 then f.v = 0 end
+    end
+    f.last = now
+    local age,frames = now-f.tick,f.frames
+    if age >= frames[4] then
+        P_RemoveMobj(dust)
+        return true
+    end
+    local frame = 0
+    while age >= frames[frame+1] do frame = $+1 end
+    dust.frame = frame
+    dust.friction = FRACUNIT
+    dust.momx,dust.momy = P_ReturnThrustX(f.angle,2*f.v*HZ/TICRATE),
+        P_ReturnThrustY(f.angle,2*f.v*HZ/TICRATE)
+end,MT_DUST)
+
+-- p_user.c:827-852 P_DoSpinDash: while charging on the ground, on 7 of
+-- every 8 ticks, a puff 16 units out at 135 degrees to either side of his
+-- facing, thrust back at 4 units. The skin's nospindashdust keeps SRB2's
+-- own random spray away.
+local function dashDust(p,mo)
+    local tick = leveltime*HZ/TICRATE
+    if not step() or tick & 7 == 0 or not P_IsObjectOnGround(mo) then return end
+    local radius = 16*FRACUNIT
+    for _,turn in ipairs({ANGLE_135,-ANGLE_135}) do
+        local a = mo.angle+turn
+        puff(mo.x+P_ReturnThrustX(a,radius),mo.y+P_ReturnThrustY(a,radius),mo.z,
+            DASH_DUST,mo.angle,-4*FRACUNIT)
+    end
+end
+
 -- P_MovePlayer's skid is only dust and a sound: no skid state, and only
 -- above 12.5 units per tick with the controls more than 90 degrees back.
+-- p_user.c:1282-1287 P_SpawnSkidDust raises each puff one unit a tick.
 local function skid(p, mo)
     if not step() then return end
     local cmd,t = p.cmd,max(0,(mo.x32skid or 0)-1)
     if P_IsObjectOnGround(mo) and not (p.pflags & (PF_JUMPED|PF_SPINNING)) then
         if t > 0 then
             if t & 1 then
-                local dust = P_SpawnMobj(mo.x,mo.y,mo.z,MT_SPINDUST)
-                if dust and dust.valid then P_SetObjectMomZ(dust,FRACUNIT*HZ/TICRATE,false) end
+                local dust = puff(mo.x,mo.y,mo.z,SKID_DUST)
+                if dust then P_SetObjectMomZ(dust,FRACUNIT*HZ/TICRATE,false) end
             end
         -- ControlDirection ignores the pedal's added forward input.
         elseif (cmd.forwardmove or cmd.sidemove) and mo.x32pedal != leveltime
@@ -907,6 +962,7 @@ frame("PlayerThink", function(p)
         end
     end
     if not active(p, mo) or p.homing or mo.standingslope then
+        if p.pflags & PF_STARTDASH and not mo.x32replay then dashDust(p,mo) end
         mo.x32jump, mo.x32move, mo.x32charge, mo.x32ground = nil, nil, nil, nil
         mo.x32shell, mo.x32lock, mo.x32dash, mo.x32skid = nil, nil, nil, nil
         hurt(p, mo)
@@ -945,6 +1001,7 @@ frame("PlayerThink", function(p)
             if 6*charge/60 != 6*min(60,ticks)/60 then S_StartSound(mo,sfx_spndsh) end
         end
         mo.angle, p.drawangle = mo.x32dash, mo.x32dash
+        if not mo.x32replay then dashDust(p,mo) end
     elseif mo.x32charge then
         -- Keep SRB2's launch impulse on the release tick, along the charge.
         if mo.x32dash != nil and not (p.cmd.buttons & BT_SPIN) and p.pflags & PF_SPINNING then
