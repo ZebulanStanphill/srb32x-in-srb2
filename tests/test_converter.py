@@ -377,7 +377,8 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(lumps["SIDEDEFS"][4:28:8], b"TBM")
         self.assertEqual(list(struct.iter_unpack("<hhHHH", lumps["THINGS"])),
                          # The cartridge floats rings at z 0 by 24 units; SRB2 does that via Ambush.
-                         [(1, 2, 90, 1, 0), (6, 7, 0, 300, 9)])
+                         # It reads no other flag on rings.
+                         [(1, 2, 90, 1, 0), (6, 7, 0, 300, 8)])
         self.assertEqual(struct.unpack_from("<HH", lumps["SECTORS"], 20), (200, 0x2000))
         self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
         self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
@@ -391,7 +392,7 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
             converted = convert_map(slot, parts, {1:b"T", 2:b"M", 3:b"B"},
                                     {1:b"F", 255:b"F_SKY1"}, warnings)
             self.assertEqual(read_pwad(converted)["THINGS"][10:-2], data["THINGS"][10:-2])
-            self.assertEqual(read_pwad(converted)["THINGS"][-2:], b"\x09\x00")
+            self.assertEqual(read_pwad(converted)["THINGS"][-2:], b"\x08\x00")
             line = read_pwad(converted)["LINEDEFS"]
             self.assertEqual(struct.unpack("<7H", line), (0, 1, 0x45, 0, 64, 0, 0))
             expected = set() if known else {f"{slot}: disabled unknown line special {code}"}

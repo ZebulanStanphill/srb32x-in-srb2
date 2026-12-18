@@ -29,6 +29,13 @@ FOF_LINES = {100, 105, 160, 170, 178, 179, 190}
 AMBUSH = 8
 FLOATING_ITEMS = {300, 312, 1706}  # ring, token, blue sphere
 HORIZONTAL_SPRINGS = {558, 559}
+# The thing flags the cartridge reads (its p_mobj.c:681-699, p_setup.c:376-379):
+# Ambush on the Robohood and the Egg Guard, which also takes Extra and
+# Special as its facing, and Ambush and Special on mace and chain points.
+# SRB2's binary loader reads flags on many other types, such as the extra
+# 22.5 degree turn Ambush gives a diagonal spring (SRB2 p_setup.c:6703-6706,
+# p_mobj.c:13352-13356), so clear the flags on every other type.
+THING_FLAGS = {117: AMBUSH, 119: AMBUSH | 5, 1104: AMBUSH | 4, 1105: AMBUSH | 4, 1107: AMBUSH | 4}
 SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 7, 7: 0, 13: 0, 64: 64, 80: 80, 255: 0}
 # The cartridge is built with SIMPLELIGHT. Walls, flats and sprites use
 # colormap row (255-light)>>4 at any distance (r_local.h HWLIGHT), and
@@ -181,10 +188,12 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         elif thing_type in FLOATING_ITEMS:
             # p_mobj.c floats rings, tokens and spheres 24 units only when
             # their Z is 0. SRB2's binary format floats them when Ambush is set.
-            options = (options & ~AMBUSH) | (AMBUSH if not options >> 4 else 0)
+            options = (options & ~15) | (AMBUSH if not options >> 4 else 0)
         elif thing_type in HORIZONTAL_SPRINGS:
             # The cartridge never raises these. SRB2 adds 16 with Ambush.
-            options &= ~AMBUSH
+            options &= ~15
+        else:
+            options &= ~15 | THING_FLAGS.get(thing_type, 0)
         thing_data += pack("<hhHHH", x, y, angle, kind, options)
 
     linedefs = bytearray()
