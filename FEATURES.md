@@ -207,6 +207,8 @@ Techno Hill Acts 1 and 2, Castle Eggman Act 1 and Special Stages 2, 4, 5 and 6 u
 
 The bundled shader reconstructs the 99-color and 40-color Techno Hill gradients from the cartridge tables, including the Act 1 sky in Special Stage 2. It recognizes [16-bit and 32-bit textures](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/sdl/ogl_sdl.c#L164). The visible range changes with camera height and viewing angle. The effect requires custom shaders, the sky dome, nearest filtering and palette rendering off.
 
+[SRB2’s sky dome](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/hardware/hw_main.c#L4986-L5023) maps each half of the sky to exactly one texture height and repeats it, so above 72° it showed the bottom of the converted skies, the ground or water fill, and below −70° their top color. With custom shaders on, the sky shader keeps the top color overhead and the bottom color underfoot. It recognizes the converted skies by their solid top and bottom bands, which none of SRB2’s own skies has in all eight probe columns, so those keep SRB2’s mapping. Without custom shaders, the wrap remains in OpenGL.
+
 #### Interface
 
 Cartridge graphics cover score, time, rings, lives, emeralds, special-stage indicators, level cards, warnings, results and Game Over. All seven campaign acts have the cartridge’s level-select pictures. The ROM has none for the special stages, where the 32X level select shows static. The [documented build](README.md#rebuild) photographs each converted stage in SRB2 from a fixed camera, then reduces it to the cartridge’s 96×72 size and palette and stretches it to 160×100 like the others. A build without `--engine` leaves the special stages without thumbnails.

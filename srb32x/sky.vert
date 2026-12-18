@@ -19,10 +19,42 @@ bool sharpEdge(vec2 point, vec3 color) {
     return matches(texture2DLod(tex,uv,0.0).rgb*255.0,color)
         && matches(texture2DLod(tex,uv,1.0).rgb*255.0,color);
 }
+// The converted skies hold a solid fill above the art and another below
+// it in every column. No stock sky matches at all eight probe columns,
+// so those keep SRB2's dome mapping.
+bool same(vec4 a, vec4 b) {
+    return all(lessThan(abs(a-b),vec4(0.002)));
+}
+bool filled() {
+    for (int i=0; i<8; i++) {
+        float x = (float(i)+0.5)/8.0;
+        vec4 top = texture2DLod(tex,vec2(x,0.02),0.0);
+        vec4 bottom = texture2DLod(tex,vec2(x,0.97),0.0);
+        if (same(top,bottom))
+            return false;
+        for (int j=1; j<5; j++) {
+            float f = float(j)/4.0;
+            if (!same(top,texture2DLod(tex,vec2(x,0.02+0.14*f),0.0))
+                || !same(bottom,texture2DLod(tex,vec2(x,0.97-0.26*f),0.0)))
+                return false;
+        }
+    }
+    return true;
+}
 void main() {
     gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
     gl_FrontColor = gl_Color;
-    gl_TexCoord[0] = gl_MultiTexCoord0;
+    // hw_main.c HWR_SkyDomeVertex maps each hemisphere to one texture
+    // height, so the rings above 72 degrees wrap to the bottom fill, and
+    // the cap fans have no coordinates. Hold the top and bottom rows past
+    // the second ring (object y 5300 and -4700) instead.
+    vec4 t = gl_MultiTexCoord0;
+    if (abs(gl_Vertex.y) > 4000.0 && filled()) {
+        t.t = gl_Vertex.y > 0.0 ? 1.0+0.5/1024.0 : 2.0-0.5/1024.0;
+        if (!(abs(t.s) < 1.0e6))
+            t.s = 0.0;
+    }
+    gl_TexCoord[0] = t;
     gl_ClipVertex = gl_ModelViewMatrix * gl_Vertex;
     plan = vec2(0.0);
 #ifndef SRB2_PALETTE_RENDERING
