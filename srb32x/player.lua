@@ -389,6 +389,9 @@ local function grab(chain, mo)
     or mo.momz > 0 or mo.z > chain.z+chain.height or mo.z+mo.height < chain.z then return end
     P_ResetPlayer(p)
     mo.tracer, mo.x32lock = chain,nil
+    -- p_inter.c:270-271 locks the controls for TICRATE>>2 ticks, so a
+    -- Jump pressed at once lets go only as the lock ends.
+    mo.x32lockuntil = leveltime+shortLock
     p.powers[pw_carry] = CR_MACESPIN
     p.pflags = $|PF_JUMPSTASIS
     mo.state = S_PLAY_ROLL
@@ -445,6 +448,10 @@ frame("PreThinkFrame",function()
         if mo and mo.valid and mo.skin == "sonic32x" then
             -- The platform momentum a jump this tic adds (vertical below).
             mo.x32pmomz = mo.pmomz
+            -- p_user.c:619-627: a spring's justSprung lock clears every
+            -- button too, so Jump, Spin and the pedal wait for it, and a
+            -- button still held afterwards counts as a fresh press.
+            if inputLocked(mo) then cmd.buttons = $ & ~(BT_JUMP|BT_SPIN|BT_CUSTOM1) end
         end
         if p.exiting and mo and mo.valid and mo.skin == "sonic32x" then
             cmd.forwardmove,cmd.sidemove,cmd.buttons = 0,0,0
