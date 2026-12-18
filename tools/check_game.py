@@ -289,7 +289,7 @@ def art_names(args):
 
 def map_walls(pack):
     """The wall texture each sidedef of each converted map names, three
-    digits per name: 000 for none and --- for text such as a colormap."""
+    digits per name, or --- for none and for text such as a colormap."""
     walls = {}
     with zipfile.ZipFile(pack) as archive:
         for entry in archive.namelist():
@@ -306,8 +306,7 @@ def map_walls(pack):
             for i in range(0, len(lumps[b"SIDEDEFS"]), 30):
                 for name in struct.unpack_from("<8s8s8s", lumps[b"SIDEDEFS"], i+4):
                     name = name.rstrip(b"\0")
-                    codes.append("000" if name == b"-" else name[2:].decode()
-                                 if re.fullmatch(rb"XW\d{3}", name) else "---")
+                    codes.append(name[2:].decode() if re.fullmatch(rb"XW\d{3}", name) else "---")
             walls[found[1]] = "".join(codes)
     return walls
 

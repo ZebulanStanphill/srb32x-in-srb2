@@ -18,7 +18,7 @@ from srb32x.art import chunk as png_chunk
 from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
                           percussion, song_layout, split_music)
 from srb32x.demo import inputs, poses, robots
-from srb32x.geometry import LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
+from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
@@ -570,13 +570,17 @@ class DemoTests(unittest.TestCase):
                 if side != 65535:
                     special[side] = line[3]
         checked = 0
+        codes = [code for _, code, _ in struct.iter_unpack(">HBB", source["LDFLAGS"].read())]
         for i, (_, _, *cart) in enumerate(records(source, "LINEDEFS", ">4H")):
             for cart_side, side in zip(cart, lines[i][5:]):
                 if cart_side == 65535:
                     continue
                 top, mid, bottom = cart_textures[cart_sides[cart_side][1]]
                 got = [name.rstrip(b"\0") for name in names[side]]
-                for index, name in ((top, got[0]), (bottom, got[1]), (mid, got[2])):
+                # A 3D floor's middle is the wall the cartridge shows on its
+                # sides (test_level_geometry).
+                walls = ((top, got[0]), (bottom, got[1])) + (() if codes[i] in FOF_LINES else ((mid, got[2]),))
+                for index, name in walls:
                     if index:
                         self.assertEqual(name, b"XW%03d" % index, f"MAP{slot} line {i}")
                         checked += 1
@@ -662,6 +666,73 @@ class DemoTests(unittest.TestCase):
                 for sfx in re.findall(r'"sfx_(\w+)"', name):
                     if sfx.startswith("x32"):
                         self.assertIn(f"Sounds/DS{sfx.upper()}.wav", pack, sfx)
+
+    def test_level_geometry(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        stages = maps(lumps)
+        walls = {i: b"XW%03d" % i for i in range(256)}
+        flats = {**{i: b"XF%03d" % i for i in range(255)}, 255: b"F_SKY1"}
+        converted, seen = {}, Counter()
+        for name in SLOTS:
+            m = read_pwad(convert_map(SLOTS[name], stages[name], walls, flats, set()))
+            sides = [[n.rstrip(b"\0") for n in struct.unpack_from("<8s8s8s", m["SIDEDEFS"], i+4)]
+                     + [struct.unpack_from("<H", m["SIDEDEFS"], i+28)[0]]
+                     for i in range(0, len(m["SIDEDEFS"]), 30)]
+            converted[name] = list(struct.iter_unpack("<7H", m["LINEDEFS"])), sides, m["THINGS"]
+            # Bobbing platforms keep their target's light below them.
+            sectors = list(struct.iter_unpack("<hh8s8sHHH", m["SECTORS"]))
+            for line in converted[name][0]:
+                lights = {s[4] for s in sectors if s[6] == line[4]}
+                if line[3] == 160 and lights:
+                    self.assertEqual(lights, {sectors[sides[line[5]][3]][4]}, f"{name} {line}")
+                    seen["bobbing"] += 1
+        for name, (lines, sides, things) in converted.items():
+            cart_lines = records(stages[name], "LINEDEFS", ">4H")
+            cart_sides = records(stages[name], "SIDEDEFS", "<HBBH")
+            textures = records(stages[name], "SIDETEX", "BBB")
+            for i, ((_, code, _), (*_, front, back)) in enumerate(zip(
+                    struct.iter_unpack(">HBB", stages[name]["LDFLAGS"].read()), cart_lines)):
+                # p_spec.c:1741-1809: 170 is a plain solid 3D floor. 178
+                # and 179 set CRUMBLE, which nothing reads, and FLOATBOB.
+                if code in (170, 178, 179):
+                    self.assertEqual(lines[i][3], 101 if code == 170 else 160, f"{name} line {i}")
+                    seen[code] += 1
+                # R_WallEarlyPrep draws texture 0 on one-sided walls.
+                if back == 65535 and not code and not textures[cart_sides[front][1]][1]:
+                    if lines[i][3] == 0:
+                        self.assertEqual(sides[lines[i][5]][2], b"XW000", f"{name} line {i}")
+                        seen["solid"] += 1
+            for line in lines:
+                if line[3] == 0 and line[6] != 65535:
+                    self.assertNotIn(b"XW000", (sides[line[5]][2], sides[line[6]][2]))
+            # Only the cartridge's flagged objects keep Ambush. SRB2 turns
+            # diagonal springs 22.5 degrees with it (p_mobj.c:13355).
+            for _, _, _, kind, options in struct.iter_unpack("<hhHHH", things):
+                if kind in (555, 556, 557):
+                    self.assertEqual(options & 15, 0, name)
+                    seen["diagonal"] += 1
+        self.assertTrue(all(seen[key] for key in (170, 179, "solid", "diagonal")), seen)
+        self.assertEqual(seen["bobbing"], 21)
+        # Uppers, lowers and FOF sides of texture 0, as at Techno Hill 1 line 4008.
+        lines, sides, _ = converted["MAP04"]
+        self.assertEqual(sides[lines[4008][5]][2], b"XW000")
+        # Height-swapping 3D floors show the near walls of their target.
+        for name, line, texture in (("MAP02", 906, b"XW003"), ("MAP60", 68, b"XW026"),
+                                    ("MAP05", 5394, b"XW110"), ("MAP10", 2577, b"XW000")):
+            lines, sides, _ = converted[name]
+            self.assertEqual(sides[lines[line][5]][2], texture, f"{name} line {line}")
+        # A line whose targets show different walls becomes one 3D floor per
+        # wall, and an extra tag on each target from line 97.
+        for name, line, expected in (
+                ("MAP04", 3664, {139: b"XW042", 500: b"XW042", 468: b"XW110", 502: b"XW000", 539: b"XW000"}),
+                ("MAP04", 135, {69: b"XW110", 98: b"XW000"}), ("MAP10", 4566, {131: b"XW133", 526: b"XW122"})):
+            lines, sides, _ = converted[name]
+            self.assertEqual(lines[line][3], 0)
+            control = sides[lines[line][5]][3]
+            fofs = {l[4]: sides[l[5]][2] for l in lines if l[4] >= 32000 and l[3] != 97
+                    and sides[l[5]][3] == control}
+            tagged = {sides[l[5]][3]: fofs[l[4]] for l in lines if l[3] == 97 and l[4] in fofs}
+            self.assertEqual(tagged, expected, f"{name} line {line}")
 
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
@@ -926,6 +997,14 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(set(storms), {"MAPX7"})
         for name, slot in SLOTS.items():
             rom = list(struct.iter_unpack("<hh5Bx", stages[name]["SECTORS"].read()))
+            # A bobbing platform's control sector takes its target's light.
+            cart_sides = records(stages[name], "SIDEDEFS", "<HBBH")
+            for (_, code, tag), (*_, front, _) in zip(struct.iter_unpack(">HBB", stages[name]["LDFLAGS"].read()),
+                                                      records(stages[name], "LINEDEFS", ">4H")):
+                lights = {sector[4] for sector in rom if sector[-1] == tag}
+                if code == 160 and len(lights) == 1:
+                    control = cart_sides[front][0]
+                    rom[control] = (*rom[control][:4], *lights, *rom[control][5:])
             sectors = read_pwad(files[f"Maps/MAP{slot}.wad"])["SECTORS"]
             self.assertEqual([light for light, in struct.iter_unpack("<20xH4x", sectors)],
                              [light_level(sector[4]) for sector in rom], slot)
