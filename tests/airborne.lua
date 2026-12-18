@@ -131,6 +131,30 @@ local steps = {
         if body.valid then P_RemoveMobj(body) end
         return true
     end,
+    -- Where the pack falls back to SRB2's own physics (here at a scale
+    -- one step above 1), the S_SKIN stats still reach the cartridge's
+    -- 253, 861, 1739 and 2639 units after 1-4 seconds of running from rest.
+    function(p,mo,t)
+        if t == base then
+            reset(p)
+            mo.scale,mo.destscale = F+1,F+1
+            for i = t,t+140 do forward[i] = 50 end
+            dist = 0
+        elseif t > base then
+            dist = $+R_PointToDist2(X,Y,mo.x,mo.y)
+            P_MoveOrigin(mo,X,Y,mo.z)
+            local want = ({[35]=253,[70]=861,[105]=1739,[140]=2639})[t-base]
+            if want then
+                local got = dist/F
+                check(abs(got-want) <= max(12,want/25),"fallback ran "..got.." units in "..(t-base).." tics, expected "..want)
+            end
+            if t == base+140 then
+                check(p.normalspeed == 30*F*HZ/TICRATE,"fallback top speed "..p.normalspeed)
+                mo.scale,mo.destscale = F,F
+                return true
+            end
+        end
+    end,
     -- Roll into the pool at 20 units a tic. The skip off the water costs a
     -- quarter of the speed.
     function(p,mo,t)

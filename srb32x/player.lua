@@ -1,5 +1,8 @@
 local HZ = 30
 local shortLock = (HZ/4)*TICRATE/HZ
+-- p_user.c's 30-unit top speed, 25-unit running animation and 60-unit
+-- dash, in SRB2 units per tic. S_SKIN rounds them to 26, 21 and 51.
+local TOP_SPEED,RUN_SPEED,MAX_DASH = 30*FRACUNIT*HZ/TICRATE,25*FRACUNIT*HZ/TICRATE,60*FRACUNIT*HZ/TICRATE
 
 -- 32X Sonic's frame hooks run as one list per phase. The level pack
 -- (SL_SRB32X) runs these lists from its Lua/32X.lua, where the single
@@ -446,6 +449,10 @@ frame("PreThinkFrame",function()
     for p in players.iterate do
         local cmd,mo = p.cmd,p.mo
         if mo and mo.valid and mo.skin == "sonic32x" then
+            -- S_SKIN holds whole units. Give SRB2's own physics, which takes
+            -- over on slopes and elsewhere (active below), the cartridge's
+            -- exact top, run and dash speeds per second.
+            p.normalspeed,p.runspeed,p.maxdash = TOP_SPEED,RUN_SPEED,MAX_DASH
             -- The platform momentum a jump this tic adds (vertical below).
             mo.x32pmomz = mo.pmomz
             -- p_user.c:619-627: a spring's justSprung lock clears every
