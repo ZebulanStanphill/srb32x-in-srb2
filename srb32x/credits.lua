@@ -85,13 +85,17 @@ end)
 
 -- SRB2 only lets a player skip its own credits after its evaluation has
 -- counted a clear in this pack's game data. The cartridge has no such
--- credits, so let the same keys and buttons skip them to the evaluation.
+-- credits, so let the same keys and buttons skip them to the evaluation,
+-- when they follow the cards. Other credits, such as those after SRB2's
+-- own campaign or from Extras, follow another map's last tic.
 local skip = {}
 for _,name in ipairs({"escape","enter","space","backspace","mouse1","mouse2","joy1","joy2","joy3"}) do
     skip[input.keyNameToNum(name)] = true
 end
+local afterCards = false
+addHook("ThinkFrame",function() afterCards = active() end)
 addHook("KeyDown",function(key)
-    if gamestate != GS_CREDITS or netgame or multiplayer or not skip[key.num] then return end
+    if gamestate != GS_CREDITS or not afterCards or netgame or multiplayer or not skip[key.num] then return end
     G_ExitLevel()
     return true
 end)
