@@ -630,7 +630,16 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                             translate(SECTOR_TYPES, "sector", code), tag)
 
     ends = [unpack_from("<2H6x2H", linedefs, i) for i in range(0, len(linedefs), 14)]
-    tree = nodes.xnod(vertices, [(a, b) for a, b, *_ in ends], bsp(parts, vertices, lines, remap),
+    segs = bsp(parts, vertices, lines, remap)
+    # A fence inside one sector may show a texture on only one side.
+    # OpenGL still needs both sides to cut the floor up to the fence
+    # (Greenflower 1 line 405). Leave lines without any segs alone.
+    drawn = {(line, side) for _, _, line, side in segs}
+    for a, b, line, side in segs[:]:
+        front, back = ends[line][2:]
+        if back != 65535 and sides[front][0] == sides[back][0] and (line, 1-side) not in drawn:
+            segs.append((b, a, line, 1-side))
+    tree = nodes.xnod(vertices, [(a, b) for a, b, *_ in ends], segs,
                       lambda line, side: sides[ends[line][2+side]][0])
     # Empty BLOCKMAP asks SRB2 to build a fresh collision grid on load.
     return pwad({

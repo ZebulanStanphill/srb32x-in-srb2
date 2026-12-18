@@ -419,9 +419,11 @@ def plane_coverage(lumps, dump):
     floor over its neighbors. A sector's own area is the area its sides
     enclose. The cartridge leaves out some of a sector's segs where no
     wall shows, so the area its segs enclose, in the ZDoom extended nodes
-    the converter writes, also counts. The renderer drops slivers about a
-    unit wide (POLYSPLIT_DIST), so a sector may be off by about a unit
-    along its edges. Returns a list of errors."""
+    the converter writes, also counts. Allow a unit along the edges for
+    slivers the renderer drops. A percentage of the sector area would
+    hide a 34,632 square unit gap in Greenflower 1 sector 151. Keep the
+    extra allowance for excess coverage (Castle Eggman 1 sector 83).
+    Returns a list of errors."""
     nodes = lumps[b"NODES"]
     if nodes[:4] != b"XNOD":
         return ["NODES is not in ZDoom's extended format"]
@@ -473,8 +475,9 @@ def plane_coverage(lumps, dump):
                                  in zip(corners, corners[1:]+corners[:1]))) / 2
     errors = []
     for sector in sorted(set(by_sides) | set(by_segs) | set(drawn)):
-        slack = max(64, by_sides[sector]/100, edges[sector])
-        if all(abs(drawn[sector] - area) > slack for area in (by_sides[sector], by_segs[sector])):
+        slack = max(64, edges[sector])
+        excess = max(slack, by_sides[sector]/100)
+        if not any(-slack <= drawn[sector] - area <= excess for area in (by_sides[sector], by_segs[sector])):
             holes = f", {empty[sector]} subsector(s) without one" if empty[sector] else ""
             errors.append(f"sector {sector}: polygons cover {drawn[sector]:.0f} map units, "
                           f"not {by_sides[sector]:.0f}{holes}")
