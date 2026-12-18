@@ -20,7 +20,7 @@ from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
 from srb32x.demo import inputs, poses, robots
-from srb32x.musicdef import gd3, musicdef, ogg_seconds
+from srb32x.musicdef import bpm, gd3, musicdef, ogg_seconds, onsets
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, group, load, Lump, maps, metadata
@@ -124,15 +124,34 @@ def read_musicdef(text):
     return entries
 
 
-def tiny_vgm(**tags):
-    """A VGM header followed by a GD3 tag with the given fields."""
+def tiny_vgm(commands=b"", **tags):
+    """A VGM header, the commands and their end, and a GD3 tag with the
+    given fields."""
     strings = "".join(tags.get(key, "") + "\0" for key in (
         "track", "track_jp", "game", "game_jp", "system", "system_jp",
         "author", "author_jp", "date", "ripper", "notes")).encode("utf-16-le")
     data = bytearray(64)
     data[:4] = b"Vgm "
-    struct.pack_into("<I", data, 0x14, 64-0x14)
-    return bytes(data) + b"Gd3 " + struct.pack("<II", 0x100, len(strings)) + strings
+    body = commands + b"\x66"
+    struct.pack_into("<I", data, 0x14, 64+len(body)-0x14)
+    struct.pack_into("<I", data, 0x34, 64-0x34)
+    return bytes(data) + body + b"Gd3 " + struct.pack("<II", 0x100, len(strings)) + strings
+
+
+def rows(frames, count, drums=4):
+    """VGM commands for count rows of the given length in 60 Hz frames, each
+    rounded down to a whole frame as the cartridge's tracks are, with an FM
+    key-on on every row and a 32X drum on every `drums`th."""
+    commands, frame = bytearray(), 0
+    for row in range(count):
+        start = int(row*frames)
+        commands += b"\x62" * (start-frame)
+        frame = start
+        # Channel 1 keys off and on again. A second key-on is no new note.
+        commands += b"\x52\x28\x00\x52\x28\xf0\x52\x28\xf0"
+        if row % drums == 0:
+            commands += b"\x95\x00\x02\x40\x80"
+    return bytes(commands + b"\x62"*30)
 
 
 def tiny_ogg(seconds, opus=False):
@@ -424,6 +443,22 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         # Centered, the left side takes 127/255 and the right 128/255.
         self.assertEqual(struct.unpack("<8f", pcm), (127/32768, 1/256, -127/32768, -1/256, 0, 0, 0, 0))
 
+    def test_tempo(self):
+        """A track's tempo comes from its note grid, four rows a beat, also
+        where a row is not a whole number of frames."""
+        # Rows of 6 1/2 frames, 7 and 6 in turn: 3600/26 BPM.
+        self.assertEqual(onsets(tiny_vgm(rows(6.5, 4)))[:4], [0, 6*735, 13*735, 19*735])
+        self.assertAlmostEqual(bpm(tiny_vgm(rows(6.5, 64))), 3600/26, delta=0.02)
+        self.assertAlmostEqual(bpm(tiny_vgm(rows(5.75, 64))), 3600/23, delta=0.02)
+        # Rows of 5 frames, a drum every four: 180 BPM, not half of it.
+        self.assertAlmostEqual(bpm(tiny_vgm(rows(5, 64))), 180, delta=0.02)
+        # Rows of 9 1/2 frames with a drum every other row, as in the speed
+        # shoes, are eighths. Four would make 94.7 BPM.
+        self.assertAlmostEqual(bpm(tiny_vgm(rows(9.5, 64, 2))), 3600/19, delta=0.02)
+        self.assertIsNone(bpm(tiny_vgm()))
+        with self.assertRaises(ValueError):
+            onsets(tiny_vgm(b"\x00"))
+
     def test_sound_test_entries(self):
         """MUSICDEF names every track from DMAPINFO, in campaign order, on the
         pack's Sound Test page, with SRB2's own entries untouched."""
@@ -461,7 +496,7 @@ map "MAP60" "Special Stage 1"
     music = "VGM_SS"
 }
 """
-        songs = {"VGM_NTRO": tiny_vgm(), "VGM_GFZ1": tiny_vgm(track="Greenflower Zone 1"),
+        songs = {"VGM_NTRO": tiny_vgm(), "VGM_GFZ1": tiny_vgm(rows(6.5, 64), track="Greenflower Zone 1"),
                  "VGM_BOSS": tiny_vgm(), "VGM_CEZ1": tiny_vgm(author="Arrow, Clairebun"),
                  "VGM_SS": tiny_vgm(track="Special Stage (Old)", author="NotQutieHere"),
                  "VGM_CRED": tiny_vgm(author="SNick!, Arr. by John Tay"),
@@ -505,6 +540,8 @@ map "MAP60" "Special Stage 1"
             # Songs played once stop there, the looping speed shoes do not.
             once = name in ("32aclr", "321up", "32invc", "32drwn", "32chao", "32over")
             self.assertEqual(entry.get("stoppingtime"), f"{lengths[name.upper()]:.3f}" if once else None, name)
+        # A track without notes keeps SRB2's 120 BPM.
+        self.assertEqual({k: e["bpm"] for k, e in entries.items() if "bpm" in e}, {"32gfz1": "138.47"})
         with mock.patch("srb32x.musicdef.decompress", lambda data: data):
             with self.assertRaises(ValueError):
                 musicdef(lumps([("VGM_NEW", tiny_vgm())]), files, course, special, hidden)
@@ -1304,6 +1341,17 @@ class DemoTests(unittest.TestCase):
         for name in ("32aclr", "321up", "32invc", "32drwn", "32chao", "32over"):
             self.assertAlmostEqual(float(entries[name]["stoppingtime"]),
                                    ogg_seconds(levels[f"Music/O_{name.upper()}.ogg"]), places=3)
+        # Each track's tempo from its notes (musicdef.bpm). The long tracks
+        # match the decoded Ogg's onsets to 0.1 %. The drowning jingle keeps
+        # its opening tempo.
+        measured = {"32ntro": 158.18, "32gfz1": 132.04, "32gfz2": 155.07, "32boss": 136.00, "32thz1": 137.01,
+                    "32thz2": 136.99, "32cez1": 156.52, "32ss": 135.11, "32cred": 150.00, "32aclr": 150.04,
+                    "321up": 145.11, "32invc": 160.02, "32shoe": 189.99, "32drwn": 160.43, "32chao": 125.02,
+                    "32over": 179.92}
+        self.assertEqual(set(measured), set(entries))
+        for name, entry in entries.items():
+            self.assertTrue(110 <= float(entry["bpm"]) < 220, name)
+            self.assertAlmostEqual(float(entry["bpm"]), measured[name], delta=0.01, msg=name)
 
     def check_drum_formats(self, lumps):
         """The drum bank holds exactly the samples the cartridge can play,
