@@ -1390,3 +1390,13 @@ for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_EGGMOBILE_FIRE}) do
         x32step(mo)
     end,kind)
 end
+
+-- A blocking line stops every move on the cartridge, a missile's too
+-- (p_base.c:211-212, p_move.c:208-209), so a turret laser or an arrow
+-- explodes at a two-sided wall such as Techno Hill 2's glass. SRB2 lets
+-- missiles cross ML_IMPASSIBLE (its p_map.c:1983-1991).
+for _,kind in ipairs({MT_TURRETLASER,MT_ARROW}) do
+    addHook("MobjLineCollide",function(mo,line)
+        if line.backsector and line.flags & ML_IMPASSIBLE and campaign() then return true end
+    end,kind)
+end

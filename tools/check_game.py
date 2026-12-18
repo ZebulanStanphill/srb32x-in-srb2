@@ -143,6 +143,8 @@ def cases():
     yield "foes", foes, [f"foes {kind} MAP{m} failures = 0" for kind, m in (
         ("sight", "X1"), ("turret", "X5"), ("deton", "X5"), ("hood", "X7"),
         ("bosses", "X3"), ("bosses", "X6"))]
+    yield "glass", [("X5", 300), ("X7", 40)], [
+        "glass line ", "glass turret MAPX5 ", "glass lines MAPX5 ", "glass lines MAPX7 "]
     yield "capsule", [("X3", 1500)], ["capsule bot failures = 0"]
     physics = [("X1", 205), ("X3", 155), ("X6", 440), ("X7", 50)]
     yield "physics", physics, [f"physics MAP{m} failures = 0" for m, _ in physics]
@@ -657,7 +659,7 @@ ALONE = {"titlemusic"}
 # own seeds, so the seed does not change them.
 RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
           "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "afterimages", "springs", "objects",
-          "chain", "greenflower", "progress", "drown"}
+          "chain", "greenflower", "progress", "drown", "glass"}
 SPEED = 3
 SEED = 1
 
