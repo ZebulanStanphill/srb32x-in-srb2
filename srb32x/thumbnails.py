@@ -6,15 +6,16 @@ a draft of the pack in SRB2's software renderer and reduces one view of each
 stage to the same size and palette, so no artwork is stored in the repository.
 """
 from functools import lru_cache
-import os
 from pathlib import Path
 import random
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
 
 from .art import png
+from .offscreen import ALERTS_HIDDEN, PreloadUnavailable, build_preload, environment, resolve_engine
 
 HERE = Path(__file__).parent
 # Cartridge map: camera x, y, z, angle and aim (degrees, negative looks
@@ -38,14 +39,6 @@ SHOTS = {
 VIEW = (320, 240)
 SOURCE = (96, 72)
 THUMB = (160, 100)
-
-
-def engine_data(engine):
-    """SRB2's data directory: Resources inside a macOS app, else the executable's."""
-    engine = Path(engine)
-    if engine.parent.name == "MacOS":
-        return engine.parent.parent / "Resources"
-    return engine.parent
 
 
 def read_png(data):
@@ -132,10 +125,7 @@ def thumbnail(width, height, rgb, palette):
 
 def capture(engine, pack, slots, data=None, timeout=300):
     """Run SRB2 offscreen with a disposable home and return the screenshots."""
-    engine = Path(engine).resolve(strict=True)
-    data = Path(data) if data else engine_data(engine)
-    if not (data / "srb2.pk3").is_file():
-        raise ValueError(f"no srb2.pk3 in {data}; pass --engine-data")
+    engine, data = resolve_engine(engine, data)
     shots = ",".join("{" + ",".join([f'"MAP{slots[name]}"', *map(str, view)]) + "}"
                      for name, view in SHOTS.items())
     with tempfile.TemporaryDirectory() as temp:
@@ -143,6 +133,12 @@ def capture(engine, pack, slots, data=None, timeout=300):
         home, out = temp / "home", temp / "shots"
         home.mkdir()
         out.mkdir()
+        # The library that keeps SRB2's error box off screen (offscreen.py).
+        try:
+            preload = build_preload(temp)
+        except PreloadUnavailable as exc:
+            print(f"warning: {exc}\nIf SRB2 fails to start, its error box may appear.", file=sys.stderr)
+            preload = None
         script = temp / "thumbnails.lua"
         script.write_bytes(f"local shots = {{{shots}}}\n".encode() + (HERE / "thumbnails.lua").read_bytes())
         first = f"MAP{slots[next(iter(SHOTS))]}"
@@ -152,20 +148,29 @@ def capture(engine, pack, slots, data=None, timeout=300):
                "+fpscap", "35", "+fov", "90", "+showhud", "0", "+con_hudtime", "0",
                "+screenshot_option", "Custom", "+screenshot_folder", out,
                "+skin", "sonic", "+cheats", "on", "+map", first]
-        env = dict(os.environ, HOME=str(home), SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
-                   SDL_MAC_BACKGROUND_APP="1")
         try:
-            result = subprocess.run(cmd, cwd=data, env=env, stdin=subprocess.DEVNULL,
+            result = subprocess.run(cmd, cwd=data, env=environment(home, preload), stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
-            log = result.stdout.decode(errors="replace")
         except subprocess.TimeoutExpired as exc:
-            raise ValueError(f"SRB2 did not finish the thumbnails in {timeout} seconds") from exc
+            raise ValueError(f"SRB2 did not finish the thumbnails in {timeout} seconds:\n"
+                             + _tail((exc.stdout or b"").decode(errors="replace"))) from None
+        log = result.stdout.decode(errors="replace")
         # Screenshots are numbered from srb20000 in the order taken.
         pictures = sorted(out.glob("srb2*.png"))
-        if len(pictures) != len(SHOTS):
-            tail = "\n".join(log.splitlines()[-8:])
-            raise ValueError(f"SRB2 saved {len(pictures)} of {len(SHOTS)} thumbnails:\n{tail}")
+        if result.returncode or len(pictures) != len(SHOTS):
+            problem = f"SRB2 saved {len(pictures)} of {len(SHOTS)} thumbnails"
+            if result.returncode:
+                problem += f" and exited with code {result.returncode}"
+            if preload and sys.platform == "darwin" and ALERTS_HIDDEN not in log:
+                problem += " (the library that hides its error box did not load)"
+            raise ValueError(f"{problem}:\n{_tail(log)}")
         return [read_png(p.read_bytes()) for p in pictures]
+
+
+def _tail(log):
+    """The error SRB2 reported, or else the end of its output."""
+    lines = log.splitlines()
+    return next((line for line in lines if line.startswith("I_Error(): ")), "\n".join(lines[-8:]))
 
 
 def render(engine, pack, palette, slots, data=None):

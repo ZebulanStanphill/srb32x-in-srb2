@@ -33,7 +33,9 @@
 //
 // On macOS, SRB2's I_Error shows a modal message box through SDL, which
 // would wait on screen for a click. The library always replaces
-// -[NSAlert runModal] so the text goes to the log and the engine exits.
+// -[NSAlert runModal] so the text goes to the log and the engine exits,
+// and says so at startup. The thumbnail capture (srb32x/thumbnails.py)
+// loads it for this alone.
 //
 // SRB32X_KEYS=PATH types menu keys. A test script asks for keys by
 // writing a line such as "enter right enter end" to PATH with
@@ -622,8 +624,13 @@ static void quiet_alerts(void)
 {
     Class alert = objc_getClass("NSAlert");
     Method run = alert ? class_getInstanceMethod(alert, sel_registerName("runModal")) : NULL;
-    if (run)
+    if (run) {
         method_setImplementation(run, (IMP)quiet_run_modal);
+        // The runner and the thumbnail capture look for this line.
+        fprintf(stderr, "preload: message boxes stay off screen\n");
+    } else {
+        fprintf(stderr, "preload: NSAlert not found, message boxes not hidden\n");
+    }
 }
 #endif
 
@@ -631,12 +638,11 @@ __attribute__((constructor)) static void begin(void)
 {
     main_thread = pthread_self();
     configure();
+    fprintf(stderr, "preload: speed %.3f seed %s\n", speed / 1000.0,
+            seeded ? getenv("SRB32X_SEED") : "none");
 #ifdef __APPLE__
     quiet_alerts();
 #endif
-    if (speed != 1000 || seeded)
-        fprintf(stderr, "preload: speed %.3f seed %s\n", speed / 1000.0,
-                seeded ? getenv("SRB32X_SEED") : "none");
     const char *path = getenv("SRB32X_KEYS");
     if (!path)
         return;

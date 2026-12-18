@@ -7,14 +7,19 @@ import os
 from pathlib import Path
 import random
 import re
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from srb32x import offscreen  # noqa: E402
 CAMPAIGN = [f"X{i}" for i in range(1, 8)]
 SPECIAL = [f"Y{i}" for i in range(6)]
 # Case name suffixes that change the loaded packs. Other cases load the
@@ -313,6 +318,23 @@ def map_walls(pack):
 
 
 PORTS = itertools.count(random.randrange(16000, 30000, 1000))
+# Seconds one SRB2 session may run.
+TIMEOUT = 360
+# The SRB2 processes this runner has started and not yet reaped. After an
+# interrupt, `stopping` keeps new ones from starting.
+SESSIONS = set()
+SESSIONS_LOCK = threading.Lock()
+stopping = False
+
+
+class Interrupted(Exception):
+    """The run was interrupted, so no new session starts."""
+
+
+class TimedOut(Exception):
+    def __init__(self, name, log):
+        super().__init__(name)
+        self.name, self.log = name, log
 
 
 def launch(args, name, home, files, options, env):
@@ -320,31 +342,48 @@ def launch(args, name, home, files, options, env):
     cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(next(PORTS)),
            "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
            "-nosplash", "-skipintro", "+fpscap", "35", *options]
-    env = dict(os.environ, HOME=str(home), SDL_MAC_BACKGROUND_APP="1",
-               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", **env)
-    result = subprocess.run(cmd, cwd=args.data, env=env, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=360)
-    log = result.stdout.decode(errors="replace")
+    with SESSIONS_LOCK:
+        if stopping:
+            raise Interrupted
+        # Its own session, so a Ctrl-C in the terminal reaches only the
+        # runner, which then kills the sessions it started (stop_sessions).
+        proc = subprocess.Popen(cmd, cwd=args.data, env=offscreen.environment(home, env),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        SESSIONS.add(proc)
+    timed_out = False
+    try:
+        try:
+            output, _ = proc.communicate(timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            proc.kill()
+            # The output read so far, and the rest up to the kill.
+            output, _ = proc.communicate()
+    except BaseException:
+        proc.kill()
+        proc.wait()
+        raise
+    finally:
+        with SESSIONS_LOCK:
+            SESSIONS.discard(proc)
+    log = output.decode(errors="replace")
+    if timed_out:
+        log += f"\n[tools/check_game.py: killed after {TIMEOUT} seconds]\n"
     if args.logs:
         (args.logs / (name+".log")).write_text(log)
-    return log, result.returncode
+    if timed_out:
+        raise TimedOut(name, log)
+    return log, proc.returncode
 
 
-def build_preload(folder):
-    """Compile tools/preload.c, the clock, seed and key hooks (see the file).
-
-    Returns the environment that loads it, or None on other systems."""
-    source = ROOT / "tools" / "preload.c"
-    if sys.platform == "darwin":
-        lib, variable = folder / "preload.dylib", "DYLD_INSERT_LIBRARIES"
-        cmd = ["clang", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib", "-lobjc"]
-    elif sys.platform.startswith("linux"):
-        lib, variable = folder / "preload.so", "LD_PRELOAD"
-        cmd = ["cc", "-shared", "-fPIC", "-pthread"]
-    else:
-        return None
-    subprocess.run([*cmd, "-O2", "-o", lib, source, "-ldl"], check=True)
-    return {variable: str(lib)}
+def stop_sessions():
+    """Start no more sessions and kill the running ones, by their PIDs."""
+    global stopping
+    with SESSIONS_LOCK:
+        stopping = True
+        for proc in SESSIONS:
+            proc.kill()  # does nothing once the process is reaped
 
 
 def map_name(number):
@@ -476,12 +515,25 @@ def run_stock(args, log_name, home, env, loaded):
     return errors
 
 
+def exit_status(returncode):
+    if returncode < 0:
+        try:
+            return f"killed by {signal.Signals(-returncode).name}"
+        except ValueError:
+            return f"killed by signal {-returncode}"
+    # I_Error and a failed start exit with -1.
+    return f"exit {returncode}" + (" (SRB2 error)" if returncode == 255 else "")
+
+
 def check_output(log, markers, returncode, allowed=()):
     lines = log.splitlines()
-    errors = [line for line in lines if line.strip() not in allowed and re.search(
-        r"32X FAIL|failures = [1-9]|WARNING:|ERROR:|Unknown command|stack traceback", line)]
+    # SRB2 reports Lua errors as warnings with a traceback, and a fatal
+    # error as I_Error(), then exits with -1. Report those first.
+    fatal = [line for line in lines if line.startswith("I_Error(): ")]
     if returncode:
-        errors.append(f"exit {returncode}")
+        fatal.append(exit_status(returncode))
+    errors = fatal + [line for line in lines if line.strip() not in allowed and re.search(
+        r"32X FAIL|failures = [1-9]|WARNING:|ERROR:|Unknown command|stack traceback", line)]
     for marker, count in Counter(markers).items():
         prefix = "32X " + marker.rstrip()
         if sum(line == prefix or line.startswith(prefix+" ") for line in lines) != count:
@@ -524,14 +576,27 @@ def attempt(args, item, preload):
     with tempfile.TemporaryDirectory(prefix="srb32x-") as temp:
         try:
             errors = run(args, name, maps, markers, Path(temp), env, label)
-        except subprocess.TimeoutExpired:
-            errors = ["timed out"]
+        except TimedOut as exc:
+            # The partial log is saved. Show what went wrong before the hang.
+            lines = [line for line in exc.log.splitlines() if line.strip()]
+            found = check_output(exc.log, [], 0)
+            errors = [f"{exc.name}: no exit after {TIMEOUT} seconds", *found[:4],
+                      *(["last output: " + lines[-2]] if len(lines) > 1 and not found else [])]
+        except Interrupted:
+            errors = ["interrupted"]
+        except Exception as exc:
+            # A bad pack or save, or a runner bug: fail this case only.
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            errors = [f"runner error: {exc.__class__.__name__}: {exc} "
+                      f"({Path(frame.filename).name}:{frame.lineno} in {frame.name})"]
+            if args.logs:
+                (args.logs / (label+".traceback.txt")).write_text(traceback.format_exc())
     return errors, time.monotonic() - began
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", type=Path, help="path to the SRB2 executable")
+    parser.add_argument("engine", type=Path, help="path to the SRB2 executable or macOS app")
     parser.add_argument("--data", type=Path, help="working directory containing srb2.pk3")
     parser.add_argument("--levels", type=Path, default=ROOT/"build/SL_SRB32X.pk3",
                         help="level pack (default: %(default)s)")
@@ -553,28 +618,39 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1 or args.seeds < 1 or args.speed < 1:
         parser.error("--jobs, --seeds and --speed must be at least 1")
-    args.engine = args.engine.resolve(strict=True)
-    args.levels = args.levels.resolve(strict=True)
-    args.character = args.character.resolve(strict=True)
-    if not args.data:
-        args.data = args.engine.parent
-        if args.data.name == "MacOS":
-            args.data = args.data.parent / "Resources"
+    try:
+        args.engine, args.data = offscreen.resolve_engine(args.engine, args.data, "--data")
+    except ValueError as exc:
+        parser.error(exc)
+    for pack in ("levels", "character"):
+        if not getattr(args, pack).is_file():
+            parser.error(f"no {pack} pack at {getattr(args, pack)}: build it or pass --{pack}")
+        setattr(args, pack, getattr(args, pack).resolve())
     if args.logs:
         args.logs.mkdir(exist_ok=True, parents=True)
     chosen = [c for c in all_cases() if c[0] in args.only] if args.only else list(all_cases())
     if args.seeds > 1 and not args.only:
         chosen = [c for c in chosen if split_name(c[0])[1] in RANDOM]
     items = [(*case, seed) for case in chosen for seed in range(args.seed, args.seed+args.seeds)]
+    # A kill from another process stops the run like Ctrl-C.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    failed, interrupted = [], False
     with tempfile.TemporaryDirectory(prefix="srb32x-preload-") as temp:
-        preload = build_preload(Path(temp))
+        try:
+            preload = offscreen.build_preload(Path(temp))
+            reason = "on this system"
+        except offscreen.PreloadUnavailable as exc:
+            # On macOS the library also keeps SRB2's error box off screen.
+            if sys.platform == "darwin":
+                parser.exit(2, f"{parser.prog}: error: {exc}\n")
+            preload, reason = None, f"({exc})"
         if preload:
             print(f"seed {args.seed}" + (f" to {args.seed+args.seeds-1}" if args.seeds > 1 else "")
                   + f", speed {args.speed:g}, {args.jobs} jobs", flush=True)
         else:
-            print("no preload library on this system: real speed, unseeded", flush=True)
-        failed = []
-        with ThreadPoolExecutor(args.jobs) as pool, ThreadPoolExecutor(1) as solo:
+            print(f"no preload library {reason}: real speed, unseeded", flush=True)
+        pool, solo = ThreadPoolExecutor(args.jobs), ThreadPoolExecutor(1)
+        try:
             order = sorted(range(len(items)), key=lambda n: cost(items[n]), reverse=True)
             futures = {n: pool.submit(attempt, args, items[n], preload)
                        for n in order if items[n][0] not in ALONE}
@@ -594,6 +670,23 @@ def main():
                 print("FAIL" if errors else "PASS", label, f"({seconds:.0f} s)", *errors[:6], flush=True)
                 if errors:
                     failed.append(item)
+        except KeyboardInterrupt:
+            # Leaving the executors would wait for every queued case.
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            interrupted = True
+            print("interrupted: stopping the SRB2 sessions", flush=True)
+            stop_sessions()
+        finally:
+            for executor in (pool, solo):
+                executor.shutdown(wait=False, cancel_futures=True)
+            # The running cases end as soon as their sessions die, and
+            # remove their home directories.
+            pool.shutdown()
+            solo.shutdown()
+    if interrupted:
+        print(f"stopped after {len(failed)} failure(s) reported", flush=True)
+        raise SystemExit(130)
     if failed and preload:
         print("Reproduce a failure alone with:")
         for name, _maps, _markers, seed in failed:
