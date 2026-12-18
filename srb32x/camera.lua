@@ -17,21 +17,41 @@ local function enabled(p,cam)
     return mo and mo.valid and mo.skin == "sonic32x" and not (mo.flags2 & MF2_TWOD)
 end
 
--- p_setup.c:516-518 focuses on the map's first Eggmobile or Egg Slimer,
--- on any map. Of the converted maps only the two boss acts have one.
-addHook("MapLoad",function()
-    views,boss = {{},{}},nil
+-- p_setup.c:516-518 focuses on the map's first Eggmobile, or else its
+-- first Egg Slimer, on any map. Of the converted maps only the two boss
+-- acts have one. Clients that join a netgame skip MapLoad and take the
+-- focus from the server. A pack added during a level finds it the first
+-- time the camera needs it.
+local looked
+local function findBoss()
+    if looked then return boss end
+    looked = true
+    local slimer
     for mo in mobjs.iterate() do
-        if mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2 then
+        if mo.type == MT_EGGMOBILE then
             boss = mo
-            break
+            return boss
         end
+        if mo.type == MT_EGGMOBILE2 and not slimer then slimer = mo end
     end
+    boss = slimer
+    return boss
+end
+addHook("MapLoad",function()
+    views,boss,looked = {{},{}},nil,false
+    findBoss()
+end)
+addHook("NetVars",function(net)
+    -- A removed boss archives as nil, but the camera still turns toward
+    -- the map's center, where the capsule is.
+    local gone
+    boss,looked,gone = net(boss,looked,boss != nil and not boss.valid)
+    if gone then boss = {valid=false} end
 end)
 
 -- Greenflower's postgame visitor uses the cartridge's boss focus
 -- (st_main.c:615). The level pack's secrets.lua spawns it.
-function sonic.focus(mo) boss = mo end
+function sonic.focus(mo) boss,looked = mo,true end
 
 -- Techno Hill 2's 221 lines point the chase camera toward a marker.
 -- They never switch to looking through the marker as SRB2's 422 does.
@@ -127,7 +147,7 @@ local function after(p,cam,v)
     else v.still = $+1 end
     local idle = not p.exiting and v.still > TICRATE/2
     if v.untiltic and leveltime >= v.untiltic then v.target,v.untiltic = nil,nil end
-    local target = boss or v.target
+    local target = findBoss() or v.target
     local heading
     if v.center or (mo.x == v.x and mo.y == v.y) then heading = mo.angle
     elseif target then

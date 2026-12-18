@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 import re
 import signal
+import shutil
 import struct
 import subprocess
 import sys
@@ -50,6 +51,7 @@ def cases():
                         ("chain", 220), ("objects", 125), ("pedal", 90)):
         yield name, [("X1", ticks)], [name + " failures = 0"]
     yield "poses", [("X1", 455)], ["poses 400 failures = 0"]
+    yield "starposts", [("X1", 600)], ["starposts spun "]
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
     signs = ("X1", "X2", "X4", "X5", "X7")
     yield "sign", [(m, 88) for m in signs], [f"sign MAP{m} peak 150 final 3" for m in signs]
@@ -57,6 +59,7 @@ def cases():
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
     yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)] + ["lift jump "]
+    yield "drop", [("X5", 120)], ["drop ticks 30 "]
     yield "scrollers", [("X6", 150), ("X7", 150)], [
         "scrollers MAPX6 moves ", "scrollers MAPX7 moves "]
     yield "belts", [("X4", 200), ("X5", 200)], ["belts MAPX4 failures = 0", "belts MAPX5 failures = 0"]
@@ -67,6 +70,7 @@ def cases():
     yield "credits", [("XC", 15)], ["emerald masks passed"]
     yield "creditskip", [("XC", 3000)], ["creditskip passed"]
     yield "route", [("X6", 4000)], ["route failures = 0"]
+    yield "tokens", [("01", 4000)], ["tokens failures = 0"]
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]
@@ -79,6 +83,8 @@ def cases():
         maps = ("X1", "X2", "X5")
         yield "camera-"+mode, [(m, 112) for m in maps], [
             f"camera MAP{m} {skin} {view} failures = 0" for m in maps]
+    # The character pack is added during the level (see the script).
+    yield "bosscamera", [("X3", 200)], ["bosscamera off "]
     for name, maps, ticks, marker in (
         ("animated", ("X1", "X4", "X7", "Y0"), 135, "animation"),
         ("graphics", CAMPAIGN+SPECIAL, 24, "art"),
@@ -122,6 +128,7 @@ def cases():
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
+    yield "records", [], []
     yield "stock", [], []
     # Needs a pack built with --engine for the special stages (README).
     yield "thumbnails", [("X1", 35)], ["thumbnails 13 failures = 0"]
@@ -132,10 +139,13 @@ def cases():
     yield "foes", foes, [f"foes {kind} MAP{m} failures = 0" for kind, m in (
         ("sight", "X1"), ("turret", "X5"), ("deton", "X5"), ("hood", "X7"),
         ("bosses", "X3"), ("bosses", "X6"))]
+    yield "capsule", [("X3", 1500)], ["capsule bot failures = 0"]
     physics = [("X1", 205), ("X3", 155), ("X6", 440), ("X7", 50)]
     yield "physics", physics, [f"physics MAP{m} failures = 0" for m, _ in physics]
     # Without the character pack SRB2 plays the title demos with Sonic.
     yield "demos-levels", [], [f"demo MAP{m} 1050 sonic" for m in ("X1", "X4", "Y1")]
+    # Tokens on SRB2's own maps without the character pack.
+    yield "tokens-levels", [("01", 4000)], ["tokens failures = 0"]
 
 
 def all_cases():
@@ -195,6 +205,10 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_saves(args, log_name, home, env, loaded)
     if kind == "stock":
         return run_stock(args, log_name, home, env, loaded)
+    if kind == "records":
+        return run_records(args, log_name, home, env, loaded)
+    if kind == "bosscamera":
+        loaded = [args.levels]
     if kind == "creditskip":
         # tools/preload.c types the Enter key the script asks for.
         if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
@@ -217,6 +231,14 @@ def run(args, name, maps, markers, home, env, log_name):
                 source = source[source.index(b"-- The 32X title"):]
         data = script.read_bytes() + b"\n" + source
         script = home / (kind+"check.lua")
+        script.write_bytes(data)
+    if kind == "bosscamera":
+        # addfile only reads from SRB2's own folders (d_main.c D_IsPathAllowed).
+        addon = home / "srb2" / "addons" / args.character.name
+        addon.parent.mkdir(parents=True)
+        shutil.copyfile(args.character, addon)
+        data = f"local CHARACTER = {str(addon)!r}\n".encode() + script.read_bytes()
+        script = home / "bosscameracheck.lua"
         script.write_bytes(data)
     if kind == "provenance":
         names, errors = art_names(args)
@@ -243,7 +265,7 @@ def run(args, name, maps, markers, home, env, log_name):
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash", "airborne",
                 "progress", "springlock", "springs", "chain", "handling", "rebound", "splash", "creditskip"):
         files = files[len(loaded):][::-1] + loaded
-    stock = base.endswith("-stock") or variant == "levels"
+    stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "drown", "drownmusic",
@@ -471,6 +493,36 @@ def run_saves(args, log_name, home, env, loaded):
     return errors
 
 
+def run_records(args, log_name, home, env, loaded):
+    """Unlock Record Attack through the real menus and a new game, then
+    start Greenflower 1 in it with 32X Sonic and with stock Sonic."""
+    if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+        return ["the records case needs macOS or Linux"]
+    data = home / "srb2"
+    env = dict(env, SRB32X_KEYS=str(data / "luafiles" / "keys.txt"))
+    errors = []
+    for phase, markers in (
+        ("locked", ["records locked map ", "records locked failures = 0"]),
+        ("unlock", ["records unlock map MAPX1 ", "records unlock map MAPX3 ",
+                    "records unlock map MAPX4 ", "records unlock failures = 0"]),
+        ("sonic32x", ["records sonic32x map MAPX1 sonic32x attacking true", "records sonic32x failures = 0"]),
+        ("sonic", ["records sonic map MAPX1 sonic attacking true", "records sonic failures = 0"]),
+    ):
+        script = home / f"records-{phase}.lua"
+        script.write_text(f'local phase = "{phase}"\n' + (ROOT/"tests"/"recordattack.lua").read_text())
+        log, code = launch(args, f"{log_name}-{phase}", home, [*loaded, script],
+                           ["+tutorialprompt", "off", "-nosound"], env)
+        errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
+        if errors:
+            break
+        if phase in ("sonic32x", "sonic"):
+            # M_ChooseTimeAttack records every run.
+            replays = [p.name for p in data.glob(f"replay/*/MAPX1-{phase}-last.lmp")]
+            if not replays:
+                errors.append(f"{phase}: no Record Attack replay of MAPX1")
+    return errors
+
+
 STOCK_SKINS = ("sonic", "tails", "knuckles")
 STOCK_TICS = 300
 
@@ -567,7 +619,7 @@ def cost(item):
     name, maps, _markers, _seed = item
     kind = split_name(name)[0]
     tics = sum(t for _, t in maps) + 70*len(maps) + {
-        "demos": 5450, "savedata": 4000, "stock": 10000}.get(kind, 105)
+        "demos": 5450, "savedata": 4000, "records": 4000, "stock": 10000}.get(kind, 105)
     return tics * (SPEED if name in REAL_TIME else 1)
 
 

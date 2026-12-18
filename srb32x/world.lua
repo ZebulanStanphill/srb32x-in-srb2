@@ -98,9 +98,13 @@ addHook("ThinkFrame",function()
         button.floorheight = height+16*F
         return
     end
+    -- The cartridge has one player (its p_user.c:1135-1190). SRB2's own
+    -- capsule ignores bots and lets the player who presses it exit
+    -- everyone (SRB2 p_spec.c:4391, 4416-4423), or the level would wait
+    -- for the others under the default playersforexit.
     for p in players.iterate do
         local mo = p.mo
-        if not mo or not mo.valid or not mo.health or p.spectator then continue end
+        if not mo or not mo.valid or not mo.health or p.spectator or p.bot then continue end
         if mo.subsector.sector != button or mo.z != button.floorheight then continue end
         pressed = {start=leveltime,rescuer=mo}
         outer.floorheight = $-(gamemap == spstage_start+2 and 64 or 80)*F
@@ -111,7 +115,7 @@ addHook("ThinkFrame",function()
                 line.backside.rowoffset = line.backsector.ceilingheight-outer.floorheight+96*F
             end
         end
-        P_DoPlayerExit(p,true)
+        for other in players.iterate do P_DoPlayerExit(other,true) end
         break
     end
 end)
@@ -382,9 +386,13 @@ for _,kind in ipairs({MT_YELLOWSPRING,MT_REDSPRING,MT_YELLOWDIAG,MT_REDDIAG}) do
         if campaign() then mo.flags = $|MF_NOGRAVITY end
     end,kind)
 end
+-- A touched post spins for 23 ticks, then flashes. Posts already passed
+-- go straight to the flashing state, both the earlier ones the touch
+-- skips and every passed post after a respawn (cartridge p_inter.c:17-29
+-- and p_setup.c:520-521, SRB2 p_inter.c:96-118 and p_setup.c:7755).
 animation(MT_STARPOST,"XTPT",nil,nil,function(mo,t)
     if mo.state == mo.info.spawnstate then return 0 end
-    if not mo.x32post then mo.x32post = t end
+    if not mo.x32post then mo.x32post = mo.state == mo.info.seestate and t-23 or t end
     local age = t-mo.x32post
     if age < 23 then return ({1,2,3,4,5,6,-5,-4,-3,-2,-1,0})[age%12+1] end
     return ({7,8,9,8})[(age-23)%4+1]
@@ -470,34 +478,39 @@ end)
 -- checked 12*TICRATE+1 and counted it down. SRB2's own start a second
 -- later stops and replays the song, so carry on from where it was.
 -- Only 32X Sonic's air uses the cartridge timing; other characters keep
--- SRB2's.
-local drownStart
+-- SRB2's. Each local player, both in split-screen, has a start time.
+local drownStart = {}
 local function drowning(p)
     local air = p.powers[pw_underwater]
-    return drownStart and air and air <= 12*TICRATE
+    return drownStart[#p] and air and air <= 12*TICRATE
 end
 addHook("PlayerThink",function(p)
-    if p != consoleplayer or not campaign() then return end
+    if not (p == consoleplayer or splitscreen and p == secondarydisplayplayer) or not campaign() then return end
     if not (p.mo and p.mo.valid and p.mo.skin == "sonic32x") then
-        drownStart = nil
+        drownStart[#p] = nil
         return
     end
     if p.powers[pw_underwater] == 12*TICRATE then
-        drownStart = leveltime
+        drownStart[#p] = leveltime
         P_PlayJingle(p,JT_DROWN)
     elseif not drowning(p) then
-        drownStart = nil
+        drownStart[#p] = nil
     end
 end)
 addHook("MusicChange",function(old,new,flags,loop)
-    local p = consoleplayer
-    if new:upper() != "_DROWN" or not (p and campaign() and drowning(p))
-    or drownStart == leveltime then return end
-    return new,flags,loop,(leveltime-drownStart)*1000/TICRATE
+    if new:upper() != "_DROWN" or not campaign() then return end
+    -- The song playing is the one the last local player to drown started.
+    local start
+    for i,t in pairs(drownStart) do
+        local p = players[i]
+        if p and p.valid and drowning(p) then start = max(start or t,t) end
+    end
+    if start == nil or start == leveltime then return end
+    return new,flags,loop,(leveltime-start)*1000/TICRATE
 end)
 
 addHook("MapLoad",function()
-    drownStart = nil
+    drownStart = {}
     titleDraw,titleStart,syncFlash = false,0,false
     if gamemap != titlemap then titleSong = nil end
 end)

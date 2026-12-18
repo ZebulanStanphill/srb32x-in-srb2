@@ -4,7 +4,7 @@
 -- when the sixth comes from a special stage entered from Techno Hill 3.
 -- Castle Eggman 1 always ends in the credits.
 --   X6 (no emeralds) -> XC, map X6 (five, a token) -> Y5 (cleared) -> X7,
---   map X6 (all six) -> X7 -> XC
+--   map X6 (all six) -> X7 -> XC, with the seventh emerald
 local failures = 0
 local function check(ok,label)
     if not ok then
@@ -24,6 +24,8 @@ addHook("MapLoad",function()
     if map == "MAPXT" then return end
     route[#route+1] = map
     check(map == expected[#route],"visit "..#route.." expected "..tostring(expected[#route]))
+    -- A Castle Eggman 1 clear also awards the seventh emerald (credits.lua).
+    if map == "MAPXC" then check(emeralds == (#route == #expected and 127 or 0),"emeralds "..emeralds) end
     if #route == #expected then
         done = true
         print("32X route "..table.concat(route," "))

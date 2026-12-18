@@ -67,20 +67,42 @@ end,"game")
 -- except that a clear of any other map with all six emeralds goes to
 -- Castle Eggman 1. Techno Hill 3 carries no tokens, but a special stage
 -- entered from it returns to the same choice.
-local origin
-addHook("MapLoad",function()
-    if not (gamemap >= sstage_start and gamemap < sstage_start+6) then
-        origin = gamemap
-    end
+-- SRB2 returns from a special stage to the map after the act whose token
+-- led there (g_game.c:4097-4122). A stage started from the level select,
+-- the map command or anything else that resets the game has no such act,
+-- and SRB2 would go on to MAP01 (g_game.c:5052). Only an intermission
+-- shows that an act was cleared, so a stage without one starts the 32X
+-- campaign instead. G_HandleSaveLevel still records MAP01 in a completed
+-- save slot for that one exit (g_game.c:4003-4008); Lua cannot change it.
+local function special(map) return map >= sstage_start and map < sstage_start+6 end
+local origin, cleared
+addHook("IntermissionThinker",function()
+    if not special(gamemap) then cleared = gamemap end
 end)
-addHook("NetVars",function(net) origin = net(origin) end)
+addHook("MapLoad",function()
+    if special(gamemap) then origin = cleared
+    else origin = gamemap end
+    cleared = nil
+end)
+addHook("NetVars",function(net) origin, cleared = net(origin), net(cleared) end)
+addHook("GameQuit",function() origin, cleared = nil, nil end)
 
 addHook("ThinkFrame",function()
-    if gamestate != GS_LEVEL or origin != spstage_start+5 or (emeralds & 63) != 63 then return end
-    if gamemap == spstage_start+5 or (gamemap >= sstage_start and gamemap < sstage_start+6) then
-        -- Signs and the capsule exit through SRB2, which reads this override.
+    if gamestate != GS_LEVEL or modeattacking then return end
+    -- Signs and the capsule exit through SRB2, which reads this override.
+    if special(gamemap) and origin == nil then
+        G_SetCustomExitVars(spstage_start)
+    elseif origin == spstage_start+5 and (emeralds & 63) == 63
+    and (gamemap == spstage_start+5 or special(gamemap)) then
         G_SetCustomExitVars(spstage_start+6)
     end
+end)
+
+-- The user's choice beyond the demo: clearing Castle Eggman 1 awards the
+-- seventh emerald, so SRB2's evaluation after the credits can show its
+-- good ending (f_finale.c:1476). The cards still show only the six.
+addHook("IntermissionThinker",function()
+    if gamemap == spstage_start+6 and not modeattacking then emeralds = $|64 end
 end)
 
 -- SRB2 only lets a player skip its own credits after its evaluation has
