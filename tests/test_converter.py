@@ -1625,6 +1625,16 @@ class DemoTests(unittest.TestCase):
                          {f"X{i}" for i in range(1, 8)} | {f"Y{i}" for i in range(6)})
         self.assertIn("LevelSelect = 0\n", headers["XT"])
         self.assertIn("LevelSelect = 0\n", headers["XC"])
+        # Each act keeps its zone's own heading, and the six special
+        # stages share one, after the name that would set it.
+        selects = {k: re.findall(r"^SelectHeading = (.*)$", v, re.M) for k, v in headers.items()}
+        self.assertEqual(selects, {**{f"X{i}": ["32X Greenflower"] for i in range(1, 4)},
+                                   **{f"X{i}": ["32X Techno Hill"] for i in range(4, 7)},
+                                   "X7": ["32X Castle Eggman"], "XT": [], "XC": [],
+                                   **{f"Y{i}": ["32X Special Stages"] for i in range(6)}})
+        for k in selects:
+            if selects[k]:
+                self.assertLess(headers[k].index("LevelName = "), headers[k].index("SelectHeading = "))
         # Castle Eggman and each special stage stay locked until visited,
         # by silent unlockables outside the Extras menu and its checklist.
         locks = {k: re.search(r"^Unlockable = (\d+)$", v, re.M) for k, v in headers.items()}

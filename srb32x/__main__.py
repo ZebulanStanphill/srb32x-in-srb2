@@ -173,8 +173,12 @@ def header(name, fields):
     else:
         values["Lua.X32Map"] = "title"
     if special:
+        # m_menu.c M_PrepareLevelPlatter gives each heading its own rows,
+        # three maps to a row in map order, as SRB2's "Special Stages"
+        # heading (zones.pk3 SOC_HEAD) groups its own.
         values.update(NoZone="true", SpecialStageTime=int(fields["timelimit"]),
-                      SpecialStageSpheres=int(fields["spheresneeded"]))
+                      SpecialStageSpheres=int(fields["spheresneeded"]),
+                      SelectHeading="32X Special Stages")
     elif name == "MAP30":
         # Keep the title backdrop out of the Create Server list.
         values.update(NoZone="true", LevelSelect=0, Hidden="true")

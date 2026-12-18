@@ -11,13 +11,17 @@
 --         into the first special stage, then clear Techno Hill 3 with all
 --         six emeralds, which leads to Castle Eggman.
 -- after:  Walk the Level Select again.
--- The walk presses Enter twice on each row (m_menu.c M_HandleLevelPlatter).
--- An available map opens the character select and starts, the script
--- returns to the title with exitgame, and the reopened Level Select puts
--- the cursor back on that map's row (M_PrepareLevelPlatter). A locked map
--- ignores Enter. The walk must find exactly the pack's nine rows, open or
--- locked as the game data allows, and no SRB2 map, then wrap around to
--- the first.
+-- The walk presses Enter twice in each column of a row, moving right along
+-- it, then down and back left to the first column of the next row
+-- (m_menu.c M_HandleLevelPlatter keeps the column on a new row). An
+-- available map opens the character select and starts, the script returns
+-- to the title with exitgame, and the reopened Level Select puts the
+-- cursor back on that map (M_PrepareLevelPlatter). A locked map or an
+-- empty column ignores Enter. A Greenflower or Techno Hill act that starts
+-- ends its row's walk: the zone's other acts are open alike, and each
+-- start takes a while. The walk must find exactly the pack's five rows,
+-- each map open or locked as the game data allows, and no SRB2 map, then
+-- wrap around to the first.
 local failures = 0
 local function check(ok,label)
     if not ok then
@@ -26,9 +30,13 @@ local function check(ok,label)
     end
 end
 
+-- The six special stages share one heading, three to a row.
 local ROWS = {{"MAPX1","MAPX2","MAPX3"},{"MAPX4","MAPX5","MAPX6"},{"MAPX7"},
-    {"MAPY0"},{"MAPY1"},{"MAPY2"},{"MAPY3"},{"MAPY4"},{"MAPY5"}}
-local open = {MAPX1=true,MAPX4=true}
+    {"MAPY0","MAPY1","MAPY2"},{"MAPY3","MAPY4","MAPY5"}}
+-- Greenflower and Techno Hill, open from the start.
+local ACTS = {MAPX1=true,MAPX2=true,MAPX3=true,MAPX4=true,MAPX5=true,MAPX6=true}
+local open = {}
+for name in pairs(ACTS) do open[name] = true end
 if phase == "after" then
     open.MAPX7 = true
     if route == "emeralds" then open.MAPY0 = true end
@@ -87,41 +95,66 @@ local EXTRAS = "enter down down enter down enter"
 local REOPEN = "enter down down enter enter"
 local seen, walking = {}, false
 
+-- What Enter shows in column c of row r: the map, or "locked" for a
+-- locked map or an empty column.
+local function expected(r,c)
+    local name = ROWS[r][c]
+    return name and open[name] and name or "locked"
+end
+
+-- The columns a walk from row k+1 visits, by the walk's own rule, and
+-- the first column again after the last row.
+local function plan(k)
+    local n, cells = #ROWS, {}
+    for j=0,n do
+        local r = (k+j)%n+1
+        for c=1,3 do
+            cells[#cells+1] = {r,c,expected(r,c)}
+            if j == n or ACTS[expected(r,c)] then break end
+        end
+    end
+    return cells
+end
+
 local function verify()
     print("32X levelselect "..phase.." walk "..table.concat(seen," "))
     local n = #ROWS
-    check(seen[1] != "locked" and seen[n+1] == seen[1],"no wrap after "..n.." rows")
+    check(seen[1] != "locked" and seen[#seen] == seen[1],"no wrap after "..n.." rows")
     -- The rotation that puts the walk's first row in place.
     local found
     for k=0,n-1 do
-        local ok = true
-        for i=1,n do
-            local row = ROWS[(i+k-1)%n+1]
-            local shown = seen[i]
-            if open[row[1]] then
-                local listed = false
-                for _,name in ipairs(row) do listed = $ or name == shown end
-                ok = $ and listed
-            else
-                ok = $ and shown == "locked"
-            end
-        end
-        if ok then found = k break end
+        local cells = plan(k)
+        local ok = #seen == #cells
+        for i,cell in ipairs(cells) do ok = $ and seen[i] == cell[3] end
+        if ok then found = cells break end
     end
-    check(found != nil,"rows do not match the pack's nine")
+    check(found != nil,"rows do not match the pack's five")
     if found != nil then
-        -- What the walk found on each single-map row.
-        for r=3,n do
-            local shown = seen[(r-1-found+n)%n+1]
-            print("32X levelselect "..phase.." "..(shown == "locked" and "closed " or "open ")..ROWS[r][1])
+        -- What the walk found for each map it reached.
+        for i=1,#found-1 do
+            local name = ROWS[found[i][1]][found[i][2]]
+            if name then
+                print("32X levelselect "..phase.." "..(found[i][3] == "locked" and "closed " or "open ")..name)
+            end
         end
     end
     quit()
 end
 
 local probe
+local column, rows = 1, 0
 local function advance()
-    if #seen > #ROWS then verify() else send("down",probe) end
+    if rows == #ROWS then
+        verify()
+    elseif column < 3 and not ACTS[seen[#seen]] then
+        column = $+1
+        send("right",probe)
+    else
+        -- The first column of the next row.
+        rows = $+1
+        send(column > 1 and "down left left" or "down",probe)
+        column = 1
+    end
 end
 probe = function()
     -- The pause covers the character select's entrance.
@@ -136,15 +169,15 @@ local function menus()
         send("enter enter enter right right enter up enter")
     elseif phase == "route" and route == "house" then
         -- The completed slot opens SRB2's 1+2 level select on its first
-        -- row, SRB2's Greenflower. Up wraps past the six special stages
-        -- and Castle Eggman to the pack's Greenflower, and Enter loads the
-        -- slot there (M_LevelSelectWarp).
-        send("enter enter enter right right enter up up up up up up up up up enter")
+        -- row, SRB2's Greenflower. Up wraps past the two rows of special
+        -- stages, Castle Eggman and Techno Hill to the pack's Greenflower,
+        -- and Enter loads the slot there (M_LevelSelectWarp).
+        send("enter enter enter right right enter up up up up up enter")
     elseif phase == "route" then
         send("enter enter enter enter up enter")
     else
         walking = true
-        send(EXTRAS,probe)
+        send(EXTRAS.." left left",probe)
     end
 end
 
@@ -196,13 +229,13 @@ addHook("ThinkFrame",function()
         if typing() then return end
         if title == 70 then
             if walking and #seen > 0 then
-                -- Back from a launch: the cursor returns to its row, or
-                -- from Greenflower's down to the special stage's.
+                -- Back from a launch: the cursor returns to that map, or
+                -- from Greenflower 1 down to Special Stage 1.
                 send(REOPEN..(leading == nil and seen[#seen] == "MAPY0" and " down down down" or ""),advance)
             elseif phase == "locked" and titles == 2 then
                 -- After the evaluation, which counted the clear.
                 walking = true
-                send(EXTRAS,probe)
+                send(EXTRAS.." left left",probe)
             else
                 menus()
             end
