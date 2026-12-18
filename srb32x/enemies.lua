@@ -51,7 +51,7 @@ end
 local diagonals = {[1]={1,1},[3]={-1,1},[5]={-1,-1},[7]={1,-1}}
 -- After a successful step the cartridge puts a walker on the floor
 -- (p_enemy.c:132-133). SRB2 lets one that is in the air fall.
-local function step(mo, speed)
+local function walkStep(mo, speed)
     local d = diagonals[mo.movedir]
     local moved
     if not d or not mo.health then
@@ -64,6 +64,15 @@ local function step(mo, speed)
         return mo.valid and mo.flags & MF_FLOAT != 0 and P_Move(mo,speed)
     end
     if moved and mo.valid and mo.flags & MF_FLOAT == 0 then mo.z = mo.floorz end
+    return moved
+end
+-- The object in a cartridge P_TryMove, which stops at solid middle
+-- textures (see solidMiddle below).
+local walking
+local function step(mo, speed)
+    walking = mo
+    local moved = walkStep(mo,speed)
+    walking = nil
     return moved
 end
 
@@ -314,7 +323,10 @@ local function spawnMissile(source, dest, kind, speed)
     th.momz = 2*FixedMul(cartDiv(dz,m),speed)
     th.momx, th.momy = 2*mx, 2*my
     th.z = $+half(th.momz)
-    if not P_TryMove(th,th.x+half(mx),th.y+half(my),true) then
+    walking = th
+    local moved = P_TryMove(th,th.x+half(mx),th.y+half(my),true)
+    walking = nil
+    if not moved then
         if th.valid then P_ExplodeMissile(th) end
         return
     end
@@ -1391,6 +1403,29 @@ for _,kind in ipairs({MT_ARROW,MT_TURRETLASER,MT_EGGMOBILE_FIRE}) do
     end,kind)
 end
 
+-- Line flag 512 makes a front middle texture solid only in the
+-- cartridge's P_TryMove (p_move.c:244-291): players, enemy steps and the
+-- missile spawn check. P_XYMovement moves every other object by its
+-- momentum and ignores it (p_base.c:201-241), so shots, Buzz Bombers,
+-- spilled rings and Flickies pass Greenflower's fences and Techno Hill
+-- 2's glass. SRB2's ML_MIDSOLID stops every move. Let these objects
+-- through when they fit between the two floors and ceilings, where the
+-- texture is all the line would change.
+local function solidMiddle(mo, line)
+    if walking == mo or not (line.flags & ML_MIDSOLID) or line.flags & ML_IMPASSIBLE
+    or not line.backsector or line.frontside.midtexture == 0 or not campaign() then return end
+    if line.flags & ML_BLOCKMONSTERS and mo.flags & (MF_ENEMY|MF_BOSS)
+    and not (mo.flags & MF_MISSILE) then return end
+    local f, b = line.frontsector, line.backsector
+    if mo.z >= max(f.floorheight,b.floorheight)
+    and mo.z+mo.height <= min(f.ceilingheight,b.ceilingheight) then return false end
+end
+for _,kind in ipairs({MT_GOLDBUZZ,MT_REDBUZZ,MT_DETON,MT_ROBOHOOD,MT_EGGMOBILE,
+    MT_EGGMOBILE2,MT_EGGSHIELD,MT_EGGMOBILE_FIRE,MT_GOOP,MT_FLINGRING,MT_GFZDEBRIS,
+    MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12}) do
+    addHook("MobjLineCollide",solidMiddle,kind)
+end
+
 -- A blocking line stops every move on the cartridge, a missile's too
 -- (p_base.c:211-212, p_move.c:208-209), so a turret laser or an arrow
 -- explodes at a two-sided wall such as Techno Hill 2's glass. SRB2 lets
@@ -1398,5 +1433,6 @@ end
 for _,kind in ipairs({MT_TURRETLASER,MT_ARROW}) do
     addHook("MobjLineCollide",function(mo,line)
         if line.backsector and line.flags & ML_IMPASSIBLE and campaign() then return true end
+        return solidMiddle(mo,line)
     end,kind)
 end
