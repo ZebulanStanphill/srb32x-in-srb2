@@ -66,7 +66,7 @@ addHook("PostThinkFrame",function()
         for n = 1, 3 do
             local code = string.sub(expect,9*i+3*n-2,9*i+3*n)
             local actual = got[n] != 0 and R_TextureNameForNum(got[n]) or "-"
-            if code != "000" and code != "---" and actual != "XW"..code then
+            if code != "---" and actual != "XW"..code then
                 fail("side "..i.." expected XW"..code.." got "..actual)
             end
             wall(got[n],"side "..i)

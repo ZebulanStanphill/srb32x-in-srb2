@@ -79,6 +79,8 @@ The pack includes the sky shader. Techno Hill’s enhanced gradients activate au
 
 The shader recognizes the two Techno Hill skies, including the one reused in Special Stage 2. It reconstructs the gradient from the cartridge’s scanline tables and leaves the clouds and scenery in place. Software, palette rendering, disabled custom shaders and unrecognized or blended textures keep the standard sky. Other add-ons can replace the same sky shader.
 
+With custom shaders on, the same shader also keeps each converted sky’s top color overhead in the sky dome, where SRB2 would otherwise repeat the ground below the horizon. SRB2’s own skies keep its standard mapping.
+
 ## Contributing
 
 See the [contributor guide](CONTRIBUTING.md) for the converter internals, demo capture instructions and [tests](CONTRIBUTING.md#tests).
