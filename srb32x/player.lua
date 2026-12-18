@@ -442,6 +442,10 @@ end
 frame("PreThinkFrame",function()
     for p in players.iterate do
         local cmd,mo = p.cmd,p.mo
+        if mo and mo.valid and mo.skin == "sonic32x" then
+            -- The platform momentum a jump this tic adds (vertical below).
+            mo.x32pmomz = mo.pmomz
+        end
         if p.exiting and mo and mo.valid and mo.skin == "sonic32x" then
             cmd.forwardmove,cmd.sidemove,cmd.buttons = 0,0,0
             continue
@@ -474,21 +478,58 @@ addHook("SpinSpecial",function(p)
     return true
 end)
 
+-- The cartridge's signed v>>2. BLUA's >> is unsigned.
+local function quarter(v)
+    if v >= 0 then return v/4 end
+    return -((3-v)/4)
+end
+
 -- Curl as descent starts, before the next tick processes jump input.
 frame("ThinkFrame", function()
     for p in players.iterate do
         local mo = p.mo
         if not (mo and mo.valid and mo.skin == "sonic32x") then continue end
-        -- A roll carried off a ledge survives landing without holding Spin.
-        -- P_PlayerHitFloor clears the flag, then halves unsteered motion.
+        -- p_user.c:856-864 P_PlayerHitFloor keeps a roll without a jump,
+        -- with or without Spin held, and ends every jump uncurled. SRB2's
+        -- P_PlayerHitFloor instead clears the flag, then halves unsteered
+        -- motion, unless Spin is held, which rolls on landing. A roll after
+        -- a jump needs a fresh press (p_user.c:785-791), as in SRB2, whose
+        -- PF_SPINDOWN stays set while Spin is held. SRB2 has cleared
+        -- PF_JUMPED by now, so keep the tic before's.
         local m = mo.x32move
-        if m and m.rolling and mo.eflags & MFE_JUSTHITFLOOR
-        and not (p.pflags & PF_SPINNING) and mo.health and not mo.momz
+        local rolled = m and m.rolling
+        local jumped = mo.x32jumped
+        mo.x32jumped = (p.pflags & PF_JUMPED) != 0
+        if mo.eflags & MFE_JUSTHITFLOOR and mo.health and not mo.momz
         and not p.powers[pw_carry] and not P_PlayerInPain(p) then
-            if not (p.cmd.forwardmove or p.cmd.sidemove or p.cmomx or p.cmomy) then
-                mo.momx,mo.momy = mo.momx*2,mo.momy*2
+            local unsteered = not (p.cmd.forwardmove or p.cmd.sidemove or p.cmomx or p.cmomy)
+            if not jumped and rolled and not (p.pflags & PF_SPINNING) then
+                if unsteered then mo.momx,mo.momy = mo.momx*2,mo.momy*2 end
+                roll(p,mo)
+            elseif jumped and p.pflags & PF_SPINNING and not (p.pflags & PF_STARTDASH) then
+                p.pflags = $ & ~PF_SPINNING
+                S_StopSoundByID(mo,sfx_spin)
+                if unsteered then mo.momx,mo.momy = mo.momx/2,mo.momy/2 end
+                mo.state = (mo.momx or mo.momy) and S_PLAY_WALK or S_PLAY_STND
+                -- The cartridge's clearance check curls him again where
+                -- he cannot stand (fitGap).
+                if mo.ceilingz-mo.floorz >= P_GetPlayerHeight(p) then
+                    mo.height = P_GetPlayerHeight(p)
+                end
             end
-            roll(p,mo)
+        end
+        -- p_mobj.c:884-893 P_MobjCheckWater: a roll that skips off the
+        -- water also loses a quarter of its horizontal speed. SRB2's skip
+        -- (p_mobj.c:3231-3243) only reverses the fall. move() resumes from
+        -- the cut speed. SRB2 can skip him in P_PlayerThink or in his
+        -- mobj thinker, so compare with the speed of the tic before.
+        local fell = mo.x32fallz
+        mo.x32fallz = mo.momz
+        if fell and fell < 0 and mo.momz > 0 and mo.health
+        and (p.pflags & (PF_SPINNING|PF_JUMPED)) == PF_SPINNING
+        and mo.eflags & (MFE_TOUCHWATER|MFE_UNDERWATER) and not P_IsObjectOnGround(mo)
+        and abs(mo.momz-min(-fell/2,6*FRACUNIT)) <= 2*abs(P_GetMobjGravity(mo)) then
+            mo.momx,mo.momy = mo.momx-quarter(mo.momx),mo.momy-quarter(mo.momy)
         end
         -- P_PlayerHitFloor ends the score chain unless Sonic stays rolling.
         if mo.eflags & MFE_JUSTHITFLOOR and not (p.pflags & PF_SPINNING) then
@@ -523,18 +564,29 @@ local function vertical(p, mo)
     local j = mo.x32jump
     local wasGrounded = mo.x32ground
     mo.x32ground = P_IsObjectOnGround(mo) and not mo.momz
-    if mo.x32ground or (p.pflags & PF_THOKKED and not (j and (j.recoil or j.slam))) then
+    if mo.x32ground then
         mo.x32jump = nil
         return
+    end
+    if p.pflags & PF_THOKKED and not (j and (j.recoil or j.slam)) then
+        -- A homing attack that a fresh Spin cancelled or that timed out
+        -- (p_user.c:1507-1524, 1560-1600) leaves him falling from the
+        -- homing speed under the cartridge's gravity (p_user.c:400-427).
+        -- So does a Force stop. Take the current speed as the arc's start.
+        j = {recoil=true,cut=true,left=TICRATE,remainder=0}
+        mo.x32jump = j
     end
 
     local gravity = P_GetMobjGravity(mo)
     if (p.pflags & PF_STARTJUMP) and mo.z == mo.floorz+1 and mo.momz > 0 then
-        -- P_DoJump raises z by one fixed-point bit. Leave moving-platform
-        -- boosts, enemy rebounds and other nonstandard launches alone.
+        -- P_DoJump raises z by one fixed-point bit and adds a rising
+        -- platform's momentum (p_user.c:4652-4657 in SRB2). The cartridge
+        -- jump is always 12 units (p_user.c:886-904), so drop that boost.
+        -- Leave enemy rebounds and other nonstandard launches alone.
         local factor = (mo.eflags & MFE_UNDERWATER) and 38338 or FRACUNIT
-        local native = FixedMul(39*FRACUNIT/4, factor)
-        if mo.momz != FixedMul(native, p.jumpfactor) then
+        local native = FixedMul(FixedMul(39*FRACUNIT/4, factor), p.jumpfactor)
+        local boost = mo.momz-native
+        if boost != 0 and boost != max(0,mo.x32pmomz or 0) then
             mo.x32jump = nil
             return
         end
@@ -577,9 +629,17 @@ local function vertical(p, mo)
         -- tick (p_user.c:1126-1129), as SRB2 just did.
         j.v,j.left,j.remainder,j.cut,j.pending = mo.momz*TICRATE/HZ,TICRATE,0,true,false
     elseif mo.momz != j.expected then
-        -- The engine hit a ceiling or applied another external impulse.
-        mo.x32jump = nil
-        return
+        if mo.momz == 0 or mo.momz == 2*gravity then
+            -- A ceiling (p_user.c:416-423) or an air bubble (p_inter.c:450-453)
+            -- stopped him. The cartridge falls on from zero. SRB2 already
+            -- spent this tic at zero when it added double gravity.
+            j.v,j.remainder,j.cut,j.pending = 0,0,true,false
+            if mo.momz != 0 then j.left = TICRATE-HZ end
+        else
+            -- The engine applied another external impulse.
+            mo.x32jump = nil
+            return
+        end
     end
 
     advanceVertical(mo, j, gravity)
@@ -679,8 +739,9 @@ end
 
 -- Moving geometry can crush a standing player before PlayerThink runs.
 -- Block only that hit, and only if the smaller hitbox actually fits.
+-- A player object can outlive its player, so check the player first.
 addHook("ShouldDamage",function(mo,inflictor,source,damage,kind)
-    if kind == DMG_CRUSHED and mo.skin == "sonic32x" and active(mo.player,mo)
+    if kind == DMG_CRUSHED and mo.player and mo.skin == "sonic32x" and active(mo.player,mo)
     and fitGap(mo.player,mo) then return false end
 end,MT_PLAYER)
 
@@ -800,7 +861,7 @@ end
 -- afresh whenever either happens.
 local cartFields = {"x32jump","x32move","x32charge","x32ground","x32shell","x32lock",
     "x32lockend","x32lockuntil","x32spinheld","x32dash","x32skid","x32pain","x32hurt",
-    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet"}
+    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet","x32pmomz","x32fallz","x32jumped"}
 addHook("PlayerSpawn",function(p)
     p.x32homing = nil
     if p.mo and p.mo.valid then p.mo.x32skin = p.mo.skin end

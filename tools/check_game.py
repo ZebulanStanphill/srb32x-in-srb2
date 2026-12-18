@@ -34,7 +34,7 @@ VARIANTS = {
 # world objects.
 VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "shields",
            "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "chaincap", "chaincap-stock")
-REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "camera-auto", "springs",
+REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airborne", "camera-auto", "springs",
             "bosses", "progress")
 
 
@@ -51,7 +51,7 @@ def cases():
     yield "castle", [("X7", 144)], ["Castle failures = 0"]
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
-    yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)]
+    yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)] + ["lift jump "]
     yield "scrollers", [("X6", 150), ("X7", 150)], [
         "scrollers MAPX6 moves ", "scrollers MAPX7 moves "]
     yield "belts", [("X4", 200), ("X5", 200)], ["belts MAPX4 failures = 0", "belts MAPX5 failures = 0"]
@@ -101,6 +101,7 @@ def cases():
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
     yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
+    yield "airborne", [("X1", 400)], ["airborne failures = 0"]
     yield "pickups", [("X1", 120)], ["pickups lockout "]
     yield "chaincap", [("X1", 40)], ["chaincap sonic32x paid 13800 failures = 0"]
     yield "chaincap-stock", [("X1", 40)], ["chaincap sonic paid 31800 failures = 0"]
@@ -228,7 +229,7 @@ def run(args, name, maps, markers, home, env, log_name):
         driver.write_text(DRIVER.replace("STEPS", steps))
         files.append(driver)
     # These scripts set p.cmd before the packs' own PreThinkFrame hooks.
-    if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
+    if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash", "airborne",
                 "progress", "springlock", "springs", "chain", "handling", "rebound", "splash", "creditskip"):
         files = files[len(loaded):][::-1] + loaded
     stock = base.endswith("-stock") or variant == "levels"
