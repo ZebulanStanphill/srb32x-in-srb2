@@ -281,7 +281,11 @@ SRB2 handles world collision, platforms that move both planes together, ordinary
 
 ### The special-stage extra life
 
-After every special stage, the [cartridge’s results](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/in_main.c#L104-L107) add one life, whatever the score. The comment there says the lives earned with 50,000 points were meant. The pack awards only those, as SRB2 does.
+After every special stage, the [cartridge’s results](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/in_main.c#L104-L107) add one life, whatever the score. The comment there says the lives earned with 50,000 points were meant. The pack leaves that extra life out. During play the cartridge [checks for a 50,000-point mark before it adds the points](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L708-L719), so it never awards one. Only the [act tally](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/st_inter.c#L235-L240) does. SRB2 awards that life as soon as the score passes the mark, so the pack takes it back from 32X Sonic in the same tic, with its jingle. The tally still awards it, as in SRB2. Other characters keep SRB2’s 50,000-point lives.
+
+### Hits while invincible or flashing
+
+The cartridge’s [P_DamageMobj resets the player before it checks for invincibility or flashing](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L699-L711). Each touch of a hazard in that time still uncurls 32X Sonic and ends a jump, a homing attack or a chain grab. A spike floor would do that on every tick. The pack leaves this out, and SRB2 ignores those touches.
 
 ### A bundled copy of the SRB2 credits
 
