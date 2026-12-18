@@ -46,6 +46,39 @@ frame("PostThinkFrame",function()
     end
 end)
 
+-- The air warning with 25, 20 and 15 seconds left is sfx_s3k_a9 on the
+-- cartridge (p_user.c:1762-1766) and sfx_wtrdng in SRB2 (p_user.c:3097-
+-- 3101). SRB2 starts its sound without an origin, which Lua cannot stop,
+-- so hold 32X Sonic's air one tic lower while P_PlayerThink checks it,
+-- then put it back where SRB2 counted it and ring the cartridge sound.
+-- Nothing else in P_PlayerThink tells those values apart.
+freeslot("sfx_x32air")
+local warnings = {[25*TICRATE+1]=true,[20*TICRATE+1]=true,[15*TICRATE+1]=true}
+local heldAir = {}
+frame("PreThinkFrame",function()
+    for p in players.iterate do
+        local mo, air = p.mo, p.powers[pw_underwater]
+        if warnings[air] and mo and mo.valid and mo.skin == "sonic32x" then
+            heldAir[#p] = air
+            p.powers[pw_underwater] = air-1
+        end
+    end
+end)
+frame("PlayerThink",function(p)
+    local air = heldAir[#p]
+    if not air then return end
+    heldAir[#p] = nil
+    local now = p.powers[pw_underwater]
+    if now == air-2 then
+        -- SRB2 checked the air and counted it down (p_user.c:12396-12397).
+        p.powers[pw_underwater] = air-1
+        if not p.bot then S_StartSound(nil,sfx_x32air,p) end
+    elseif now == air-1 then
+        -- An early return skipped the check and the count.
+        p.powers[pw_underwater] = air
+    end
+end)
+
 local function isChain(t)
     return t.type == MT_SMALLGRABCHAIN or t.type == MT_BIGGRABCHAIN
 end

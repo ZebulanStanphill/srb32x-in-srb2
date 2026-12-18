@@ -1,23 +1,67 @@
 -- Run once with +skin sonic and once with +skin sonic32x, with sound on.
+-- He sinks into the Greenflower pool on MAPX1, or into the first deep water
+-- elsewhere (SRB2's own Greenflower 1 in the -vanilla case), so SRB2's own
+-- air countdown plays the warning and the countdown number.
+local F = FRACUNIT
 local slots = {{SKSJUMP,sfx_jump},{SKSSPIN,sfx_spin},{SKSSPNDSH,sfx_spndsh},
                {SKSSKID,sfx_skid},{SKSGASP,sfx_gasp},{SKSTHOK,sfx_thok},{SKSZOOM,sfx_zoom}}
+local failed = 0
+local function check(ok,label)
+    if not ok then
+        failed = $+1
+        print("32X FAIL "..label)
+    end
+end
+local function water()
+    if G_BuildMapName(gamemap) == "MAPX1" then return 8936*F,6808*F,352*F end
+    -- Step 24 units in from the middle of one of the water sector's lines.
+    for sec in sectors.iterate do
+        for rover in sec.ffloors() do
+            if rover.flags & FOF_EXISTS and rover.flags & FOF_SWIMMABLE and rover.bottomheight <= sec.floorheight
+            and rover.topheight-sec.floorheight >= 128*F and sec.ceilingheight-sec.floorheight >= 128*F then
+                for i = 0,#sec.lines-1 do
+                    local line = sec.lines[i]
+                    local length = R_PointToDist2(0,0,line.dx,line.dy)
+                    local nx,ny = FixedDiv(line.dy,length)*24,-FixedDiv(line.dx,length)*24
+                    for side = -1,1,2 do
+                        local x,y = (line.v1.x+line.v2.x)/2+side*nx,(line.v1.y+line.v2.y)/2+side*ny
+                        if R_PointInSubsector(x,y).sector == sec then return x,y,sec.floorheight end
+                    end
+                end
+            end
+        end
+    end
+end
 addHook("ThinkFrame",function()
-    local mo = consoleplayer and consoleplayer.mo
+    local p = consoleplayer
+    local mo = p and p.mo
     if not mo then return end
-    if leveltime == 6 then
+    local t, custom = leveltime, mo.skin == "sonic32x"
+    if t == 6 then
         for _,pair in ipairs(slots) do
             local index,base = pair[1],pair[2]
             if skins["sonic"].soundsid[index] != base or skins["sonic32x"].soundsid[index] == base then
-                print("32X FAIL character sound slot "..index)
+                check(false,"character sound slot "..index)
             end
         end
-        -- The countdown has no skin slot and is routed after player movement.
-        S_StartSound(mo,sfx_dwnind)
-    elseif leveltime == 7 then
-        local custom = mo.skin == "sonic32x"
-        if S_SoundPlaying(mo,sfx_x32dwn) != custom or S_SoundPlaying(mo,sfx_dwnind) == custom then
-            print("32X FAIL countdown routing")
-        end
-        print("32X sounds checked "..mo.skin)
+    elseif t == 7 then
+        local x,y,z = water()
+        P_SetOrigin(mo,x,y,z)
+    elseif t == 12 then
+        check(mo.eflags & MFE_UNDERWATER,"not underwater")
+        -- SRB2 rings the air warning when it checks 25*TICRATE+1, on tic 15.
+        p.powers[pw_underwater] = 25*TICRATE+3
+    elseif t == 15 then
+        -- The cartridge's sfx_s3k_a9 for 32X Sonic, SRB2's sfx_wtrdng for others.
+        check(p.powers[pw_underwater] == 25*TICRATE,"air after the warning "..p.powers[pw_underwater])
+        check(S_IdPlaying(sfx_x32air) == custom and S_IdPlaying(sfx_wtrdng) != custom,"air warning")
+        -- The first countdown number comes when SRB2 checks 11*TICRATE+1, on tic 18.
+        p.powers[pw_underwater] = 11*TICRATE+3
+    elseif t == 19 then
+        -- SRB2 plays sfx_dwnind from him. player.lua redirects it after
+        -- player movement, so look on the next tic.
+        check(S_SoundPlaying(mo,sfx_x32dwn) == custom and S_SoundPlaying(mo,sfx_dwnind) != custom,
+              "countdown routing")
+        print("32X sounds checked "..mo.skin.." failures = "..failed)
     end
 end)

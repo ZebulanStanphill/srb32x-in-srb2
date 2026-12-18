@@ -10,12 +10,29 @@ addHook("MapLoad",function()
     boss,frames,jets,pain,fire = nil,{},{},0,nil
     beams, firing, goop, pogo, pop = 0,false,0,false,false
 end)
+-- The cartridge switches to the post-boss song at once (p_enemy.c:843-844).
+local postboss, bossSong
+addHook("MusicChange",function(old,new)
+    if gamestate == GS_LEVEL and not postboss
+    and new:upper() == mapheaderinfo[gamemap].muspostbossname:upper() then postboss = leveltime end
+end)
+addHook("MapLoad",function() postboss,bossSong = nil,nil end)
 addHook("MobjSpawn",function() goop = $+1 end,MT_GOOP)
 addHook("MobjSpawn",function(mo)
     if not fire then fire = mo end
 end,MT_EGGMOBILE_FIRE)
 addHook("ThinkFrame",function()
     if not consoleplayer or not consoleplayer.mo then return end
+    local song = S_MusicName():upper()
+    if leveltime == 5 then bossSong = song end
+    if postboss and leveltime == postboss then
+        -- SRB2 would keep the boss song for a 1.5-second fade (p_enemy.c:3804).
+        if song != mapheaderinfo[gamemap].muspostbossname:upper() then print("32X FAIL post-boss music cut "..song) end
+    end
+    if leveltime == 495 then
+        if not postboss then print("32X FAIL no post-boss music") end
+        print("32X boss music "..G_BuildMapName(gamemap).." "..tostring(bossSong).." then "..song)
+    end
     if leveltime == 4 then
         -- An invulnerable player would also deal unscheduled contact damage.
         consoleplayer.mo.flags = $|MF_NOCLIPTHING
