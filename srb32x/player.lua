@@ -1091,30 +1091,38 @@ local function nextPose(p,mo,sprite)
     return SPR2_WALK,speed > 20*unit and 1 or (speed > 10*unit and 2 or (speed > 4*unit and 3 or 4))
 end
 
-frame("PostThinkFrame",function()
+-- now is the leveltime that PostThinkFrame sees for this tic. G_WriteGhostTic
+-- records Record Attack ghosts after ThinkFrame and before PostThinkFrame
+-- (p_tick.c:865-874 in SRB2), so pose there first, and again after the
+-- remaining hooks of the tic, which may change his state. A pose advances
+-- at most once a tic.
+local function pose(now)
     for p in players.iterate do
         local mo = p.mo
         if not mo or not mo.valid or mo.skin != "sonic32x" then continue end
         local group = poses[mo.state]
-        if group == nil or not leveltime or mo.sprite != SPR_PLAY or p.powers[pw_super] then
+        if group == nil or not now or mo.sprite != SPR_PLAY or p.powers[pw_super] then
             mo.x32pose = nil
             continue
         end
         local a = mo.x32pose
         if not a or a.group != group then
-            a = {group=group,sprite=group,frame=0,start=leveltime,
+            a = {group=group,sprite=group,frame=0,start=now,at=now,
                  due=states[mo.state].tics}
             if group == SPR2_SPIN then a.due = 1 end
             mo.x32pose = a
-        elseif (leveltime-a.start)*HZ/TICRATE >= a.due then
+        elseif a.at != now and (now-a.start)*HZ/TICRATE >= a.due then
             local sprite,hold = nextPose(p,mo,a.sprite)
             a.frame = sprite == a.sprite and (a.frame+1)%lengths[sprite] or 0
             a.sprite,a.due = sprite,a.due+hold
         end
+        a.at = now
         mo.sprite2 = a.sprite
         mo.frame = (mo.frame & ~FF_FRAMEMASK)|a.frame
     end
-end)
+end
+frame("ThinkFrame",function() pose(leveltime+1) end)
+frame("PostThinkFrame",function() pose(leveltime) end)
 
 -- P_MovePlayer leaves an afterimage on every tick of a homing attack, and
 -- with speed shoes above 20 units per tick (p_user.c:1306-1312). It is an

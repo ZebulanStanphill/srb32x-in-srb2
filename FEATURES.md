@@ -54,7 +54,7 @@ All 14 maps from the demo are included. Seven are campaign acts, six are special
 
 #### Appearance
 
-32X Sonic uses the cartridge’s player frames, including waiting, running, rolling, charging, springing, falling, riding, taking damage and drowning. He starts tapping his foot after 3½ seconds. Walking, running, rolling and falling change cadence at the cartridge speed thresholds. The four-frame spindash runs at full speed from the start of the charge. The life icon comes from the cartridge face graphic.
+32X Sonic uses the cartridge’s player frames, including waiting, running, rolling, charging, springing, falling, riding, taking damage and drowning. He starts tapping his foot after 3½ seconds. Walking, running, rolling and falling change cadence at the cartridge speed thresholds. The four-frame spindash runs at full speed from the start of the charge. Record Attack ghosts record these poses, since the pack sets each one before [SRB2 writes the ghost’s frame](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_tick.c#L865-L874) for the tic. The life icon comes from the cartridge face graphic.
 
 #### Gas pedal
 

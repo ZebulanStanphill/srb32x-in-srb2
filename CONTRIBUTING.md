@@ -282,7 +282,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Test | What to check |
 | --- | --- |
 | Movement and curl | Jumps, a 150-unit ledge, chained attacks and springs |
-| Poses | 400 samples across standing, foot taps, charging, rolling, jumping, walking and running |
+| Poses | 400 samples across standing, foot taps, charging, rolling, jumping, walking and running, each already set in ThinkFrame, when SRB2 writes Record Attack ghosts |
 | Title | Opening ring, both palette ramps, 64 logo colors, all hand and tail frames, fist movement and blinks with skipped draws |
 | Title music | A live title entry checks that the song waits through the wipe and reaches the drum hit on time. The title test also simulates delayed, missing and stale playback positions. |
 | Demos | All 3,150 playback ticks, including player position, direction, pose, visibility, camera heading and each return to the title. Every robot stays on its recorded path. Each destroyed robot and collected ring or sphere must match a recorded one by tic and position, with the recorded kills, rings, spheres and score per demo. No skid dust or splashes appear |
