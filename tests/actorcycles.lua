@@ -351,7 +351,7 @@ function measure.stab(kind,r,def,now,old,tick,dx,dy)
         check(r.mo.health == 1,"Facestabber health")
         r.healed,r.phase,phase = leveltime,nil,nil
     end
-    local rang = S_SoundPlaying(r.mo,sfx_s3kc5)
+    local rang = S_SoundPlaying(r.mo,sfx_x32c5)
     if not phase or phase == "done" then
         if back then
             r.phase,r.back = "rev",1

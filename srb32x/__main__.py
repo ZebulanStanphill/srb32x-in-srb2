@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 from . import art, thumbnails
-from .audio import audio, check_tools, music_id
+from .audio import audio, check_tools, music_id, sounds
 from .credits import cards
 from .demo import replays
 from .geometry import LIGHT_LEVELS, chain_paths, convert_map, sky_lights
@@ -200,8 +200,9 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     art.sprites(lumps, graphics, palette, patches)
     shared = art.shared_sprites(graphics)
     files.update((k, v) for k, v in graphics.items() if not k.startswith("Skins/"))
-    # Last, after every script that sets a sprite.
-    files["Lua/separate.lua"] = shared.encode() + (HERE/"separate.lua").read_bytes()
+    # Last, after every script that sets a sprite or starts a sound.
+    effects = "local sounds = {" + ",".join(f"{k}={v!r}" for k, v in sounds(lumps).items()) + "}\n"
+    files["Lua/separate.lua"] = (shared + effects).encode() + (HERE/"separate.lua").read_bytes()
     character = split(files, graphics)
     return files, character, warnings
 

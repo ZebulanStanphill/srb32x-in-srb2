@@ -63,7 +63,7 @@ addHook("ThinkFrame",function()
     -- p_base.c plays the pop from the capsule itself.
     if leveltime > 495 and not pop then
         for mo in mobjs.iterate() do
-            if S_SoundPlaying(mo,sfx_pop) then pop = true break end
+            if S_SoundPlaying(mo,x32level.sound(sfx_pop)) then pop = true break end
         end
     end
     if leveltime == 495 then

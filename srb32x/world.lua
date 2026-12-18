@@ -262,8 +262,9 @@ addHook("ThinkFrame",function()
                 sky[1].lightlevel = light(sky[3])
             end
         end
-        if close and count == 5 then S_StartSound(nil,sfx_litng1) end
-        if not close and count == 1 then S_StartSound(nil,sfx_litng2) end
+        -- Without an origin, separate.lua cannot swap in the cartridge's.
+        if close and count == 5 then S_StartSound(nil,level.sound(sfx_litng1)) end
+        if not close and count == 1 then S_StartSound(nil,level.sound(sfx_litng2)) end
         storm.count = $-1
     end
     -- Brightness steps 0, 1 and 2 of p_tick.c's table. Step 3 is zero.

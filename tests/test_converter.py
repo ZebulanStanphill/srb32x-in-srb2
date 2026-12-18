@@ -662,6 +662,13 @@ class DemoTests(unittest.TestCase):
                 for sfx in re.findall(r'"sfx_(\w+)"', name):
                     if sfx.startswith("x32"):
                         self.assertIn(f"Sounds/DS{sfx.upper()}.wav", pack, sfx)
+        # And so does each copy separate.lua plays for an SRB2 sound.
+        table = re.search(rb"^local sounds = \{(.*)\}$", levels["Lua/separate.lua"], re.M).group(1).decode()
+        copies = dict(re.findall(r"(\w+)='(\w+)'", table))
+        self.assertEqual(copies["spring"], "x32b1")
+        self.assertNotIn("jump", copies)
+        for copy in copies.values():
+            self.assertIn(f"Sounds/DS{copy.upper()}.wav", levels, copy)
 
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
@@ -821,14 +828,19 @@ class DemoTests(unittest.TestCase):
             self.assertIn(f"Graphics/{key}.png", files)
         for key in ("XFRTA0", "XINGG0", "XIGNA0", "XIGND0", "XUS1A0", "XWR2J0", "XYSRA1"):
             self.assertIn(f"Sprites/{key}.png", files)
-        for key, source in (("SPRING", "B1"), ("ITEMUP", "33"), ("POP", "3D"), ("X323C", "3C"),
-                            ("X3262", "62"), ("X32AB", "AB")):
-            effect = files[f"Sounds/DS{key}.wav"]
+        for source in ("B1", "33", "3D", "3C", "62", "AB"):
+            effect = files[f"Sounds/DSX32{source}.wav"]
             samples = decode_adpcm(lookup["S3K_"+source].read())
             self.assertEqual(effect[44:], struct.pack(f"<{len(samples)}h", *samples))
-            if key != "ITEMUP":
-                self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
+            self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
+        # Only the 1-up Sound setting keeps an SRB2 name (FEATURES.md, Shared
+        # resources). Every other effect and track is private.
+        self.assertEqual([k for k in files if k.startswith("Sounds/") and not k.startswith("Sounds/DSX32")],
+                         ["Sounds/DSONEUP.ogg"])
+        self.assertEqual([k for k in files if k.startswith("Music/") and not k.startswith("Music/O_32")], [])
+        for event in ("SPRING", "SPRONG", "ITEMUP", "POP", "STRPST", "DMPAIN", "TOKEN", "S3K33"):
+            self.assertNotIn(f"Sounds/DS{event}.wav", files)
         for event in ("JUMP", "SPIN", "SPNDSH", "SKID", "GASP", "THOK", "ZOOM", "DROWN",
                       "NGSKID", "WDJUMP", "DWNIND", "SHLDLS", "S3K4A", "S3K43"):
             self.assertNotIn(f"Sounds/DS{event}.wav", files)

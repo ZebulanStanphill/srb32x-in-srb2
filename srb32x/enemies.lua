@@ -2,7 +2,7 @@
 -- thing IDs, player contacts, world collision, scoring and level exits.
 -- Only the converted campaign uses these thinkers and sprite slots.
 local F = FRACUNIT
-freeslot("sfx_s3kc5","sfx_x324a","sfx_x32b6")
+freeslot("sfx_x32c5","sfx_x324a","sfx_x32b6")
 local campaign = x32level.act
 
 -- Skip one engine update per seven without accumulating timing drift.
@@ -298,7 +298,7 @@ end
 local function rev(mo,s)
     if not s.react then
         s.react = 20
-        S_StartSound(mo,sfx_s3kc5)
+        S_StartSound(mo,sfx_x32c5)
         return
     end
     s.react = $-1
