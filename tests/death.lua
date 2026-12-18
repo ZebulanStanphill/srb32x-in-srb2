@@ -13,6 +13,7 @@ end
 
 local stage,walk,lives,post,crawla,roof,pit,died = 0,false
 local deaths = 0
+local toss
 
 addHook("PreThinkFrame",function()
     local p = consoleplayer
@@ -39,9 +40,24 @@ addHook("ThinkFrame",function()
     local p = consoleplayer
     if not p or not p.mo or gamestate != GS_LEVEL then return end
     local mo,t,map = p.mo,leveltime,G_BuildMapName(gamemap)
+    if toss and not toss.done then
+        if p.playerstate != PST_DEAD or mo.z < toss.z then
+            -- p_inter.c:496-497 tosses him at 14 units a tick and
+            -- p_user.c:385-393 pulls GRAVITY/2 a tick: a 203-unit rise over
+            -- 28 ticks, 33 tics. SRB2's own toss peaks near 150 after 21.
+            toss.done = true
+            local rise,time = (toss.top-toss.z)/F,toss.at-toss.t
+            print("32X death toss "..rise.." in "..time)
+            check(rise >= 195 and rise <= 220 and time >= 31 and time <= 35,
+                "death toss "..rise.." units in "..time.." tics")
+        elseif mo.z > toss.top then
+            toss.top,toss.at = mo.z,t
+        end
+    end
     if p.playerstate == PST_DEAD and not died then
         died = t
         deaths = $+1
+        if not toss then toss = {z=mo.z,t=t,top=mo.z,at=t} end
         -- One life per death. SRB2 removes it at once; the cartridge
         -- after two seconds (p_user.c:1651-1657). Check both after respawn.
         check(mo.health == 0,"corpse health")

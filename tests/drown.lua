@@ -11,7 +11,7 @@ local function check(ok,label)
     end
 end
 
-local air,skip,numbers,drowned,seen,mark = nil,nil,{},nil,{}
+local air,skip,numbers,drowned,seen,mark,sunk = nil,nil,{},nil,{}
 local digits = {S_FIVE1,S_FOUR1,S_THREE1,S_TWO1,S_ONE1,S_ZERO1}
 local entered,fresh,splash,breaths,ticks = nil,{},nil,0,0
 
@@ -102,7 +102,7 @@ addHook("ThinkFrame",function()
             end
         end
         if p.playerstate == PST_DEAD then
-            drowned = t
+            drowned,sunk = t,mo.z
             check(mo.state == S_PLAY_DRWN,"drowning state")
             check(mark,"no 12-second mark")
             mark = $ or 0
@@ -126,6 +126,12 @@ addHook("ThinkFrame",function()
         -- About 7 in 100 ticks breathe. Allow a wide margin.
         check(breaths*100 >= ticks*3 and breaths*100 <= ticks*12,
             breaths.." breath bubbles in "..ticks.." ticks")
+    elseif drowned and t == drowned+36 then
+        -- p_inter.c:498-499 floats him up at 1/8 a tick, then p_user.c:389-390
+        -- pulls GRAVITY/2/3 a tick: 69 units down after 30 ticks. SRB2 sinks
+        -- him at 1/2 a tic from rest (p_mobj.c:8222-8223), 315 units.
+        local drop = (sunk-mo.z)/F
+        check(drop >= 60 and drop <= 80,"sank "..drop.." units in 35 tics")
         print("32X drown failures = "..failures)
     end
 end)

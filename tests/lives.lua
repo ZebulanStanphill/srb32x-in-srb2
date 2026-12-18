@@ -1,7 +1,8 @@
 -- Load BEFORE the pack on MAPX1. Collect real rings at 99, 199 and 299
 -- and home in on a real 1-up monitor. SRB32X p_user.c P_GivePlayerRings
 -- awards a life on reaching 100 and 200 rings, never a third, and
--- p_enemy.c A_AwardBox adds one life for the 1-up icon.
+-- p_enemy.c A_AwardBox adds one life for the 1-up icon. Passing 50,000
+-- points earns nothing during play (p_user.c:708-719).
 local F = FRACUNIT
 local failures = 0
 local function check(ok,label)
@@ -33,6 +34,13 @@ addHook("ThinkFrame",function()
     if t < 60 then P_MoveOrigin(mo,-48*F,-272*F,mo.z) end
     if t == 7 then lives = p.lives end
     local s = steps[step+1]
+    if t == 48 then
+        lives = p.lives
+        p.score = 49950
+        P_AddPlayerScore(p,100)
+    elseif t == 51 then
+        check(p.score == 50050 and p.lives == lives,"50,000 points: "..p.score.." lives "..p.lives-lives)
+    end
     if s and t == s[1] then
         step = $+1
         p.rings = s[2]

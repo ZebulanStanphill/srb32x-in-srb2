@@ -74,6 +74,13 @@ for _,kind in ipairs({MT_SPINDUST,MT_SPLISH}) do
         end
     end,kind)
 end
+-- The character pack marks its own dust puffs; robots raise unmarked ones.
+addHook("MobjThinker",function(mo)
+    if mo.valid and mo.x32puff and track and gamestate == GS_LEVEL and skin == "sonic32x" then
+        fail("host dust at "..leveltime)
+        mo.x32puff = nil
+    end
+end,MT_DUST)
 
 addHook("PostThinkFrame",function()
     if gamestate != GS_LEVEL or not displayplayer or not displayplayer.mo then return end

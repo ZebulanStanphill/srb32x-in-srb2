@@ -3,6 +3,9 @@
 -- roll under a low ceiling, all with real input. Expected values come from
 -- SRB32X p_user.c P_DoJumpStuff (1084-1116), P_HomingAttack (1041-1081)
 -- and P_MovePlayer's crushing check (1490-1503), and p_inter.c (256-276).
+-- A grab locks the controls for TICRATE>>2 = 7 cartridge ticks, 8 tics
+-- (p_inter.c:270-271, p_user.c:619-627), so Jump held from the grab lets
+-- go only as the lock ends.
 local F = FRACUNIT
 local HZ = 30
 local X,Y = -48*F,-272*F
@@ -89,7 +92,7 @@ local steps = {
             grabbed(p,mo,"small")
             check(t <= base+42,"slow homing grab")
             mark = t
-            at(t+5,BT_JUMP)
+            at(t,BT_JUMP,t+12)
             return true
         elseif t > base+60 then
             check(false,"never grabbed the small chain")
@@ -97,10 +100,12 @@ local steps = {
         end
     end,
     function(p,mo,t)
-        if t == mark+6 then
+        if t == mark+7 then
+            check(p.powers[pw_carry],"small let go during the grab lock")
+        elseif t == mark+8 then
             released(p,mo,"small")
             drop()
-        elseif t > mark+6 and P_IsObjectOnGround(mo) then
+        elseif t > mark+8 and P_IsObjectOnGround(mo) then
             return true
         elseif t > mark+90 then
             check(false,"no landing")
@@ -118,7 +123,7 @@ local steps = {
         elseif t > base and p.powers[pw_carry] then
             grabbed(p,mo,"big")
             mark = t
-            at(t+4,BT_JUMP)
+            at(t,BT_JUMP,t+12)
             return true
         elseif t > base+30 then
             check(false,"never grabbed the big chain")
@@ -126,10 +131,12 @@ local steps = {
         end
     end,
     function(p,mo,t)
-        if t == mark+5 then
+        if t == mark+7 then
+            check(p.powers[pw_carry],"big let go during the grab lock")
+        elseif t == mark+8 then
             released(p,mo,"big")
             drop()
-        elseif t > mark+5 and P_IsObjectOnGround(mo) then
+        elseif t > mark+8 and P_IsObjectOnGround(mo) then
             return true
         elseif t > mark+90 then
             check(false,"no landing")

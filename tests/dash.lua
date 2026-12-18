@@ -1,6 +1,7 @@
 -- Load BEFORE the pack on MAPX1 with sound on. Charge and steer a spindash,
 -- then skid, on the flat start patch. Expected values come from SRB32X
--- p_user.c P_DoSpinDash (736-855) and P_MovePlayer (1316-1317, 1609-1623).
+-- p_user.c P_DoSpinDash (736-855) and P_MovePlayer (1316-1317, 1609-1623),
+-- and the dust puffs' states (info.c:463-466, 753-756).
 local F = FRACUNIT
 local HZ = 30
 local failures = 0
@@ -65,14 +66,33 @@ local function started(mo,id,list)
     end
 end
 
+-- 32X Sonic's puffs are SPR_DUST objects on the cartridge clock, never
+-- SRB2's MT_SPINDUST (info.c:463-466, 753-756).
+local charge,puffs = {},{}
+addHook("MobjSpawn",function(mo)
+    check(false,"SRB2 spindash dust")
+end,MT_SPINDUST)
 addHook("MobjSpawn",function(mo)
     if run then dust[#dust+1] = leveltime end
-end,MT_SPINDUST)
+    if leveltime >= 10 and leveltime < 110 then charge[leveltime] = (charge[leveltime] or 0)+1 end
+    puffs[mo] = {born=leveltime,frame=0,run=run}
+end,MT_DUST)
+addHook("MobjRemoved",function(mo)
+    local f = puffs[mo]
+    if not f then return end
+    puffs[mo] = nil
+    -- A puff lasts 13 cartridge ticks and shows all four frames.
+    local age = (leveltime-f.born)*HZ/TICRATE
+    check(age >= 12 and age <= 14 and f.frame == 3,"puff lasted "..age.." ticks, last frame "..f.frame)
+end,MT_DUST)
 
 addHook("PostThinkFrame",function()
     local p = consoleplayer
     if not p or not p.mo or gamemap != spstage_start then return end
     local mo,t,skin = p.mo,leveltime,skins["sonic32x"]
+    for puff,f in pairs(puffs) do
+        if puff.valid then f.frame = max(f.frame,puff.frame & FF_FRAMEMASK) end
+    end
     started(mo,skin.soundsid[SKSSPNDSH],revs)
     started(mo,skin.soundsid[SKSSKID],skids)
     check(mo.state != S_PLAY_SKID,"SRB2 skid pose")
@@ -128,6 +148,16 @@ addHook("ThinkFrame",function()
         -- The charge sound, then one rev each time dashSpeed reaches a
         -- multiple of ten (6*dashSpeed/60 changes), six in all by tick 59.
         check(#revs == 7,"rev count "..#revs)
+        -- p_user.c:827-852: two puffs on each cartridge tick of the
+        -- charge but every eighth.
+        for t = (start or 10)+1,108 do
+            local tick = t*HZ/TICRATE
+            local want = (tick != (t-1)*HZ/TICRATE and tick & 7 != 0) and 2 or 0
+            if (charge[t] or 0) != want then
+                check(false,"charge dust "..(charge[t] or 0).." at "..t..", expected "..want)
+                break
+            end
+        end
         for i = 2,#revs do
             local tick = (revs[i]-(start or 0))*HZ/TICRATE
             check(tick >= (i-1)*10-2 and tick <= (i-1)*10,"rev "..(i-1).." at cart tick "..tick)
