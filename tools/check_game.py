@@ -7,14 +7,20 @@ import os
 from pathlib import Path
 import random
 import re
+import signal
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from srb32x import offscreen  # noqa: E402
 CAMPAIGN = [f"X{i}" for i in range(1, 8)]
 SPECIAL = [f"Y{i}" for i in range(6)]
 # Case name suffixes that change the loaded packs. Other cases load the
@@ -34,7 +40,7 @@ VARIANTS = {
 # world objects.
 VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "shields",
            "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "chaincap", "chaincap-stock")
-REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "camera-auto", "springs",
+REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airborne", "camera-auto", "springs",
             "bosses", "progress")
 
 
@@ -45,13 +51,15 @@ def cases():
                         ("chain", 220), ("objects", 125), ("pedal", 90)):
         yield name, [("X1", ticks)], [name + " failures = 0"]
     yield "poses", [("X1", 455)], ["poses 400 failures = 0"]
+    yield "starposts", [("X1", 600)], ["starposts spun "]
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
     signs = ("X1", "X2", "X4", "X5", "X7")
     yield "sign", [(m, 88) for m in signs], [f"sign MAP{m} peak 150 final 3" for m in signs]
     yield "castle", [("X7", 144)], ["Castle failures = 0"]
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
-    yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)]
+    yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)] + ["lift jump "]
+    yield "drop", [("X5", 120)], ["drop ticks 30 "]
     yield "scrollers", [("X6", 150), ("X7", 150)], [
         "scrollers MAPX6 moves ", "scrollers MAPX7 moves "]
     yield "belts", [("X4", 200), ("X5", 200)], ["belts MAPX4 failures = 0", "belts MAPX5 failures = 0"]
@@ -62,18 +70,23 @@ def cases():
     yield "credits", [("XC", 15)], ["emerald masks passed"]
     yield "creditskip", [("XC", 3000)], ["creditskip passed"]
     yield "route", [("X6", 4000)], ["route failures = 0"]
+    yield "tokens", [("01", 4000)], ["tokens failures = 0"]
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]
     yield "spheres", [(m, 28) for m in SPECIAL], [f"spheres {i} failures = 0" for i in range(1, 7)]
-    yield "music", [("X2", 235)], ["loop true jingle true resume true"]
-    yield "sounds", [("X1", 22)], ["sounds checked sonic32x"]
-    yield "sounds-stock", [("X1", 22)], ["sounds checked sonic"]
+    yield "music", [("X2", 260)], ["loop true jingle true resume true", "music failures = 0"]
+    yield "jingles", [("X1", 300), ("XC", 15)], ["jingles failures = 0"]
+    yield "sounds", [("X1", 30)], ["sounds checked sonic32x"]
+    yield "sounds-stock", [("X1", 30)], ["sounds checked sonic"]
+    yield "sstimeout", [("Y0", 60), ("Y5", 60)], ["sstimeout MAPY0 failures = 0", "sstimeout MAPY5 failures = 0"]
     for mode, skin, view in (("auto", "sonic32x", "32X"), ("manual", "sonic32x", "stock"),
                              ("stock", "sonic", "stock")):
         maps = ("X1", "X2", "X5")
         yield "camera-"+mode, [(m, 112) for m in maps], [
             f"camera MAP{m} {skin} {view} failures = 0" for m in maps]
+    # The character pack is added during the level (see the script).
+    yield "bosscamera", [("X3", 200)], ["bosscamera off "]
     for name, maps, ticks, marker in (
         ("animated", ("X1", "X4", "X7", "Y0"), 135, "animation"),
         ("graphics", CAMPAIGN+SPECIAL, 24, "art"),
@@ -82,6 +95,8 @@ def cases():
     ):
         yield name, [(m, ticks) for m in maps], [
             f"{marker} MAP{m} {t}" for m in maps for t in ((8, 90) if name == "enemies" else ("",))]
+    shapes = ("X1", "X2", "X4", "X5", "X7", "Y0", "Y5")
+    yield "geometry", [(m, 155) for m in shapes], [f"geometry MAP{m} failures = 0" for m in shapes]
     every = CAMPAIGN + SPECIAL + ["XT", "XC"]
     yield "provenance", [(m, 64) for m in every], [f"provenance MAP{m} " for m in every]
     yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 540)], [
@@ -93,7 +108,7 @@ def cases():
     yield "damage", [("X1", 620)], ["damage failures = 0"]
     yield "death", [("X1", 260), ("X7", 150)], [
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]
-    yield "drown", [("X1", 520)], ["drown failures = 0"]
+    yield "drown", [("X1", 560)], ["drown failures = 0"]
     yield "drownmusic", [("X1", 90)], ["drownmusic failures = 0"]
     yield "lives", [("X1", 150)], ["lives failures = 0"]
     yield "shields", [("X1", 330)], ["shields failures = 0"]
@@ -101,6 +116,7 @@ def cases():
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
     yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
+    yield "airborne", [("X1", 400)], ["airborne failures = 0"]
     yield "pickups", [("X1", 120)], ["pickups lockout "]
     yield "chaincap", [("X1", 40)], ["chaincap sonic32x paid 13800 failures = 0"]
     yield "chaincap-stock", [("X1", 40)], ["chaincap sonic paid 31800 failures = 0"]
@@ -114,17 +130,26 @@ def cases():
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
+    yield "records", [], []
     yield "stock", [], []
     yield "isolation", [], []
     # Needs a pack built with --engine for the special stages (README).
     yield "thumbnails", [("X1", 35)], ["thumbnails 13 failures = 0"]
     yield "bosses", [("X3", 595), ("X6", 595)], [
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
+        "boss music MAPX3 32BOSS then 32GFZ1", "boss music MAPX6 32BOSS then 32THZ1",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]
+    foes = [("X1", 200), ("X5", 500), ("X5", 60), ("X7", 400), ("X3", 420), ("X6", 720)]
+    yield "foes", foes, [f"foes {kind} MAP{m} failures = 0" for kind, m in (
+        ("sight", "X1"), ("turret", "X5"), ("deton", "X5"), ("hood", "X7"),
+        ("bosses", "X3"), ("bosses", "X6"))]
+    yield "capsule", [("X3", 1500)], ["capsule bot failures = 0"]
     physics = [("X1", 205), ("X3", 155), ("X6", 440), ("X7", 50)]
     yield "physics", physics, [f"physics MAP{m} failures = 0" for m, _ in physics]
     # Without the character pack SRB2 plays the title demos with Sonic.
     yield "demos-levels", [], [f"demo MAP{m} 1050 sonic" for m in ("X1", "X4", "Y1")]
+    # Tokens on SRB2's own maps without the character pack.
+    yield "tokens-levels", [("01", 4000)], ["tokens failures = 0"]
 
 
 def all_cases():
@@ -186,6 +211,10 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_stock(args, log_name, home, env, loaded)
     if kind == "isolation":
         return run_isolation(args, log_name, home, env, loaded)
+    if kind == "records":
+        return run_records(args, log_name, home, env, loaded)
+    if kind == "bosscamera":
+        loaded = [args.levels]
     if kind == "creditskip":
         # tools/preload.c types the Enter key the script asks for.
         if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
@@ -209,6 +238,14 @@ def run(args, name, maps, markers, home, env, log_name):
         data = script.read_bytes() + b"\n" + source
         script = home / (kind+"check.lua")
         script.write_bytes(data)
+    if kind == "bosscamera":
+        # addfile only reads from SRB2's own folders (d_main.c D_IsPathAllowed).
+        addon = home / "srb2" / "addons" / args.character.name
+        addon.parent.mkdir(parents=True)
+        shutil.copyfile(args.character, addon)
+        data = f"local CHARACTER = {str(addon)!r}\n".encode() + script.read_bytes()
+        script = home / "bosscameracheck.lua"
+        script.write_bytes(data)
     if kind == "provenance":
         names, errors = art_names(args)
         if errors:
@@ -231,14 +268,14 @@ def run(args, name, maps, markers, home, env, log_name):
         driver.write_text(DRIVER.replace("STEPS", steps))
         files.append(driver)
     # These scripts set p.cmd before the packs' own PreThinkFrame hooks.
-    if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash",
+    if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash", "airborne",
                 "progress", "springlock", "springs", "chain", "handling", "rebound", "splash", "creditskip"):
         files = files[len(loaded):][::-1] + loaded
-    stock = base.endswith("-stock") or variant == "levels"
+    stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
-    if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "drown", "drownmusic",
-                    "dash", "actorcycles"):
+    if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
+                    "dash", "actorcycles", "foes"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
         cmd += ["+wait", "105"]
@@ -292,7 +329,7 @@ def art_names(args):
 
 def map_walls(pack):
     """The wall texture each sidedef of each converted map names, three
-    digits per name: 000 for none and --- for text such as a colormap."""
+    digits per name, or --- for none and for text such as a colormap."""
     walls = {}
     with zipfile.ZipFile(pack) as archive:
         for entry in archive.namelist():
@@ -309,13 +346,29 @@ def map_walls(pack):
             for i in range(0, len(lumps[b"SIDEDEFS"]), 30):
                 for name in struct.unpack_from("<8s8s8s", lumps[b"SIDEDEFS"], i+4):
                     name = name.rstrip(b"\0")
-                    codes.append("000" if name == b"-" else name[2:].decode()
-                                 if re.fullmatch(rb"XW\d{3}", name) else "---")
+                    codes.append(name[2:].decode() if re.fullmatch(rb"XW\d{3}", name) else "---")
             walls[found[1]] = "".join(codes)
     return walls
 
 
 PORTS = itertools.count(random.randrange(16000, 30000, 1000))
+# Seconds one SRB2 session may run.
+TIMEOUT = 360
+# The SRB2 processes this runner has started and not yet reaped. After an
+# interrupt, `stopping` keeps new ones from starting.
+SESSIONS = set()
+SESSIONS_LOCK = threading.Lock()
+stopping = False
+
+
+class Interrupted(Exception):
+    """The run was interrupted, so no new session starts."""
+
+
+class TimedOut(Exception):
+    def __init__(self, name, log):
+        super().__init__(name)
+        self.name, self.log = name, log
 
 
 def launch(args, name, home, files, options, env):
@@ -323,31 +376,48 @@ def launch(args, name, home, files, options, env):
     cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(next(PORTS)),
            "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
            "-nosplash", "-skipintro", "+fpscap", "35", *options]
-    env = dict(os.environ, HOME=str(home), SDL_MAC_BACKGROUND_APP="1",
-               SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", **env)
-    result = subprocess.run(cmd, cwd=args.data, env=env, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=360)
-    log = result.stdout.decode(errors="replace")
+    with SESSIONS_LOCK:
+        if stopping:
+            raise Interrupted
+        # Its own session, so a Ctrl-C in the terminal reaches only the
+        # runner, which then kills the sessions it started (stop_sessions).
+        proc = subprocess.Popen(cmd, cwd=args.data, env=offscreen.environment(home, env),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        SESSIONS.add(proc)
+    timed_out = False
+    try:
+        try:
+            output, _ = proc.communicate(timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            proc.kill()
+            # The output read so far, and the rest up to the kill.
+            output, _ = proc.communicate()
+    except BaseException:
+        proc.kill()
+        proc.wait()
+        raise
+    finally:
+        with SESSIONS_LOCK:
+            SESSIONS.discard(proc)
+    log = output.decode(errors="replace")
+    if timed_out:
+        log += f"\n[tools/check_game.py: killed after {TIMEOUT} seconds]\n"
     if args.logs:
         (args.logs / (name+".log")).write_text(log)
-    return log, result.returncode
+    if timed_out:
+        raise TimedOut(name, log)
+    return log, proc.returncode
 
 
-def build_preload(folder):
-    """Compile tools/preload.c, the clock, seed and key hooks (see the file).
-
-    Returns the environment that loads it, or None on other systems."""
-    source = ROOT / "tools" / "preload.c"
-    if sys.platform == "darwin":
-        lib, variable = folder / "preload.dylib", "DYLD_INSERT_LIBRARIES"
-        cmd = ["clang", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib", "-lobjc"]
-    elif sys.platform.startswith("linux"):
-        lib, variable = folder / "preload.so", "LD_PRELOAD"
-        cmd = ["cc", "-shared", "-fPIC", "-pthread"]
-    else:
-        return None
-    subprocess.run([*cmd, "-O2", "-o", lib, source, "-ldl"], check=True)
-    return {variable: str(lib)}
+def stop_sessions():
+    """Start no more sessions and kill the running ones, by their PIDs."""
+    global stopping
+    with SESSIONS_LOCK:
+        stopping = True
+        for proc in SESSIONS:
+            proc.kill()  # does nothing once the process is reaped
 
 
 def map_name(number):
@@ -426,6 +496,36 @@ def run_saves(args, log_name, home, env, loaded):
         actual = {k: save[k] for k in expected}
         if actual != expected:
             errors.append(f"{phase}: save records {actual}, expected {expected}")
+    return errors
+
+
+def run_records(args, log_name, home, env, loaded):
+    """Unlock Record Attack through the real menus and a new game, then
+    start Greenflower 1 in it with 32X Sonic and with stock Sonic."""
+    if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+        return ["the records case needs macOS or Linux"]
+    data = home / "srb2"
+    env = dict(env, SRB32X_KEYS=str(data / "luafiles" / "keys.txt"))
+    errors = []
+    for phase, markers in (
+        ("locked", ["records locked map ", "records locked failures = 0"]),
+        ("unlock", ["records unlock map MAPX1 ", "records unlock map MAPX3 ",
+                    "records unlock map MAPX4 ", "records unlock failures = 0"]),
+        ("sonic32x", ["records sonic32x map MAPX1 sonic32x attacking true", "records sonic32x failures = 0"]),
+        ("sonic", ["records sonic map MAPX1 sonic attacking true", "records sonic failures = 0"]),
+    ):
+        script = home / f"records-{phase}.lua"
+        script.write_text(f'local phase = "{phase}"\n' + (ROOT/"tests"/"recordattack.lua").read_text())
+        log, code = launch(args, f"{log_name}-{phase}", home, [*loaded, script],
+                           ["+tutorialprompt", "off", "-nosound"], env)
+        errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
+        if errors:
+            break
+        if phase in ("sonic32x", "sonic"):
+            # M_ChooseTimeAttack records every run.
+            replays = [p.name for p in data.glob(f"replay/*/MAPX1-{phase}-last.lmp")]
+            if not replays:
+                errors.append(f"{phase}: no Record Attack replay of MAPX1")
     return errors
 
 
@@ -521,12 +621,25 @@ def run_isolation(args, log_name, home, env, loaded):
     return errors
 
 
+def exit_status(returncode):
+    if returncode < 0:
+        try:
+            return f"killed by {signal.Signals(-returncode).name}"
+        except ValueError:
+            return f"killed by signal {-returncode}"
+    # I_Error and a failed start exit with -1.
+    return f"exit {returncode}" + (" (SRB2 error)" if returncode == 255 else "")
+
+
 def check_output(log, markers, returncode, allowed=()):
     lines = log.splitlines()
-    errors = [line for line in lines if line.strip() not in allowed and re.search(
-        r"32X FAIL|failures = [1-9]|WARNING:|ERROR:|Unknown command|stack traceback", line)]
+    # SRB2 reports Lua errors as warnings with a traceback, and a fatal
+    # error as I_Error(), then exits with -1. Report those first.
+    fatal = [line for line in lines if line.startswith("I_Error(): ")]
     if returncode:
-        errors.append(f"exit {returncode}")
+        fatal.append(exit_status(returncode))
+    errors = fatal + [line for line in lines if line.strip() not in allowed and re.search(
+        r"32X FAIL|failures = [1-9]|WARNING:|ERROR:|Unknown command|stack traceback", line)]
     for marker, count in Counter(markers).items():
         prefix = "32X " + marker.rstrip()
         if sum(line == prefix or line.startswith(prefix+" ") for line in lines) != count:
@@ -554,7 +667,7 @@ def cost(item):
     name, maps, _markers, _seed = item
     kind = split_name(name)[0]
     tics = sum(t for _, t in maps) + 70*len(maps) + {
-        "demos": 5450, "savedata": 4000, "stock": 10000}.get(kind, 105)
+        "demos": 5450, "savedata": 4000, "records": 4000, "stock": 10000}.get(kind, 105)
     return tics * (SPEED if name in REAL_TIME else 1)
 
 
@@ -569,14 +682,27 @@ def attempt(args, item, preload):
     with tempfile.TemporaryDirectory(prefix="srb32x-") as temp:
         try:
             errors = run(args, name, maps, markers, Path(temp), env, label)
-        except subprocess.TimeoutExpired:
-            errors = ["timed out"]
+        except TimedOut as exc:
+            # The partial log is saved. Show what went wrong before the hang.
+            lines = [line for line in exc.log.splitlines() if line.strip()]
+            found = check_output(exc.log, [], 0)
+            errors = [f"{exc.name}: no exit after {TIMEOUT} seconds", *found[:4],
+                      *(["last output: " + lines[-2]] if len(lines) > 1 and not found else [])]
+        except Interrupted:
+            errors = ["interrupted"]
+        except Exception as exc:
+            # A bad pack or save, or a runner bug: fail this case only.
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            errors = [f"runner error: {exc.__class__.__name__}: {exc} "
+                      f"({Path(frame.filename).name}:{frame.lineno} in {frame.name})"]
+            if args.logs:
+                (args.logs / (label+".traceback.txt")).write_text(traceback.format_exc())
     return errors, time.monotonic() - began
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", type=Path, help="path to the SRB2 executable")
+    parser.add_argument("engine", type=Path, help="path to the SRB2 executable or macOS app")
     parser.add_argument("--data", type=Path, help="working directory containing srb2.pk3")
     parser.add_argument("--levels", type=Path, default=ROOT/"build/SL_SRB32X.pk3",
                         help="level pack (default: %(default)s)")
@@ -598,28 +724,39 @@ def main():
     args = parser.parse_args()
     if args.jobs < 1 or args.seeds < 1 or args.speed < 1:
         parser.error("--jobs, --seeds and --speed must be at least 1")
-    args.engine = args.engine.resolve(strict=True)
-    args.levels = args.levels.resolve(strict=True)
-    args.character = args.character.resolve(strict=True)
-    if not args.data:
-        args.data = args.engine.parent
-        if args.data.name == "MacOS":
-            args.data = args.data.parent / "Resources"
+    try:
+        args.engine, args.data = offscreen.resolve_engine(args.engine, args.data, "--data")
+    except ValueError as exc:
+        parser.error(exc)
+    for pack in ("levels", "character"):
+        if not getattr(args, pack).is_file():
+            parser.error(f"no {pack} pack at {getattr(args, pack)}: build it or pass --{pack}")
+        setattr(args, pack, getattr(args, pack).resolve())
     if args.logs:
         args.logs.mkdir(exist_ok=True, parents=True)
     chosen = [c for c in all_cases() if c[0] in args.only] if args.only else list(all_cases())
     if args.seeds > 1 and not args.only:
         chosen = [c for c in chosen if split_name(c[0])[1] in RANDOM]
     items = [(*case, seed) for case in chosen for seed in range(args.seed, args.seed+args.seeds)]
+    # A kill from another process stops the run like Ctrl-C.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    failed, interrupted = [], False
     with tempfile.TemporaryDirectory(prefix="srb32x-preload-") as temp:
-        preload = build_preload(Path(temp))
+        try:
+            preload = offscreen.build_preload(Path(temp))
+            reason = "on this system"
+        except offscreen.PreloadUnavailable as exc:
+            # On macOS the library also keeps SRB2's error box off screen.
+            if sys.platform == "darwin":
+                parser.exit(2, f"{parser.prog}: error: {exc}\n")
+            preload, reason = None, f"({exc})"
         if preload:
             print(f"seed {args.seed}" + (f" to {args.seed+args.seeds-1}" if args.seeds > 1 else "")
                   + f", speed {args.speed:g}, {args.jobs} jobs", flush=True)
         else:
-            print("no preload library on this system: real speed, unseeded", flush=True)
-        failed = []
-        with ThreadPoolExecutor(args.jobs) as pool, ThreadPoolExecutor(1) as solo:
+            print(f"no preload library {reason}: real speed, unseeded", flush=True)
+        pool, solo = ThreadPoolExecutor(args.jobs), ThreadPoolExecutor(1)
+        try:
             order = sorted(range(len(items)), key=lambda n: cost(items[n]), reverse=True)
             futures = {n: pool.submit(attempt, args, items[n], preload)
                        for n in order if items[n][0] not in ALONE}
@@ -639,6 +776,23 @@ def main():
                 print("FAIL" if errors else "PASS", label, f"({seconds:.0f} s)", *errors[:6], flush=True)
                 if errors:
                     failed.append(item)
+        except KeyboardInterrupt:
+            # Leaving the executors would wait for every queued case.
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            interrupted = True
+            print("interrupted: stopping the SRB2 sessions", flush=True)
+            stop_sessions()
+        finally:
+            for executor in (pool, solo):
+                executor.shutdown(wait=False, cancel_futures=True)
+            # The running cases end as soon as their sessions die, and
+            # remove their home directories.
+            pool.shutdown()
+            solo.shutdown()
+    if interrupted:
+        print(f"stopped after {len(failed)} failure(s) reported", flush=True)
+        raise SystemExit(130)
     if failed and preload:
         print("Reproduce a failure alone with:")
         for name, _maps, _markers, seed in failed:

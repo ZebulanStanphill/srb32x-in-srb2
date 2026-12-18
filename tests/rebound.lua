@@ -355,7 +355,10 @@ end
 local function bossSteps(p,mo,t)
     if t == 6 then
         local x,y = boss.x,boss.y
-        if gamemap == spstage_start+2 then x = $-160*F else y = $-144*F end
+        -- The Egg Slimer's orbit heads south for its first 256 ticks
+        -- (A_Boss2Chase), toward Sonic. Start far enough ahead of it that
+        -- the homing attack takes more than a tick.
+        if gamemap == spstage_start+2 then x = $-160*F else y = $-288*F end
         P_ResetPlayer(p)
         P_SetOrigin(mo,x,y,boss.floorz)
         P_SetOrigin(mo,x,y,mo.floorz)

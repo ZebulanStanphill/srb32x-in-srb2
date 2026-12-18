@@ -66,14 +66,33 @@ end,MT_STEAM)
 -- five extra even at the surface, before ThinkFrame, and can end the stage.
 local sphereStage = level.stage
 
+-- The cartridge keeps the stage music to the end and plays sfx_s3k_b2
+-- when time runs out (st_main.c:495-498). SRB2 switches to _drown with
+-- 10 seconds left and plays sfx_s3k66 at time-up (p_tick.c:605-630),
+-- both without an origin, which Lua cannot stop. PlayerThink is the last
+-- step of P_PlayerThink, just before P_DoSpecialStageStuff, so end the
+-- stage here when SRB2 would, as SRB2 does but with the cartridge sound.
+-- SRB2 then skips the player, whose timer reads 0.
+freeslot("sfx_x32tup")
 addHook("PlayerThink",function(p)
     if not sphereStage() or p.spectator or p.exiting or not p.nightstime then return end
     local flags = p.mo.eflags
     local protection = (flags & MFE_TOUCHLAVA) and SH_PROTECTFIRE or SH_PROTECTWATER
-    if flags & (MFE_TOUCHWATER|MFE_UNDERWATER) and not (p.powers[pw_shield] & protection) then
-        p.nightstime = $+5
-    end
+    local wet = flags & (MFE_TOUCHWATER|MFE_UNDERWATER) and not (p.powers[pw_shield] & protection)
+    if wet then p.nightstime = $+5 end
     if flags & MFE_UNDERWATER then p.nightstime = $-1 end
+    -- SRB2 next takes 5 more in water and 1, and ends the stage at 6.
+    if sstimer and p.nightstime-(wet and 5 or 0)-1 <= 6 then
+        p.exiting = (14*TICRATE)/5+1
+        p.pflags = $ & ~(PF_GLIDING|PF_BOUNCING)
+        p.nightstime = 0
+        if P_IsLocalPlayer(p) then S_StartSound(nil,sfx_x32tup) end
+    end
+end)
+addHook("MusicChange",function(old,new)
+    -- Can't drown in a special stage (p_tick.c:579-586), so this is the
+    -- timer's warning.
+    if sphereStage() and new:upper() == "_DROWN" then return true end
 end)
 
 -- The cartridge switches straight to the jingle on the last sphere.
@@ -83,50 +102,23 @@ addHook("MobjSpawn",function(mo)
 end,MT_GOTEMERALD)
 
 -- Award the short cartridge jingle on a successful sphere collection.
+-- P_GiveEmerald also plays sfx_cgot without an origin, which Lua cannot
+-- stop (S_StopSoundByID ignores a nil origin), so it plays along.
 local previousEmeralds
 addHook("MapLoad", function() previousEmeralds = emeralds end)
 addHook("ThinkFrame", function()
     if sphereStage() and previousEmeralds != nil and emeralds > previousEmeralds then
-        S_StopSoundByID(nil,sfx_cgot)
         S_ChangeMusic("32CHAO", false)
     end
     previousEmeralds = emeralds
 end)
 
--- SRB2 expects seven stages. The demo has six, so clear surplus tokens
--- only within this pack, including any queued while earning emerald six.
+-- SRB2 expects seven stages. The main configuration makes MAPY0-Y5 the
+-- special stages on every map (g_game.c:4101-4117), and the demo has no
+-- seventh, so a token collected anywhere with emeralds 1-6 held would
+-- lead to the missing MAPY6 and stop the game. Clear surplus tokens on
+-- every map, including any queued while earning emerald six. With all
+-- seven, after Castle Eggman 1, SRB2 clears them itself.
 addHook("ThinkFrame", function()
-    local kind = level.which()
-    if kind == "act" or kind == "stage" then
-        if (emeralds & 63) == 63 then token = 0 end
-    end
+    if (emeralds & 63) == 63 then token = 0 end
 end)
-
--- Techno Hill Act 2 uses a cartridge-only executor to drop the block
--- over its turret. Its front row offset is an absolute destination.
-local drop
-addHook("MapLoad", function() drop = nil end)
-addHook("LinedefExecute", function(line)
-    drop = {tag = line.tag, height = line.frontside.rowoffset}
-end, "X32DROP")
-
-addHook("ThinkFrame", function()
-    if not drop then return end
-    local done = true
-    for sec in sectors.iterate do
-        if sec.tag == drop.tag and sec.floorheight > drop.height then
-            sec.floorheight = max(drop.height, sec.floorheight - 8*FRACUNIT)
-            done = false
-        end
-    end
-    if done then
-        drop = nil
-        for mo in mobjs.iterate() do
-            if mo.type == MT_TURRET and mo.health > 0 then
-                P_KillMobj(mo)
-                break
-            end
-        end
-    end
-end)
-addHook("NetVars", function(net) drop = net(drop) end)

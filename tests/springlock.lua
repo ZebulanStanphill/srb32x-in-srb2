@@ -3,6 +3,9 @@
 -- (64-160) clears the stick and sets justSprung = TICRATE for a spring with
 -- both speeds, and P_MovePlayer ignores input until it runs out
 -- (p_user.c:619, 1870-1871): 30 cartridge ticks, or 35 SRB2 tics.
+-- Then hold Jump from the tic after a sideways spring rolls him: its
+-- TICRATE>>2 lock clears the buttons too (p_inter.c:153, p_user.c:619-627),
+-- so the jump waits 7 cartridge ticks, or 8 tics.
 local F = FRACUNIT
 local failures = 0
 local function check(ok,label)
@@ -13,12 +16,14 @@ local function check(ok,label)
 end
 
 local spring,hit,free
+local side,sideHit,jumped
 
 addHook("PreThinkFrame",function()
     local p = consoleplayer
     if not p or not p.mo or gamemap != spstage_start or leveltime < 8 then return end
-    -- Face +y and hold Forward throughout.
+    -- Face +y and hold Forward, then only Jump once the sideways spring hits.
     p.cmd.angleturn,p.cmd.forwardmove,p.cmd.sidemove,p.cmd.buttons = 16384,50,0,0
+    if sideHit then p.cmd.forwardmove,p.cmd.buttons = 0,BT_JUMP end
 end)
 
 addHook("ThinkFrame",function()
@@ -48,9 +53,25 @@ addHook("ThinkFrame",function()
             free = t
         end
     end
+    if t == 80 then
+        if spring and spring.valid then P_RemoveMobj(spring) end
+        P_ResetPlayer(p)
+        P_SetOrigin(mo,-48*F,-400*F,0)
+        mo.momx,mo.momy,mo.momz = 0,0,0
+        -- A yellow sideways spring 40 units ahead, launching back toward -y.
+        side = P_SpawnMobj(-48*F,-360*F,0,MT_YELLOWHORIZ)
+        side.angle = ANGLE_270
+    elseif side and not sideHit and t > 80 and p.pflags & PF_SPINNING and mo.momy < -10*F then
+        sideHit = t
+    elseif sideHit and not jumped and p.pflags & PF_JUMPED then
+        jumped = t
+        check(t-sideHit == 8,"jumped "..(t-sideHit).." tics after the sideways spring, expected 8")
+    end
     if t == 130 then
         check(hit,"never reached the spring")
         check(free,"input never resumed")
+        check(sideHit,"never reached the sideways spring")
+        check(jumped,"never jumped after the sideways spring")
         print("32X springlock failures = "..failures)
     end
 end)

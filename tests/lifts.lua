@@ -7,8 +7,18 @@ local ranges = {
     MAPX2 = {[86]={48,560}, [22]={1728,2048}, [10]={2464,2656}, [12]={2656,2848}},
     MAPX4 = {[214]={2688,2816}, [215]={2560,2688}}
 }
-local expected,found
-addHook("MapChange",function() expected,found = nil,nil end)
+local expected,found,jump,lastz
+addHook("MapChange",function() expected,found,jump,lastz = nil,nil,nil,nil end)
+-- Then jump off the rising Greenflower 2 lift. The cartridge's jump is a
+-- fixed 12 units a tick with no platform momentum (p_user.c:886-904), so
+-- it rises 150 units above the takeoff as from still ground. SRB2 adds the
+-- lift's speed (p_user.c:4652-4657).
+addHook("PreThinkFrame",function()
+    local p = consoleplayer
+    if jump and p and p.mo and leveltime >= jump.t and leveltime < jump.t+40 then
+        p.cmd.buttons = $|BT_JUMP
+    end
+end)
 addHook("MapLoad",function()
     expected,found = ranges[G_BuildMapName(gamemap)],{}
     if not expected then return end
@@ -28,6 +38,20 @@ addHook("PostThinkFrame",function()
         local platform = found[86].sec
         if leveltime == 4 then P_SetOrigin(mo,5040*F,6144*F,platform.floorheight) end
         if leveltime == 270 and abs(mo.z-platform.floorheight) > 3*F then print("32X FAIL lift rider") end
+        local z = platform.floorheight
+        if leveltime > 100 and not jump and lastz and z > lastz and P_IsObjectOnGround(mo)
+        and abs(mo.z-z) <= F and mo.skin == "sonic32x" then
+            jump = {t=leveltime,z=mo.z,top=mo.z}
+        elseif jump and not jump.done and leveltime > jump.t then
+            jump.top = max($,mo.z)
+            if leveltime > jump.t+2 and P_IsObjectOnGround(mo) or leveltime > jump.t+70 then
+                jump.done = true
+                local rise = (jump.top-jump.z)/F
+                print("32X lift jump "..rise)
+                if rise < 145 or rise > 155 then print("32X FAIL lift jump "..rise) end
+            end
+        end
+        lastz = z
     end
     for tag,r in pairs(found) do
         if r.roof != r.sec.ceilingheight then print("32X FAIL moving roof") end

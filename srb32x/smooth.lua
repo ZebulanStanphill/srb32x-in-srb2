@@ -18,7 +18,8 @@
 -- or pushes anything. While an object is drawn elsewhere, mo.x32shown holds
 -- its game position. An object that a later hook moves while it is drawn,
 -- such as a title demo robot, keeps that position. Hooks that run before
--- this file's, in scripts loaded ahead of the pack, see drawn positions.
+-- this file's see drawn positions. One that moves or touches objects there
+-- calls x32restore first, as world.lua's conveyor belts do.
 local LIMIT = 256*FRACUNIT
 local begun, steps, followers, shown = {}, {}, {}, {}
 
@@ -83,8 +84,9 @@ addHook("PostThinkFrame", function()
     end
 end)
 
--- Put everything back before the players think.
-addHook("PreThinkFrame", function()
+-- Put everything back before the players think. Calling it again in the
+-- same tic does nothing.
+local function restore()
     for i,e in ipairs(shown) do
         shown[i] = nil
         local mo = e[1]
@@ -92,7 +94,9 @@ addHook("PreThinkFrame", function()
         mo.x32shown = nil
         if mo.x == e[5] and mo.y == e[6] and mo.z == e[7] then move(mo, e[2], e[3], e[4]) end
     end
-end)
+end
+rawset(_G, "x32restore", restore)
+addHook("PreThinkFrame", restore)
 
 addHook("NetVars", function(net) shown = net(shown) end)
 addHook("MapChange", function() begun, steps, followers, shown = {}, {}, {}, {} end)

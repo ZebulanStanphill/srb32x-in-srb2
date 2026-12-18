@@ -124,7 +124,11 @@ def flat_rows(index, data):
 
 
 def materials(lumps, files, palette, patches):
-    walls, flats = {0: b"-"}, {255: b"F_SKY1"}
+    # Texture 0 is a real texture on the cartridge. R_WallEarlyPrep draws it
+    # on one-sided walls and on every upper and lower (r_phase1.c:300-308,
+    # 432-475). Only two-sided middles need a texture above 0, and
+    # convert_map leaves those blank.
+    walls, flats = {}, {255: b"F_SKY1"}
     textures = {l.name: l for l in group(lumps, "T")}
     table = next(l.read() for l in lumps if l.name == "TEXTURE1")
     count, = unpack_from("<I", table)
@@ -143,8 +147,7 @@ def materials(lumps, files, palette, patches):
             rows = [texels[y:w*h:h] for y in range(h)]
         key = f"XW{i:03}"
         files[f"Textures/{key}.png"] = png(rows, palette, transparent=bool(masked), zoom=2)
-        if i:
-            walls[i] = key.encode()
+        walls[i] = key.encode()
     for i, lump in enumerate(group(lumps, "F")):
         if lump.name == "F_SKY1":
             flats[i] = b"F_SKY1"

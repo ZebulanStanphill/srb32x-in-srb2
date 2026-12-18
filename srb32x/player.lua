@@ -1,5 +1,8 @@
 local HZ = 30
 local shortLock = (HZ/4)*TICRATE/HZ
+-- p_user.c's 30-unit top speed, 25-unit running animation and 60-unit
+-- dash, in SRB2 units per tic. S_SKIN rounds them to 26, 21 and 51.
+local TOP_SPEED,RUN_SPEED,MAX_DASH = 30*FRACUNIT*HZ/TICRATE,25*FRACUNIT*HZ/TICRATE,60*FRACUNIT*HZ/TICRATE
 
 -- 32X Sonic's frame hooks run as one list per phase. The level pack
 -- (SL_SRB32X) runs these lists from its Lua/32X.lua, where the single
@@ -43,6 +46,39 @@ frame("PostThinkFrame",function()
                 S_StartSound(mo,sample)
             end
         end
+    end
+end)
+
+-- The air warning with 25, 20 and 15 seconds left is sfx_s3k_a9 on the
+-- cartridge (p_user.c:1762-1766) and sfx_wtrdng in SRB2 (p_user.c:3097-
+-- 3101). SRB2 starts its sound without an origin, which Lua cannot stop,
+-- so hold 32X Sonic's air one tic lower while P_PlayerThink checks it,
+-- then put it back where SRB2 counted it and ring the cartridge sound.
+-- Nothing else in P_PlayerThink tells those values apart.
+freeslot("sfx_x32air")
+local warnings = {[25*TICRATE+1]=true,[20*TICRATE+1]=true,[15*TICRATE+1]=true}
+local heldAir = {}
+frame("PreThinkFrame",function()
+    for p in players.iterate do
+        local mo, air = p.mo, p.powers[pw_underwater]
+        if warnings[air] and mo and mo.valid and mo.skin == "sonic32x" then
+            heldAir[#p] = air
+            p.powers[pw_underwater] = air-1
+        end
+    end
+end)
+frame("PlayerThink",function(p)
+    local air = heldAir[#p]
+    if not air then return end
+    heldAir[#p] = nil
+    local now = p.powers[pw_underwater]
+    if now == air-2 then
+        -- SRB2 checked the air and counted it down (p_user.c:12396-12397).
+        p.powers[pw_underwater] = air-1
+        if not p.bot then S_StartSound(nil,sfx_x32air,p) end
+    elseif now == air-1 then
+        -- An early return skipped the check and the count.
+        p.powers[pw_underwater] = air
     end
 end)
 
@@ -389,6 +425,9 @@ local function grab(chain, mo)
     or mo.momz > 0 or mo.z > chain.z+chain.height or mo.z+mo.height < chain.z then return end
     P_ResetPlayer(p)
     mo.tracer, mo.x32lock = chain,nil
+    -- p_inter.c:270-271 locks the controls for TICRATE>>2 ticks, so a
+    -- Jump pressed at once lets go only as the lock ends.
+    mo.x32lockuntil = leveltime+shortLock
     p.powers[pw_carry] = CR_MACESPIN
     p.pflags = $|PF_JUMPSTASIS
     mo.state = S_PLAY_ROLL
@@ -442,6 +481,18 @@ end
 frame("PreThinkFrame",function()
     for p in players.iterate do
         local cmd,mo = p.cmd,p.mo
+        if mo and mo.valid and mo.skin == "sonic32x" then
+            -- S_SKIN holds whole units. Give SRB2's own physics, which takes
+            -- over on slopes and elsewhere (active below), the cartridge's
+            -- exact top, run and dash speeds per second.
+            p.normalspeed,p.runspeed,p.maxdash = TOP_SPEED,RUN_SPEED,MAX_DASH
+            -- The platform momentum a jump this tic adds (vertical below).
+            mo.x32pmomz = mo.pmomz
+            -- p_user.c:619-627: a spring's justSprung lock clears every
+            -- button too, so Jump, Spin and the pedal wait for it, and a
+            -- button still held afterwards counts as a fresh press.
+            if inputLocked(mo) then cmd.buttons = $ & ~(BT_JUMP|BT_SPIN|BT_CUSTOM1) end
+        end
         if p.exiting and mo and mo.valid and mo.skin == "sonic32x" then
             cmd.forwardmove,cmd.sidemove,cmd.buttons = 0,0,0
             continue
@@ -474,21 +525,58 @@ addHook("SpinSpecial",function(p)
     return true
 end)
 
+-- The cartridge's signed v>>2. BLUA's >> is unsigned.
+local function quarter(v)
+    if v >= 0 then return v/4 end
+    return -((3-v)/4)
+end
+
 -- Curl as descent starts, before the next tick processes jump input.
 frame("ThinkFrame", function()
     for p in players.iterate do
         local mo = p.mo
         if not (mo and mo.valid and mo.skin == "sonic32x") then continue end
-        -- A roll carried off a ledge survives landing without holding Spin.
-        -- P_PlayerHitFloor clears the flag, then halves unsteered motion.
+        -- p_user.c:856-864 P_PlayerHitFloor keeps a roll without a jump,
+        -- with or without Spin held, and ends every jump uncurled. SRB2's
+        -- P_PlayerHitFloor instead clears the flag, then halves unsteered
+        -- motion, unless Spin is held, which rolls on landing. A roll after
+        -- a jump needs a fresh press (p_user.c:785-791), as in SRB2, whose
+        -- PF_SPINDOWN stays set while Spin is held. SRB2 has cleared
+        -- PF_JUMPED by now, so keep the tic before's.
         local m = mo.x32move
-        if m and m.rolling and mo.eflags & MFE_JUSTHITFLOOR
-        and not (p.pflags & PF_SPINNING) and mo.health and not mo.momz
+        local rolled = m and m.rolling
+        local jumped = mo.x32jumped
+        mo.x32jumped = (p.pflags & PF_JUMPED) != 0
+        if mo.eflags & MFE_JUSTHITFLOOR and mo.health and not mo.momz
         and not p.powers[pw_carry] and not P_PlayerInPain(p) then
-            if not (p.cmd.forwardmove or p.cmd.sidemove or p.cmomx or p.cmomy) then
-                mo.momx,mo.momy = mo.momx*2,mo.momy*2
+            local unsteered = not (p.cmd.forwardmove or p.cmd.sidemove or p.cmomx or p.cmomy)
+            if not jumped and rolled and not (p.pflags & PF_SPINNING) then
+                if unsteered then mo.momx,mo.momy = mo.momx*2,mo.momy*2 end
+                roll(p,mo)
+            elseif jumped and p.pflags & PF_SPINNING and not (p.pflags & PF_STARTDASH) then
+                p.pflags = $ & ~PF_SPINNING
+                S_StopSoundByID(mo,sfx_spin)
+                if unsteered then mo.momx,mo.momy = mo.momx/2,mo.momy/2 end
+                mo.state = (mo.momx or mo.momy) and S_PLAY_WALK or S_PLAY_STND
+                -- The cartridge's clearance check curls him again where
+                -- he cannot stand (fitGap).
+                if mo.ceilingz-mo.floorz >= P_GetPlayerHeight(p) then
+                    mo.height = P_GetPlayerHeight(p)
+                end
             end
-            roll(p,mo)
+        end
+        -- p_mobj.c:884-893 P_MobjCheckWater: a roll that skips off the
+        -- water also loses a quarter of its horizontal speed. SRB2's skip
+        -- (p_mobj.c:3231-3243) only reverses the fall. move() resumes from
+        -- the cut speed. SRB2 can skip him in P_PlayerThink or in his
+        -- mobj thinker, so compare with the speed of the tic before.
+        local fell = mo.x32fallz
+        mo.x32fallz = mo.momz
+        if fell and fell < 0 and mo.momz > 0 and mo.health
+        and (p.pflags & (PF_SPINNING|PF_JUMPED)) == PF_SPINNING
+        and mo.eflags & (MFE_TOUCHWATER|MFE_UNDERWATER) and not P_IsObjectOnGround(mo)
+        and abs(mo.momz-min(-fell/2,6*FRACUNIT)) <= 2*abs(P_GetMobjGravity(mo)) then
+            mo.momx,mo.momy = mo.momx-quarter(mo.momx),mo.momy-quarter(mo.momy)
         end
         -- P_PlayerHitFloor ends the score chain unless Sonic stays rolling.
         if mo.eflags & MFE_JUSTHITFLOOR and not (p.pflags & PF_SPINNING) then
@@ -523,18 +611,29 @@ local function vertical(p, mo)
     local j = mo.x32jump
     local wasGrounded = mo.x32ground
     mo.x32ground = P_IsObjectOnGround(mo) and not mo.momz
-    if mo.x32ground or (p.pflags & PF_THOKKED and not (j and (j.recoil or j.slam))) then
+    if mo.x32ground then
         mo.x32jump = nil
         return
+    end
+    if p.pflags & PF_THOKKED and not (j and (j.recoil or j.slam)) then
+        -- A homing attack that a fresh Spin cancelled or that timed out
+        -- (p_user.c:1507-1524, 1560-1600) leaves him falling from the
+        -- homing speed under the cartridge's gravity (p_user.c:400-427).
+        -- So does a Force stop. Take the current speed as the arc's start.
+        j = {recoil=true,cut=true,left=TICRATE,remainder=0}
+        mo.x32jump = j
     end
 
     local gravity = P_GetMobjGravity(mo)
     if (p.pflags & PF_STARTJUMP) and mo.z == mo.floorz+1 and mo.momz > 0 then
-        -- P_DoJump raises z by one fixed-point bit. Leave moving-platform
-        -- boosts, enemy rebounds and other nonstandard launches alone.
+        -- P_DoJump raises z by one fixed-point bit and adds a rising
+        -- platform's momentum (p_user.c:4652-4657 in SRB2). The cartridge
+        -- jump is always 12 units (p_user.c:886-904), so drop that boost.
+        -- Leave enemy rebounds and other nonstandard launches alone.
         local factor = (mo.eflags & MFE_UNDERWATER) and 38338 or FRACUNIT
-        local native = FixedMul(39*FRACUNIT/4, factor)
-        if mo.momz != FixedMul(native, p.jumpfactor) then
+        local native = FixedMul(FixedMul(39*FRACUNIT/4, factor), p.jumpfactor)
+        local boost = mo.momz-native
+        if boost != 0 and boost != max(0,mo.x32pmomz or 0) then
             mo.x32jump = nil
             return
         end
@@ -577,9 +676,17 @@ local function vertical(p, mo)
         -- tick (p_user.c:1126-1129), as SRB2 just did.
         j.v,j.left,j.remainder,j.cut,j.pending = mo.momz*TICRATE/HZ,TICRATE,0,true,false
     elseif mo.momz != j.expected then
-        -- The engine hit a ceiling or applied another external impulse.
-        mo.x32jump = nil
-        return
+        if mo.momz == 0 or mo.momz == 2*gravity then
+            -- A ceiling (p_user.c:416-423) or an air bubble (p_inter.c:450-453)
+            -- stopped him. The cartridge falls on from zero. SRB2 already
+            -- spent this tic at zero when it added double gravity.
+            j.v,j.remainder,j.cut,j.pending = 0,0,true,false
+            if mo.momz != 0 then j.left = TICRATE-HZ end
+        else
+            -- The engine applied another external impulse.
+            mo.x32jump = nil
+            return
+        end
     end
 
     advanceVertical(mo, j, gravity)
@@ -679,8 +786,9 @@ end
 
 -- Moving geometry can crush a standing player before PlayerThink runs.
 -- Block only that hit, and only if the smaller hitbox actually fits.
+-- A player object can outlive its player, so check the player first.
 addHook("ShouldDamage",function(mo,inflictor,source,damage,kind)
-    if kind == DMG_CRUSHED and mo.skin == "sonic32x" and active(mo.player,mo)
+    if kind == DMG_CRUSHED and mo.player and mo.skin == "sonic32x" and active(mo.player,mo)
     and fitGap(mo.player,mo) then return false end
 end,MT_PLAYER)
 
@@ -688,16 +796,71 @@ local function step()
     return leveltime*HZ/TICRATE != (leveltime-1)*HZ/TICRATE
 end
 
+-- 32X Sonic's dust puffs, on every map. Both are opaque SPR_DUST frames
+-- that the cartridge runs on its own clock: the skid's MT_DUST for 4, 5,
+-- 3 and 2 ticks (info.c:753-756) and the spindash's S_SPINDUST ghosts for
+-- 6, 4, 2 and 2 (info.c:463-466). A puff thinks in the tick it spawns
+-- (p_base.c:1058-1065), so its first frame shows one tick less. SRB2's
+-- MT_DUST carries no thinker of its own, so these spawn as MT_DUST and
+-- keep their frames here, with or without the level pack. p_base.c:421
+-- moves an object twice its momentum each tick, and p_base.c:385-411
+-- slows it by 0xd240 on the floor.
+local SKID_DUST,DASH_DUST = {3,8,11,13},{5,9,11,13}
+local function puff(x,y,z,frames,angle,speed)
+    local dust = P_SpawnMobj(x,y,z,MT_DUST)
+    if not (dust and dust.valid) then return end
+    dust.tics,dust.frame = -1,0
+    dust.x32puff = {tick=leveltime*HZ/TICRATE,frames=frames,angle=angle or 0,v=speed or 0}
+    return dust
+end
+addHook("MobjThinker",function(dust)
+    local f = dust.x32puff
+    if not f then return end
+    local now = leveltime*HZ/TICRATE
+    if f.last != nil and f.last != now and f.v and dust.z <= dust.floorz then
+        f.v = FixedMul(f.v,0xd240)
+        if abs(f.v) < FRACUNIT/30 then f.v = 0 end
+    end
+    f.last = now
+    local age,frames = now-f.tick,f.frames
+    if age >= frames[4] then
+        P_RemoveMobj(dust)
+        return true
+    end
+    local frame = 0
+    while age >= frames[frame+1] do frame = $+1 end
+    dust.frame = frame
+    dust.friction = FRACUNIT
+    dust.momx,dust.momy = P_ReturnThrustX(f.angle,2*f.v*HZ/TICRATE),
+        P_ReturnThrustY(f.angle,2*f.v*HZ/TICRATE)
+end,MT_DUST)
+
+-- p_user.c:827-852 P_DoSpinDash: while charging on the ground, on 7 of
+-- every 8 ticks, a puff 16 units out at 135 degrees to either side of his
+-- facing, thrust back at 4 units. The skin's nospindashdust keeps SRB2's
+-- own random spray away.
+local function dashDust(p,mo)
+    local tick = leveltime*HZ/TICRATE
+    if not step() or tick & 7 == 0 or not P_IsObjectOnGround(mo) then return end
+    local radius = 16*FRACUNIT
+    for _,turn in ipairs({ANGLE_135,-ANGLE_135}) do
+        local a = mo.angle+turn
+        puff(mo.x+P_ReturnThrustX(a,radius),mo.y+P_ReturnThrustY(a,radius),mo.z,
+            DASH_DUST,mo.angle,-4*FRACUNIT)
+    end
+end
+
 -- P_MovePlayer's skid is only dust and a sound: no skid state, and only
 -- above 12.5 units per tick with the controls more than 90 degrees back.
+-- p_user.c:1282-1287 P_SpawnSkidDust raises each puff one unit a tick.
 local function skid(p, mo)
     if not step() then return end
     local cmd,t = p.cmd,max(0,(mo.x32skid or 0)-1)
     if P_IsObjectOnGround(mo) and not (p.pflags & (PF_JUMPED|PF_SPINNING)) then
         if t > 0 then
             if t & 1 then
-                local dust = P_SpawnMobj(mo.x,mo.y,mo.z,MT_SPINDUST)
-                if dust and dust.valid then P_SetObjectMomZ(dust,FRACUNIT*HZ/TICRATE,false) end
+                local dust = puff(mo.x,mo.y,mo.z,SKID_DUST)
+                if dust then P_SetObjectMomZ(dust,FRACUNIT*HZ/TICRATE,false) end
             end
         -- ControlDirection ignores the pedal's added forward input.
         elseif (cmd.forwardmove or cmd.sidemove) and mo.x32pedal != leveltime
@@ -800,7 +963,7 @@ end
 -- afresh whenever either happens.
 local cartFields = {"x32jump","x32move","x32charge","x32ground","x32shell","x32lock",
     "x32lockend","x32lockuntil","x32spinheld","x32dash","x32skid","x32pain","x32hurt",
-    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet"}
+    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet","x32pmomz","x32fallz","x32jumped","x32dead"}
 addHook("PlayerSpawn",function(p)
     p.x32homing = nil
     if p.mo and p.mo.valid then p.mo.x32skin = p.mo.skin end
@@ -812,9 +975,32 @@ frame("PlayerThink",function(p)
     mo.x32skin,p.x32homing = mo.skin,nil
 end)
 
+-- p_inter.c:496-499 P_KillMobj tosses Sonic up at 14 units a tick, or
+-- floats a drowned Sonic up at 1/8, and p_user.c:385-393 then moves him and
+-- pulls him down GRAVITY/2 each tick, a third of that under water. SRB2
+-- (p_mobj.c:8222-8225) tosses at 14 and pulls 2/3 a tic, or sinks a
+-- drowned player at 1/2 from rest. Sample the cartridge arc instead. SRB2's
+-- pull comes before the move (p_mobj.c:10222-10268), so add it back.
+local function deathToss(p, mo)
+    if mo.scale != FRACUNIT or mo.eflags & MFE_VERTICALFLIP or mo.flags2 & MF2_TWOD or twodlevel then return end
+    local j = mo.x32dead
+    if not j then
+        j = {v=mo.movedir == DMG_DROWNED and FRACUNIT/8 or 14*FRACUNIT,left=TICRATE,remainder=0}
+        mo.x32dead = j
+    end
+    local gravity = -FRACUNIT/2
+    if mo.eflags & MFE_UNDERWATER then gravity = $/3 end
+    advanceVertical(mo,j,gravity)
+    mo.momz = $+(mo.movedir == DMG_DROWNED and FRACUNIT/2 or 2*FRACUNIT/3)
+end
+
 frame("PlayerThink", function(p)
     local mo = p.mo
     if not (mo and mo.valid and mo.skin == "sonic32x") then return end
+    if p.playerstate == PST_DEAD then
+        deathToss(p,mo)
+        return
+    end
     -- The cartridge homes for 2*TICRATE*2 of its 30 Hz ticks.
     -- SRB2 has already counted this tic down by the time the hook runs.
     -- The stretched countdown passes 104 again; only stretch a new lock.
@@ -839,6 +1025,7 @@ frame("PlayerThink", function(p)
         end
     end
     if not active(p, mo) or p.homing or mo.standingslope then
+        if p.pflags & PF_STARTDASH and not mo.x32replay then dashDust(p,mo) end
         mo.x32jump, mo.x32move, mo.x32charge, mo.x32ground = nil, nil, nil, nil
         mo.x32shell, mo.x32lock, mo.x32dash, mo.x32skid = nil, nil, nil, nil
         hurt(p, mo)
@@ -877,6 +1064,7 @@ frame("PlayerThink", function(p)
             if 6*charge/60 != 6*min(60,ticks)/60 then S_StartSound(mo,sfx_spndsh) end
         end
         mo.angle, p.drawangle = mo.x32dash, mo.x32dash
+        if not mo.x32replay then dashDust(p,mo) end
     elseif mo.x32charge then
         -- Keep SRB2's launch impulse on the release tick, along the charge.
         if mo.x32dash != nil and not (p.cmd.buttons & BT_SPIN) and p.pflags & PF_SPINNING then
@@ -936,30 +1124,38 @@ local function nextPose(p,mo,sprite)
     return SPR2_WALK,speed > 20*unit and 1 or (speed > 10*unit and 2 or (speed > 4*unit and 3 or 4))
 end
 
-frame("PostThinkFrame",function()
+-- now is the leveltime that PostThinkFrame sees for this tic. G_WriteGhostTic
+-- records Record Attack ghosts after ThinkFrame and before PostThinkFrame
+-- (p_tick.c:865-874 in SRB2), so pose there first, and again after the
+-- remaining hooks of the tic, which may change his state. A pose advances
+-- at most once a tic.
+local function pose(now)
     for p in players.iterate do
         local mo = p.mo
         if not mo or not mo.valid or mo.skin != "sonic32x" then continue end
         local group = poses[mo.state]
-        if group == nil or not leveltime or mo.sprite != SPR_PLAY or p.powers[pw_super] then
+        if group == nil or not now or mo.sprite != SPR_PLAY or p.powers[pw_super] then
             mo.x32pose = nil
             continue
         end
         local a = mo.x32pose
         if not a or a.group != group then
-            a = {group=group,sprite=group,frame=0,start=leveltime,
+            a = {group=group,sprite=group,frame=0,start=now,at=now,
                  due=states[mo.state].tics}
             if group == SPR2_SPIN then a.due = 1 end
             mo.x32pose = a
-        elseif (leveltime-a.start)*HZ/TICRATE >= a.due then
+        elseif a.at != now and (now-a.start)*HZ/TICRATE >= a.due then
             local sprite,hold = nextPose(p,mo,a.sprite)
             a.frame = sprite == a.sprite and (a.frame+1)%lengths[sprite] or 0
             a.sprite,a.due = sprite,a.due+hold
         end
+        a.at = now
         mo.sprite2 = a.sprite
         mo.frame = (mo.frame & ~FF_FRAMEMASK)|a.frame
     end
-end)
+end
+frame("ThinkFrame",function() pose(leveltime+1) end)
+frame("PostThinkFrame",function() pose(leveltime) end)
 
 -- P_MovePlayer leaves an afterimage on every tick of a homing attack, and
 -- with speed shoes above 20 units per tick (p_user.c:1306-1312). It is an

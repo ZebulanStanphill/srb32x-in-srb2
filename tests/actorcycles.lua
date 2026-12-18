@@ -340,14 +340,15 @@ function measure.stab(kind,r,def,now,old,tick,dx,dy)
     local back = abs(d-2*F) <= F/64 and fwd < 0
     local phase = r.phase
     if r.hurt and tick >= r.hurt and not r.healed then
-        -- S_FACESTABBER_PAIN holds frame A for TICRATE, then
-        -- A_FaceStabUnPain clears the flash.
+        -- S_FACESTABBER_PAIN holds frame A for TICRATE. Its countdown
+        -- starts the tick of the hit, so A_FaceStabUnPain clears the flash
+        -- as S_FACESTABBER_PAIN2 begins on the 29th tick after it.
         if tick == r.hurt then check(now.fret,"Facestabber pain flash") end
         if now.fret then
             check(not dx and not dy and now.frame == 0,"Facestabber moved in pain")
             return
         end
-        check(tick-r.hurt == 30,"Facestabber pain time "..(tick-r.hurt))
+        check(tick-r.hurt == 29,"Facestabber pain time "..(tick-r.hurt))
         check(r.mo.health == 1,"Facestabber health")
         r.healed,r.phase,phase = leveltime,nil,nil
     end
@@ -519,9 +520,14 @@ addHook("PostThinkFrame",function()
     player = mo and {x=mo.x,y=mo.y,z=mo.z}
     if leveltime != plan.finish then return end
     if plan == plans.MAPX5 then
-        -- A_TurretPower sets reactiontime 15. A_TurretFire shoots on 14 of
-        -- its 8-tic states and returns to the 90-tic S_TURRET on the 15th.
-        check(#shots == 14,"turret shot count "..#shots)
+        -- A map turret's first A_TurretFire finds reactiontime 0 and sets
+        -- 15 itself, so its first burst fires 15 shots, 8 ticks apart,
+        -- before the 90-tic S_TURRET (p_enemy.c:2237-2249). foes.lua checks
+        -- the later bursts. S_TURRET's first countdown is random
+        -- (p_mobj.c:728): a burst can start before Sonic arrives at tic 6
+        -- or end after the turret is destroyed at tic 230.
+        local cut = shots[1] and (shots[1] <= cart(6)+8 or shots[1]+14*8 > cart(230))
+        check(#shots == 15 or cut and #shots > 0 and #shots < 15,"turret shot count "..#shots)
         for i=2,#shots do check(shots[i]-shots[i-1] == 8,"turret shot spacing") end
         check(bursts == 8,"turret burst count "..bursts)
     elseif plan == plans.MAPX7 then

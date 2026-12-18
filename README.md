@@ -40,7 +40,7 @@ Earlier versions of the converter wrote one combined `SCL_SRB32X.pk3`. It now wr
 | MAP30 | MAPXT | Title backdrop |
 | Staff cards | MAPXC | Hidden credits sequence |
 
-As in the demo, Techno Hill Act 3 continues to Castle Eggman Act 1 only if you hold all six emeralds. Otherwise the game ends there with the eight 32X credits cards, and Castle Eggman also ends with them. Each card stays up as long as on the cartridge, 8 to 12 seconds. The last card flashes the emeralds you earned and dims the others. Collect all six for “GOT THEM ALL”. Afterward SRB2 runs its own credits, using the installed game’s list and music. Press Enter, Space, Escape or Backspace, the left or right mouse button or one of the first three controller buttons to skip them to SRB2’s results screen. The Extras menu still opens the regular SRB2 credits directly. Pick up tokens in the campaign to enter special stages. Each uses its own sphere quota and time limit from the ROM. After the sixth emerald, extra tokens are discarded to avoid a missing seventh map.
+As in the demo, Techno Hill Act 3 continues to Castle Eggman Act 1 only if you hold all six emeralds. Otherwise the game ends there with the eight 32X credits cards, and Castle Eggman also ends with them. Each card stays up as long as on the cartridge, 8 to 12 seconds. The last card flashes the emeralds you earned and dims the others. Collect all six for “GOT THEM ALL”. Afterward SRB2 runs its own credits, using the installed game’s list and music. Press Enter, Space, Escape or Backspace, the left or right mouse button or one of the first three controller buttons to skip them to SRB2’s results screen. The Extras menu still opens the regular SRB2 credits directly. Pick up tokens in the campaign to enter special stages. Each uses its own sphere quota and time limit from the ROM. After the sixth emerald, extra tokens are discarded on every map to avoid a missing seventh stage. Clearing Castle Eggman 1 awards the seventh emerald. Clear Greenflower 3 to unlock Record Attack, which lists the seven 32X acts.
 
 Both [Greenflower secrets](FEATURES.md#greenflower-secrets) work. Revisit Act 1 after the credits for the Castle Eggman shortcut. The hidden message in Act 2 is available from the start.
 
@@ -48,14 +48,14 @@ Both [Greenflower secrets](FEATURES.md#greenflower-secrets) work. Revisit Act 1 
 
 Use Python 3.10+, FFmpeg with `libvorbis` and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
 
-The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Only rebuilding the music needs these dependencies. Playing the add-on only requires SRB2.
+The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Every conversion needs both, since FFmpeg also decodes the sound effects, and the converter checks for them before it starts. Only `--inspect` works without them. Playing the add-ons only requires SRB2.
 
 ```sh
 python3 -m srb32x --inspect SRB32X_v0.2a.zip
 python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2
 ```
 
-The ROM has level-select pictures for the campaign acts only. `--engine` runs your SRB2 2.2.15 offscreen, with a temporary home directory and no window or sound, to photograph the six special stages from fixed cameras. It takes less than a minute and leaves your SRB2 settings and saves alone. On macOS, pass the executable inside the app bundle, such as `/Applications/Sonic Robo Blast 2.app/Contents/MacOS/srb2`. If `srb2.pk3` is not beside the executable or in the bundle’s Resources directory, add `--engine-data` with its directory. Without `--engine`, the level pack is otherwise the same, but the special stages have no thumbnails.
+The ROM has level-select pictures for the campaign acts only. `--engine` runs your SRB2 2.2.15 offscreen, with a temporary home directory and no window or sound, to photograph the six special stages from fixed cameras. It takes less than a minute and leaves your SRB2 settings and saves alone. On macOS, pass the app, such as `/Applications/Sonic Robo Blast 2.app`, or the executable inside it. If `srb2.pk3` is not beside the executable or in the bundle’s Resources directory, add `--engine-data` with its directory. The converter checks both before it starts. On macOS and Linux it also compiles a small library with the system C compiler, which keeps SRB2’s error box off the screen if the game fails to start. On macOS that takes Xcode or its Command Line Tools. Without a compiler, the converter warns and photographs the stages anyway. Without `--engine`, the level pack is otherwise the same, but the special stages have no thumbnails.
 
 For a smaller level pack, you can opt into Opus music if your copy of SRB2 supports it. This also requires FFmpeg’s `libopus` encoder. Use the default Vorbis pack for Windows or mixed-platform groups.
 
@@ -79,6 +79,8 @@ The pack includes the sky shader. Techno Hill’s enhanced gradients activate au
 
 The shader recognizes the two Techno Hill skies, including the one reused in Special Stage 2. It reconstructs the gradient from the cartridge’s scanline tables and leaves the clouds and scenery in place. Software, palette rendering, disabled custom shaders and unrecognized or blended textures keep the standard sky. Other add-ons can replace the same sky shader.
 
+With custom shaders on, the same shader also keeps each converted sky’s top color overhead in the sky dome, where SRB2 would otherwise repeat the ground below the horizon. SRB2’s own skies keep its standard mapping.
+
 ## Contributing
 
 See the [contributor guide](CONTRIBUTING.md) for the converter internals, demo capture instructions and [tests](CONTRIBUTING.md#tests).
@@ -87,6 +89,6 @@ See the [contributor guide](CONTRIBUTING.md) for the converter internals, demo c
 
 The [SRB32X team](https://www.ssntails.srb2.org/srb32x/) created the original 32X adaptation. All game content comes from the supplied archive. This is an unofficial converter.
 
-The enemy implementation follows the [cartridge actor and animation definitions](https://github.com/SSNTails/d32xr/blob/master/info.c), [enemy routines](https://github.com/SSNTails/d32xr/blob/master/p_enemy.c) and [contact rules](https://github.com/SSNTails/d32xr/blob/master/p_inter.c).
+The enemy implementation follows the [cartridge actor and animation definitions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c), [enemy routines](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c) and [contact rules](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c).
 
-The technical references include the [32X map record definitions](https://github.com/SSNTails/d32xr/blob/master/doomdata.h), [32X level loader](https://github.com/SSNTails/d32xr/blob/master/p_setup.c), [player behavior](https://github.com/SSNTails/d32xr/blob/master/p_user.c), [chase camera](https://github.com/SSNTails/d32xr/blob/master/p_camera.c), [WAD appender](https://github.com/dgrove727/srb32x-wad-appender), and SRB2's [PK3](https://www.wiki.srb2.org/wiki/PK3) and [level header](https://www.wiki.srb2.org/wiki/Level_header) documentation.
+The technical references include the [32X map record definitions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/doomdata.h), [32X level loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_setup.c), [player behavior](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c), [chase camera](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_camera.c), [WAD appender](https://github.com/dgrove727/srb32x-wad-appender), and SRB2's [PK3](https://www.wiki.srb2.org/wiki/PK3) and [level header](https://www.wiki.srb2.org/wiki/Level_header) documentation.

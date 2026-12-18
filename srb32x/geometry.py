@@ -5,9 +5,11 @@ from struct import iter_unpack, pack, pack_into, unpack_from, calcsize
 # 32X stores some SRB2 executor and scroller numbers in a single byte.
 LINE_TYPES = {
     0: 0, 9: 9, 48: 500, 53: 53, 54: 54, 55: 55, 60: 60, 61: 61, 62: 62,
-    # The 32X overhang retains the receiving sector's light.
-    100: 101, 101: 0, 105: 105, 120: 120, 160: 160, 170: 170,
-    178: 178, 179: 179, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
+    # The 32X overhang retains the receiving sector's light. P_SpawnSpecials
+    # treats 170 exactly as 100 and never reads the SF_CRUMBLE it gives 178
+    # and 179, so those only bob in water like 160 (p_spec.c:1741-1809).
+    100: 101, 101: 0, 105: 105, 120: 120, 160: 160, 170: 101,
+    178: 160, 179: 160, 190: 190, 200: 200, 215: 443, 218: 403, 219: 404, 220: 405,
     221: 443, 222: 407, 230: 300, 231: 301, 232: 302, 249: 0, 250: 510, 251: 510,
     254: 0,  # Slide collision handled by world.lua, not an SRB2 bustable FOF.
 }
@@ -25,10 +27,19 @@ INACTIVE_LINES = {
 # Special Stage 6 surrounds most of its spheres with a type 7 floor.
 # A tag no sector uses, for the idle thinkers below.
 IDLE_TAG = 32767
+# Tags for 3D floors that need a wall texture per target (fof_sides).
+FOF_TAG = 32000
 FOF_LINES = {100, 105, 160, 170, 178, 179, 190}
 AMBUSH = 8
 FLOATING_ITEMS = {300, 312, 1706}  # ring, token, blue sphere
 HORIZONTAL_SPRINGS = {558, 559}
+# The thing flags the cartridge reads (its p_mobj.c:681-699, p_setup.c:376-379):
+# Ambush on the Robohood and the Egg Guard, which also takes Extra and
+# Special as its facing, and Ambush and Special on mace and chain points.
+# SRB2's binary loader reads flags on many other types, such as the extra
+# 22.5 degree turn Ambush gives a diagonal spring (SRB2 p_setup.c:6703-6706,
+# p_mobj.c:13352-13356), so clear the flags on every other type.
+THING_FLAGS = {117: AMBUSH, 119: AMBUSH | 5, 1104: AMBUSH | 4, 1105: AMBUSH | 4, 1107: AMBUSH | 4}
 SECTOR_TYPES = {0: 0, 1: 0x2000, 2: 0x2000, 4: 4, 6: 7, 7: 0, 13: 0, 64: 64, 80: 80, 255: 0}
 # The cartridge is built with SIMPLELIGHT. Walls, flats and sprites use
 # colormap row (255-light)>>4 at any distance (r_local.h HWLIGHT), and
@@ -148,6 +159,68 @@ def active_things(slot, parts):
     return [thing for thing in records(parts, "THINGS", "<hhHHH") if (thing[3] & 4095) not in skipped]
 
 
+def fof_sides(vertices, lines, flags, sides, textures, sectors):
+    """The wall texture the cartridge shows on the sides of each 3D floor.
+
+    Returns {line: {target sector: texture}} for the 3D floor lines whose
+    own middle texture differs. P_SpawnSpecials gives each target one
+    control sector, and each control sector the last line naming it
+    (p_spec.c:1735-1809). R_WallEarlyPrep draws that line's middle texture
+    on the sides (r_phase1.c:381-400). For 160 and for 100 and 170 with
+    ML_BLOCKMONSTERS, it draws no sides at all. R_FakeFlat instead raises
+    the target's floor to the top of the 3D floor while the view is above
+    its middle, or lowers its ceiling to the bottom (r_phase1.c:695-740),
+    so the neighbors' lower or upper textures show. SRB2 draws one texture
+    on every side, so take the lower texture that covers the most length,
+    or the upper one where no lower texture shows."""
+    found, last = {}, {}
+    for i, ((_, _, front, _), (bits, code, tag)) in enumerate(zip(lines, flags)):
+        if code not in FOF_LINES or not tag:
+            continue
+        targets = [n for n, sec in enumerate(sectors) if sec[-1] == tag]
+        if targets:
+            control = sides[front][0]
+            last[control] = i
+            swap = code == 160 or code in (100, 170) and bits & 2
+            found[i] = (control, swap, targets)
+    raised = {t: sectors[c][:2] for c, swap, targets in found.values() if swap for t in targets}
+    choice = {}
+    for i, (control, swap, targets) in found.items():
+        own = textures[sides[lines[i][2]][1]][1]
+        wanted = {}
+        for target in targets:
+            if not swap:
+                wanted[target] = textures[sides[lines[last[control]][2]][1]][1]
+                continue
+            bottom, top = sectors[control][:2]
+            lower, upper = {}, {}
+            for a, b, front, back in lines:
+                if back == 65535 or sides[front][0] == sides[back][0]:
+                    continue
+                if target == sides[front][0]:
+                    near = back
+                elif target == sides[back][0]:
+                    near = front
+                else:
+                    continue
+                sector = sides[near][0]
+                floor, ceiling = sectors[sector][:2]
+                if sector in raised:
+                    floor, ceiling = raised[sector][1], raised[sector][0]
+                length = math.dist(vertices[a], vertices[b])
+                high, _, low = textures[sides[near][1]]
+                if top > floor:
+                    lower[low] = lower.get(low, 0) + length
+                if bottom < ceiling:
+                    upper[high] = upper.get(high, 0) + length
+            shown = lower or upper
+            # Dictionaries keep the first line's texture first among equals.
+            wanted[target] = max(shown, key=shown.get) if shown else own
+        if any(tex != own for tex in wanted.values()):
+            choice[i] = wanted
+    return choice
+
+
 def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None,
                 scrollers=None, conveyors=None, movers=None):
     def translate(table, kind, code):
@@ -181,16 +254,18 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         elif thing_type in FLOATING_ITEMS:
             # p_mobj.c floats rings, tokens and spheres 24 units only when
             # their Z is 0. SRB2's binary format floats them when Ambush is set.
-            options = (options & ~AMBUSH) | (AMBUSH if not options >> 4 else 0)
+            options = (options & ~15) | (AMBUSH if not options >> 4 else 0)
         elif thing_type in HORIZONTAL_SPRINGS:
             # The cartridge never raises these. SRB2 adds 16 with Ambush.
-            options &= ~AMBUSH
+            options &= ~15
+        else:
+            options &= ~15 | THING_FLAGS.get(thing_type, 0)
         thing_data += pack("<hhHHH", x, y, angle, kind, options)
 
     linedefs = bytearray()
     inactive = INACTIVE_LINES.get(slot, ())
     actions = {}
-    executors, triggers = [], []
+    executors, triggers, chain_lines = [], [], []
     windowsides = {}
     water = {}
     adjacent = [set() for _ in sectors]
@@ -227,6 +302,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
     scripted = set()
     fof_controls = {sides[front][0] for (_, _, front, _), (_, code, _) in zip(lines, flags)
                     if code in FOF_LINES}
+    fof_walls = fof_sides(vertices, lines, flags, sides, textures, sectors)
+    split_fofs = []
     for i, ((a, b, front, back), (bits, code, tag)) in enumerate(zip(lines, flags)):
         special = None
         # Discard renderer culling flags, restore two-sided bit from geometry.
@@ -331,6 +408,21 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             floor = min((s[0] for s in sectors if s[-1] == tag), default=sectors[control][0])
             if floor < sectors[control][0]:
                 sectors[control] = (floor, *sectors[control][1:])
+            # The 32X ripples every span of flats 9-30 (r_main.c IsWavyFlat,
+            # r_phase7.c R_MapPlane). SRB2 ripples 3D floor planes, and
+            # binary water lines need ML_WRAPMIDTEX for it. On two-sided
+            # lines that flag also reads a repeat count from the x offset.
+            offsets = [signed12(sides[s][3]) for s in (front, back) if s != 65535]
+            if 9 <= sectors[control][3] <= 30 and all(0 <= x < 2048 for x in offsets):
+                bits |= 1024
+        if code == 160 and sides[front][0] not in water:
+            # R_FakeFlat keeps the target's own light on both sides of a
+            # swapped platform (r_phase1.c:709-745). SRB2's bobbing 3D
+            # floor casts its control sector's light below it instead.
+            control = sides[front][0]
+            lights = {s[4] for s in sectors if s[-1] == tag}
+            if len(lights) == 1:
+                sectors[control] = (*sectors[control][:4], *lights, *sectors[control][5:])
         if code == 249:
             # T_ScrollTex moves the front texture by the tagged sector's
             # floor and ceiling heights every tick. world.lua runs it.
@@ -372,9 +464,32 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             if back != 65535:
                 raise ValueError(f"{slot}: executor line {i} is two-sided")
             executors.append((a, b, tag, front, code))
+            if code == 215:
+                # lifts.lua drops the turret block's planes.
+                scripted.update(n for n, sec in enumerate(sectors) if sec[-1] == tag)
+            code = 0
+        if code == 9:
+            # SRB2 also clears both sidedefs of a mace parameter line, and
+            # Castle Eggman shares them with walls that show texture 0.
+            chain_lines.append((a, b, bits, tag, front, back))
             code = 0
         if 230 <= code <= 239:
             triggers.append((i, sides[front][0]))
+        if i in fof_walls:
+            # Show the cartridge's side texture (fof_sides). One wall for
+            # every target fits in a copy of the line's own sidedef.
+            groups = {}
+            for target, texture in fof_walls[i].items():
+                groups.setdefault(texture, []).append(target)
+            top, _, bottom = textures[sides[front][1]]
+            if len(groups) == 1:
+                texture, = groups
+                actions[len(sides)] = (walls[top], walls[bottom], walls[texture])
+                sides.append(sides[front])
+                front = len(sides) - 1
+            else:
+                split_fofs.append((a, b, bits, code, front, groups))
+                code = 0
         action = 0 if code in inactive else translate(LINE_TYPES, "line", code)
         if special is not None:
             action = special
@@ -399,6 +514,31 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         linedefs += pack("<7H", a, b, 1, 41, 0, len(sides), 65535)
         actions[len(sides)] = (b"-", b"-", b"-")
         sides.append(sides[lines[i][2+side]])
+    # Different walls need a 3D floor of their own for each group of
+    # targets. Line special 97 gives each target one more tag for it.
+    # The tag line runs along one of the target's own boundary lines, with
+    # the target on both sides, like the idle thinker lines below.
+    extra_tags = iter(range(FOF_TAG, IDLE_TAG))
+    for a, b, bits, code, front, groups in split_fofs:
+        top, _, bottom = textures[sides[front][1]]
+        for texture, targets in groups.items():
+            tag = next(extra_tags)
+            linedefs += pack("<7H", a, b, bits, translate(LINE_TYPES, "line", code), tag, len(sides), 65535)
+            actions[len(sides)] = (walls[top], walls[bottom], walls[texture])
+            sides.append(sides[front])
+            for n in targets:
+                u, v = next((u, v) for u, v, f, k in lines
+                            if sides[f][0] == n or k != 65535 and sides[k][0] == n)
+                linedefs += pack("<7H", u, v, 4, 97, tag, len(sides), len(sides) + 1)
+                for _ in range(2):
+                    actions[len(sides)] = (b"-", b"-", b"-")
+                    sides.append((n, 0, 0, 0))
+    for a, b, bits, tag, front, back in chain_lines:
+        linedefs += pack("<7H", a, b, bits, 9, tag, len(sides), 65535 if back == 65535 else len(sides)+1)
+        for side in (front, back):
+            if side != 65535:
+                actions[len(sides)] = (b"-", b"-", b"-")
+                sides.append(sides[side])
     for a, b, tag, front, code in executors:
         linedefs += pack("<7H", a, b, 0, 443, tag, len(sides), 65535)
         actions[len(sides)] = (b"X32DROP" if code == 215 else b"X32FOCUS", b"-", b"-")
@@ -447,13 +587,41 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         actions[len(sides)] = (tint, fade, b"-")
         sides.append(sides[front])
 
+    # R_WallEarlyPrep draws a two-sided middle only above texture 0
+    # (r_phase1.c:353). Water control lines (120) draw no sides on the
+    # cartridge, which uses them for R_FakeFlat, and SRB2 draws no wall on
+    # a horizon line (41). Leave texture 0 off those middles. A sidedef
+    # that a textured one-sided wall shares gets a blank copy.
+    blank, solid = set(), set()
+    for start in range(0, len(linedefs), 14):
+        *_, action, _, front, back = unpack_from("<7H", linedefs, start)
+        if back != 65535:
+            blank.update((front, back))
+        elif action in (41, 120):
+            blank.add(front)
+        else:
+            solid.add(front)
+    copies = {n: None for n in blank & solid if n not in actions and not textures[sides[n][1]][1]}
+    for start in range(0, len(linedefs), 14):
+        line = list(unpack_from("<7H", linedefs, start))
+        ends = (5, 6) if line[6] != 65535 else (5,) if line[3] in (41, 120) else ()
+        for end in ends:
+            if line[end] in copies:
+                if copies[line[end]] is None:
+                    copies[line[end]] = len(sides)
+                    sides.append(sides[line[end]])
+                line[end] = copies[line[end]]
+        pack_into("<7H", linedefs, start, *line)
+    blank = (blank - solid) | set(copies.values())
+
     sidedefs = bytearray()
     for i, (sector, index, low_y, xy) in enumerate(sides):
         if sector >= len(sectors) or index >= len(textures):
             raise ValueError("invalid sidedef sector or texture tuple")
         top, mid, bottom = textures[index]
         x, y = signed12(xy), signed12((xy >> 12) << 8 | low_y)
-        names = actions[i] if i in actions else (walls[top], walls[bottom], walls[mid])
+        middle = b"-" if i in blank and not mid else walls[mid]
+        names = actions[i] if i in actions else (walls[top], walls[bottom], middle)
         sidedefs += pack("<hh8s8s8sH", x, y, *names, sector)
 
     sector_data = bytearray()

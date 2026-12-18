@@ -23,6 +23,15 @@ local function live(mo)
     return mo and mo.valid and mo.health > 0
 end
 
+-- p_sight.c:392-398 P_CheckSights2 marks MF2_SEETARGET only for a target
+-- within 2048 units on each axis and in sight. P_LookForPlayers
+-- (p_enemy.c:309) and the attack range checks (p_enemy.c:39, 66) need it.
+local SIGHT = 2048*F
+local function sees(mo, t)
+    return not (mo.x > t.x+SIGHT or mo.x < t.x-SIGHT or mo.y > t.y+SIGHT or mo.y < t.y-SIGHT)
+        and P_CheckSight(mo,t)
+end
+
 local function look(mo, limit, around)
     for p in players.iterate do
         local t = p.mo
@@ -30,7 +39,7 @@ local function look(mo, limit, around)
         local d = distance(mo,t)
         if limit and (d > limit or abs(t.z-mo.z) > limit) then continue end
         if not around and d > 70*F and cos(facing(mo,t)-mo.angle) < 0 then continue end
-        if P_CheckSight(mo,t) then
+        if sees(mo,t) then
             mo.target = t
             return true
         end
@@ -40,15 +49,22 @@ end
 -- p_enemy.c:95 P_Move steps diagonals by 47000/65536 of a unit per axis
 -- for each point of speed. SRB2's table uses 46341.
 local diagonals = {[1]={1,1},[3]={-1,1},[5]={-1,-1},[7]={1,-1}}
+-- After a successful step the cartridge puts a walker on the floor
+-- (p_enemy.c:132-133). SRB2 lets one that is in the air fall.
 local function step(mo, speed)
     local d = diagonals[mo.movedir]
-    if not d or not mo.health then return P_Move(mo,speed) end
-    if P_TryMove(mo,mo.x+d[1]*speed*47000,mo.y+d[2]*speed*47000,false) then
+    local moved
+    if not d or not mo.health then
+        moved = P_Move(mo,speed)
+    elseif P_TryMove(mo,mo.x+d[1]*speed*47000,mo.y+d[2]*speed*47000,false) then
         mo.flags2 = $ & ~MF2_INFLOAT
-        return true
+        moved = true
+    else
+        -- Let a blocked floater rise or sink as P_Move does.
+        return mo.valid and mo.flags & MF_FLOAT != 0 and P_Move(mo,speed)
     end
-    -- Let a blocked floater rise or sink as P_Move does.
-    return mo.valid and mo.flags & MF_FLOAT != 0 and P_Move(mo,speed)
+    if moved and mo.valid and mo.flags & MF_FLOAT == 0 then mo.z = mo.floorz end
+    return moved
 end
 
 -- SRB2's P_NewChaseDir takes a first step at the PC enemy's speed.
@@ -84,11 +100,15 @@ local function turn(mo, speed)
     if not try(back) then mo.movedir = 8 end
 end
 
-local function chase(mo, speed)
+local function face(mo)
     if mo.movedir < 8 then
         local delta = mo.movedir*ANGLE_45 - mo.angle
         mo.angle = $ + min(ANGLE_45,max(-ANGLE_45,delta))
     end
+end
+
+local function chase(mo, speed)
+    face(mo)
     mo.movecount = $-1
     if mo.movecount < 0 or mo.movedir >= 8 or not step(mo,speed) then
         turn(mo,speed)
@@ -159,12 +179,78 @@ local function buzz(mo, s)
     end
 end
 
+-- info.c S_DETONEXPLODE calls A_MineExplode (p_enemy.c:620-639): the
+-- death sound, a 32-unit blast, a centre explosion with a second sound and
+-- eight more within 63 units. The Deton itself plays out the explosion
+-- frames and is gone, so nothing of it remains to chase or explode again.
+local function mineExplode(mo)
+    P_RadiusAttack(mo,mo,32*F)
+    local blast = P_SpawnMobjFromMobj(mo,0,0,0,MT_SONIC3KBOSSEXPLODE)
+    S_StartSound(blast,sfx_s3kb4)
+    S_StartSound(blast,sfx_s3k6c)
+    for i=1,8 do
+        P_SpawnMobjFromMobj(mo,P_RandomRange(-63,63)*F,P_RandomRange(-63,63)*F,
+            P_RandomRange(-63,63)*F,MT_SONIC3KBOSSEXPLODE)
+    end
+    P_RemoveMobj(mo)
+end
+
+-- A_DetonChase (p_enemy.c:2279-2312) makes the Deton an MF2_MISSILE. The
+-- cartridge moves it first each tick (p_base.c:417-476 P_XYMovement, then
+-- 481-583 P_ZMovement), with the momentum the last chase set. A blocked
+-- step, the floor or the ceiling sets a missile's late call: L_MissileHit
+-- or P_ExplodeMissile (p_enemy.c:2314-2328, p_mobj.c:237-249) puts it in
+-- S_DETONEXPLODE. Its momentum is stored doubled, as it moves.
+local function detonMove(mo)
+    local z = mo.z
+    if mo.momx or mo.momy then
+        local xleft, yleft = mo.momx & ~7, mo.momy & ~7
+        local xuse, yuse = xleft, yleft
+        -- MAXMOVE, 30 units
+        while abs(xuse) > 30*F or abs(yuse) > 30*F do
+            xuse, yuse = $/2, $/2
+        end
+        for i=1,16 do
+            if not (xleft or yleft) then break end
+            xleft, yleft = $-xuse, $-yuse
+            local moved = P_TryMove(mo,mo.x+xuse,mo.y+yuse,true)
+            if not mo.valid then return false end
+            if not moved then
+                mineExplode(mo)
+                return false
+            end
+        end
+    end
+    -- SRB2 lifts a missile onto a step of up to 24 units. The cartridge
+    -- leaves it below the new floor, so P_ZMovement explodes it.
+    if mo.z != z or mo.z != mo.floorz or mo.momz then
+        mo.z = z+mo.momz
+        if not mo.valid then return false end
+        if mo.z <= mo.floorz or mo.z+mo.height > mo.ceilingz then
+            mineExplode(mo)
+            return false
+        end
+    end
+    return true
+end
+
+-- A chasing Deton hits only what the cartridge makes solid: players other
+-- than its target and monitors (p_base.c:95-146, info.c MF_SOLID). It
+-- passes through its target as a missile passes its shooter and explodes
+-- within 16 units of it (A_DetonChase). SRB2 would also hit other robots.
+addHook("MobjMoveCollide",function(mo,thing)
+    if campaign() and mo.x32 and mo.x32.chasing
+    and (thing == mo.target or not (thing.player or thing.flags & MF_MONITOR)) then return false end
+end,MT_DETON)
+
 local function deton(mo, s)
     if s.wait then return end
     if not live(mo.target) then
         if not look(mo) then s.wait = 30 return end
         S_StartSound(mo, sfx_s3k86)
     end
+    if s.chasing and not detonMove(mo) then return true end
+    s.chasing = true
     local d = distance(mo,mo.target)
     local dz = mo.target.z-mo.z
     local pitch = R_PointToAngle2(0,0,d,dz)
@@ -176,42 +262,100 @@ local function deton(mo, s)
         S_StartSound(mo,sfx_deton)
     end
     if d < 16*F then
-        -- A_MineExplode adds a centre blast and a second sound to the ring.
-        P_RadiusAttack(mo,mo,32*F)
-        local blast = P_SpawnMobjFromMobj(mo,0,0,0,MT_SONIC3KBOSSEXPLODE)
-        S_StartSound(blast,sfx_s3kb4)
-        S_StartSound(blast,sfx_s3k6c)
-        for i=1,8 do
-            P_SpawnMobjFromMobj(mo,P_RandomRange(-63,63)*F,P_RandomRange(-63,63)*F,
-                P_RandomRange(-63,63)*F,MT_SONIC3KBOSSEXPLODE)
-        end
-        P_RemoveMobj(mo)
+        mineExplode(mo)
         return true
+    end
+    -- Skip SRB2's own missile movement, which explodes it its own way.
+    return true
+end
+
+-- p_maputl.c:142-166 FixedSqrt reads its argument as unsigned.
+local function below(a, b)
+    if (a < 0) == (b < 0) then return a < b end
+    return a >= 0
+end
+local function cartSqrt(x)
+    local root, hi, lo = 0, 0, x
+    for i=0,23 do
+        hi = (hi<<2)|(lo>>30)
+        lo = lo<<2
+        root = root<<1
+        local test = (root<<1)+1
+        if not below(hi,test) then
+            hi = $-test
+            root = $+1
+        end
+    end
+    return root
+end
+-- The SH-2 divider saturates on overflow (sh2_fixed.s:38-50).
+local function cartDiv(a, b)
+    if b == 0 then return a < 0 and INT32_MIN or INT32_MAX end
+    return FixedDiv(a,b)
+end
+
+-- p_mobj.c:796-822 P_SpawnMissile aims 32 units above the shooter along
+-- the line to the target. FV3_Normalize (p_maputl.c:169-183) keeps each
+-- 16.16 square in 32 bits, so beyond about 181 units the length wraps:
+-- the shot still heads straight for its target, at a speed that depends
+-- on the distance. The climb is doubled (p_mobj.c:817).
+-- P_CheckMissileSpawn (p_mobj.c:776-785) then moves it half a tick ahead
+-- and explodes it if it cannot stand there. The horizontal momentum is
+-- stored doubled, as the cartridge moves it.
+local function half(v) return (v-(v & 1))/2 end
+local function spawnMissile(source, dest, kind, speed)
+    local th = P_SpawnMobj(source.x,source.y,source.z+32*F,kind)
+    if not (th and th.valid) then return end
+    th.target, th.angle = source, facing(source,dest)
+    local dx, dy, dz = dest.x-th.x, dest.y-th.y, dest.z-th.z
+    local m = cartSqrt(FixedMul(dx,dx)+FixedMul(dy,dy)+FixedMul(dz,dz))
+    local mx = FixedMul(cartDiv(dx,m),speed)
+    local my = FixedMul(cartDiv(dy,m),speed)
+    th.momz = 2*FixedMul(cartDiv(dz,m),speed)
+    th.momx, th.momy = 2*mx, 2*my
+    th.z = $+half(th.momz)
+    if not P_TryMove(th,th.x+half(mx),th.y+half(my),true) then
+        if th.valid then P_ExplodeMissile(th) end
+        return
+    end
+    return th.valid and th
+end
+
+-- p_enemy.c:2212-2277: A_TurretPower and A_TurretFire pick the first live
+-- player within 2048 units.
+local function inRange(mo)
+    for p in players.iterate do
+        if live(p.mo) and not p.spectator and distance(mo,p.mo) < 2048*F then return p.mo end
     end
 end
 
+-- S_TURRET waits 90 ticks and calls A_TurretPower as it begins. Each
+-- S_TURRETFIRE lasts 8 and calls A_TurretFire. A map turret starts its
+-- S_TURRET without the action, after 1 to 90 ticks (p_mobj.c:728), with
+-- reactiontime 0 (p_mobj.c:331). A_TurretFire sets 15 when it finds 0
+-- and returns to S_TURRET when its countdown reaches 0, so that burst
+-- fires 15 shots. A_TurretPower plays the power-up sound and sets 15 only
+-- with a player in range, which leaves 14 shots. Without one, the next
+-- burst starts from 0 again.
 local function turret(mo, s)
     if s.wait then return true end
-    if not s.burst then
-        s.burst, s.wait = 14, 90
-        for p in players.iterate do
-            if live(p.mo) and not p.spectator and distance(mo,p.mo) < 2048*F then
+    if s.react > 0 then
+        s.react = $-1
+        if s.react == 0 then
+            s.wait = 90
+            if inRange(mo) then
                 S_StartSound(mo,sfx_trpowr)
-                break
+                s.react = 15
             end
+            return true
         end
-    else
-        s.burst, s.wait = s.burst-1, 8
-        for p in players.iterate do
-            if not live(p.mo) or p.spectator or distance(mo,p.mo) >= 2048*F then continue end
-            local shot = P_SpawnMobjFromMobj(mo,0,0,32*F,MT_TURRETLASER)
-            shot.target = mo
-            -- p_mobj.c:817 doubles the climb to match the doubled step.
-            aim(shot,p.mo,10*F)
-            shot.momz = $*2
-            S_StartSound(mo,sfx_trfire)
-            break
-        end
+    end
+    if s.react == 0 then s.react = 15 end
+    s.wait = 8
+    local t = inRange(mo)
+    if t then
+        spawnMissile(mo,t,MT_TURRETLASER,10*F)
+        S_StartSound(mo,sfx_trfire)
     end
     return true -- suppress SRB2's independent rapid-fire thinker
 end
@@ -232,12 +376,17 @@ local function hood(mo, s)
     if s.aiming then
         s.aiming, s.wait = false,20
         mo.angle = facing(mo,t)
-        local arrow = P_SpawnMobjFromMobj(mo,0,0,32*F,MT_ARROW)
-        arrow.target, arrow.angle = mo,mo.angle
-        arrow.momx = FixedMul(FixedDiv(t.x-mo.x,d),16*F)
-        arrow.momy = FixedMul(FixedDiv(t.y-mo.y,d),16*F)
+        local arrow = spawnMissile(mo,t,MT_ARROW,16*F)
+        if not arrow then return end
+        -- p_enemy.c:1745-1764 P_ParabolicMove from the arrow's position
+        -- at 16 units against half a unit of gravity.
+        local dx, dy = t.x-arrow.x, t.y-arrow.y
+        local dh = max(1,P_AproxDistance(dx,dy))
+        arrow.momx = FixedMul(FixedDiv(dx,dh),16*F)
+        arrow.momy = FixedMul(FixedDiv(dy,dh),16*F)
         double(arrow)
-        arrow.momz = d/64 + FixedDiv(t.z-arrow.z,d/16)
+        dh = max(1,FixedDiv(FixedMul(dh,F/2),16*F))
+        arrow.momz = (dh>>1) + FixedDiv(t.z-arrow.z,dh<<1)
         return
     end
     s.frame = 0
@@ -248,11 +397,17 @@ local function hood(mo, s)
         double(mo)
         return
     end
-    mo.angle = $ + (facing(mo,t)-mo.angle)/2
-    s.cooldown = max(0,$-1)
-    if not s.cooldown and d < 3072*F then
-        s.cooldown, s.aiming, s.frame, s.wait = 30,true,2,30
-        S_StartSound(mo,sfx_x324a)
+    -- p_enemy.c:1840-1853 adds the halves of the two signed angles, so a
+    -- turn across the back of the circle goes the long way round.
+    mo.angle = mo.angle/2 + facing(mo,t)/2
+    -- The countdown restarts at 30 whether or not the target is in range.
+    s.cooldown = $-1
+    if s.cooldown <= 0 then
+        s.cooldown = 30
+        if d < 3072*F then
+            s.aiming, s.frame, s.wait = true,2,30
+            S_StartSound(mo,sfx_x324a)
+        end
     end
 end
 
@@ -316,11 +471,14 @@ local function stab(mo,s)
         s.hp, s.phase, s.wait = mo.health,"hurt",30
         s.frame, s.speed = 0,0
     end
-    if s.wait then return end
-    if s.phase == "hurt" then
-        mo.flags2 = $ & ~MF2_FRET
-        s.phase = nil
+    if s.wait then
+        -- A_FaceStabUnPain clears the flash as the one-tick
+        -- S_FACESTABBER_PAIN2 begins, a tick before the Facestabber acts
+        -- again (info.c:258-259, p_enemy.c:2026-2029).
+        if s.phase == "hurt" and s.wait == 1 then mo.flags2 = $ & ~MF2_FRET end
+        return
     end
+    if s.phase == "hurt" then s.phase = nil end
     if not live(mo.target) and not look(mo,1024*F,true) then
         s.frame, s.phase = 0,nil
         return
@@ -360,7 +518,7 @@ local function stab(mo,s)
                 s.phase, s.frame = nil,0
             end
         end
-    elseif not mo.movecount and P_CheckSight(mo,mo.target)
+    elseif not mo.movecount and sees(mo,mo.target)
     and P_RandomByte() >= min(200,distance(mo,mo.target)/F-64) then
         s.phase, s.frame = "rev",0
         rev(mo,s)
@@ -398,10 +556,12 @@ addHook("MobjDeath",function(mo)
 end,MT_FACESTABBER)
 
 -- Contacts use the player's pre-movement position and the full
--- forward half-plane, independently of the narrower charge cone.
+-- forward half-plane, independently of the narrower charge cone. Only
+-- S_FACESTABBER_CHARGE3, the hurl, protects it (p_inter.c:316-327), not
+-- the aiming tick before it.
 addHook("PlayerCanDamage",function(p,mo)
     if mo and mo.valid and mo.type == MT_FACESTABBER and mo.x32
-    and mo.x32.phase == "charge" and p.mo
+    and mo.x32.phase == "charge" and mo.x32.frame == 2 and p.mo
     and cos(R_PointToAngle2(mo.x,mo.y,p.mo.x-p.mo.momx,p.mo.y-p.mo.momy)-mo.angle) > 0 then
         return false
     end
@@ -429,25 +589,60 @@ local function centerBeam(index, offset, after)
 end
 local panic = centerBeam(1,0,centerBeam(2,8,centerBeam(3,0,S_EGGMOBILE_ROFL)))
 
+-- p_enemy.c:309-331: P_LookForPlayers without a target in sight hands
+-- the target to the next player in the game and fails.
+local function nextPlayer(mo)
+    local first, after, pick
+    for p in players.iterate do
+        local t = p.mo
+        if p.spectator or not (t and t.valid) then continue end
+        if not first then first = t end
+        if after and not pick then pick = t end
+        if t == mo.target then after = true end
+    end
+    mo.target = pick or first
+end
+
+-- p_base.c:652-664 P_Boss1Thinker: without a shootable target the boss
+-- takes the next player at once (P_LookForPlayers cannot see before it has
+-- a target) and waits for the next tick. Then A_Boss1Chase, p_enemy.c
+-- 1209-1277, with reactiontime from 0 (p_mobj.c:331): turn, and pick a
+-- new direction on the tick after every attack (MF2_JUSTATTACKED).
 local function mobile(mo,s)
     if mo.state != S_EGGMOBILE_STND then return end
     mo.tics = -1
-    if not live(mo.target) or not mo.target.player then
-        if not look(mo,nil,true) then return end
+    local t = mo.target
+    if not (t and t.valid and t.player and t.flags & MF_SHOOTABLE) then
+        nextPlayer(mo)
+        return
     end
-    if mo.z < mo.floorz+33*F then mo.z = mo.floorz+33*F end
-    s.cooldown = max(0,$-1)
     if s.age <= 5 then mo.movecount = 60 end
-    if not mo.movecount and not s.cooldown and distance(mo,mo.target) <= 768*F then
+    s.cooldown = max(0,$-1)
+    if mo.z < mo.floorz+33*F then mo.z = mo.floorz+33*F end
+    face(mo)
+    if s.attacked then
+        s.attacked = nil
+        turn(mo,4)
+    elseif not mo.movecount and not s.cooldown and distance(mo,t) <= 768*F then
         if mo.health <= 3 then
             mo.state = panic
         else
-            mo.state = (P_RandomByte() & 1) and S_EGGMOBILE_LATK1 or S_EGGMOBILE_RATK1
+            mo.state = (P_RandomByte() & 1) and S_EGGMOBILE_RATK1 or S_EGGMOBILE_LATK1
         end
-        s.cooldown, mo.movecount = 60,1
+        s.attacked, s.cooldown = true,60
     else
-        chase(mo,4)
+        mo.movecount = $-1
+        if mo.movecount < 0 or mo.movedir >= 8 or not step(mo,4) then turn(mo,4) end
     end
+end
+
+-- S_EGGMOBILE_STND lasts one tick, so the cartridge runs A_Boss1Chase as
+-- each tick's state countdown re-enters it, including the countdown that
+-- ends a pain dash or an attack (p_base.c:1056-1066). mobile() runs it on
+-- later ticks. Run it, not SRB2's own chase, on the tick of the change.
+function A_Boss1Chase(actor,var1,var2)
+    if not (campaign() and actor.type == MT_EGGMOBILE and actor.x32) then return super(actor,var1,var2) end
+    mobile(actor,actor.x32)
 end
 
 -- p_base.c P_MobjThinker for objects that SRB2 would otherwise move with
@@ -848,8 +1043,14 @@ addHook("BossThinker",function(mo)
             end
         end
         if s.cx == nil then return end
-        s.direction, s.reverse = -1,8
+        -- A_Boss2Chase (p_enemy.c:1452-1466) turns movecount 0 into -1
+        -- and decrements reactiontime, an unsigned char that starts at 0
+        -- (p_mobj.c:331), so the first reversal comes on the 256th tick.
+        s.direction, s.reverse = -1,256
     end
+    -- A_Boss2TakeDamage (p_enemy.c:1586-1590) sets reactiontime 1, so the
+    -- orbit also reverses on the first tick after each hit.
+    if s.hp != mo.health then s.hp, s.reverse = mo.health,1 end
     s.reverse = $-1
     if not s.reverse then
         s.reverse, s.direction = max(60,P_RandomByte()),-s.direction
@@ -878,7 +1079,36 @@ end,MT_JETFUME1)
 
 -- Contact and damage can change states after an actor has already
 -- thought. Select the final artwork once all contacts have run.
-local pending = {}
+local pending, natives = {}, {}
+
+-- p_base.c:631-646: each tick of the dash leaves an opaque copy of the
+-- pilot's state and the vehicle, MT_GHOSTs that p_base.c:917-937 removes
+-- when their reactiontime of 12 runs out. A new one counts its first tick
+-- at once, so each shows for 11 ticks. The pack's boss frames already
+-- combine pilot and vehicle. SRB2's own fading ghosts are removed.
+addHook("MobjSpawn",function(mo)
+    if campaign() then natives[#natives+1] = mo end
+end,MT_GHOST)
+local function afterimages(mo)
+    local s = mo.x32
+    if not s or mo.x32thought != leveltime-1 then return end
+    local list = s.ghosts or {}
+    s.ghosts = list
+    for i=#list,1,-1 do
+        local g = list[i]
+        if g.valid then g.x32life = $-1 end
+        if not (g.valid and g.x32life > 0) then
+            if g.valid then P_RemoveMobj(g) end
+            table.remove(list,i)
+        end
+    end
+    if not mo.x32dash then return end
+    local g = P_SpawnMobj(mo.x,mo.y,mo.z,MT_THOK)
+    if not (g and g.valid) then return end
+    g.sprite, g.frame, g.angle, g.tics, g.fuse = mo.sprite, mo.frame, mo.angle, -1, 0
+    g.x32life = 11
+    list[#list+1] = g
+end
 local function bossFrame(mo)
     local first = mo.type == MT_EGGMOBILE
     if mo.state == S_EGGMOBILE2_PAIN2 then
@@ -897,6 +1127,43 @@ local function bossFrame(mo)
     mo.sprite = first and SPR_XGGM or SPR_XGGN
     local frame = min(mo.frame & FF_FRAMEMASK, first and 21 or 6)
     mo.frame = ($ & ~FF_FRAMEMASK) | frame
+end
+
+-- p_enemy.c:965-980 P_DoBossDefaultDeath: the cartridge's boss heads for
+-- the map's first fly point, climbing half a unit a tick for 2*TICRATE
+-- ticks. SRB2 would climb 2 units a tic for 35 tics, turn on the way and
+-- never stop. flee() runs the cartridge's flight instead.
+function A_BossDeath(actor,var1,var2)
+    super(actor,var1,var2)
+    if not (campaign() and actor.valid and actor.flags2 & MF2_BOSSFLEE
+    and (actor.type == MT_EGGMOBILE or actor.type == MT_EGGMOBILE2)) then return end
+    local fly
+    for mo in mobjs.iterate() do
+        if mo.type == MT_BOSSFLYPOINT then fly = mo break end
+    end
+    actor.target, actor.x32flee = fly, {wait=2*30}
+    actor.momx, actor.momy, actor.momz = 0,0,F/2
+    actor.movedir, actor.extravalue1 = 0,0
+end
+
+-- S_EGGMOBILE_PAIN2 calls A_SkullAttack (p_enemy.c:681-761). The cartridge
+-- dashes at SKULLSPEED, 24 units of momentum, moved twice per tick
+-- (p_base.c:417-476). Its search for open floor never succeeds at the
+-- range of a hit: a line attack aimed dist units out cannot land more
+-- than dist + 2*radius away, so the last angle tried wins, 80 degrees to
+-- one side of the target, as the macro adds i twice. SRB2 uses 20 units.
+function A_SkullAttack(actor,var1,var2)
+    if not (campaign() and actor.type == MT_EGGMOBILE) then return super(actor,var1,var2) end
+    local t = actor.target
+    if not (t and t.valid) then return end
+    actor.flags2, actor.x32skull = $|MF2_SKULLFLY, true
+    S_StartSound(actor,actor.info.activesound)
+    actor.angle = facing(actor,t)
+    P_RandomByte() -- i and j only swap: i+j is 36 either way
+    -- dostuff(j-8) ends at (36-8)*10 degrees, dostuff(j+8) at (36+8)*10.
+    actor.angle = $+((P_RandomByte() & 1) and 28 or 44)*(ANGLE_90/9)
+    actor.momx, actor.momy, actor.momz = 24*cos(actor.angle), 24*sin(actor.angle), 0
+    double(actor)
 end
 
 -- info.c alternates the fleeing bosses' explosions: FLEE1 passes
@@ -926,6 +1193,7 @@ local function contactFrame(mo)
     end
     if mo.type == MT_EGGMOBILE or mo.type == MT_EGGMOBILE2 then
         bossFrame(mo)
+        if mo.type == MT_EGGMOBILE then afterimages(mo) end
     elseif mo.type == MT_FACESTABBER and mo.sprite == SPR_CBFS then
         -- Pain and the alternating two-tic death poses use frame A.
         -- Leave the invisible poses and final explosion alone.
@@ -949,6 +1217,11 @@ local function contactFrame(mo)
     end
 end
 addHook("PostThinkFrame",function()
+    for i,mo in ipairs(natives) do
+        local t = mo.valid and mo.target
+        if t and t.valid and t.type == MT_EGGMOBILE then P_RemoveMobj(mo) end
+        natives[i] = nil
+    end
     for i,mo in ipairs(pending) do
         -- p_tick.c:366-382 runs every P_PlayerThink before P_RunMobjBase,
         -- so a shield shattered in a tick moves and counts that tick. One
@@ -963,6 +1236,60 @@ addHook("PostThinkFrame",function()
     end
 end)
 
+-- p_base.c:592-617 and 683-708, in the order P_MobjThinker runs them
+-- (p_base.c:1025-1066): move without clipping by twice the momentum, climb,
+-- then count down. At zero the boss turns to the fly point and takes a
+-- climb of the slope over 256, nearly level. It flies at 12 units of
+-- momentum until it is within 32 units, then stops for good: MF2_BOSSFLEE
+-- clears, which turns the camera back to the map's centre (p_camera.c
+-- 208-211), and its state holds. SRB2's own flight never runs.
+local function flee(mo)
+    local f = mo.x32flee
+    if f.stopped then return true end
+    if mo.momx or mo.momy then
+        P_MoveOrigin(mo,mo.x+((2*mo.momx) & ~7),mo.y+((2*mo.momy) & ~7),mo.z)
+        if not mo.valid then return true end
+    end
+    if mo.z != mo.floorz or mo.momz then
+        mo.z = $+mo.momz
+        if not mo.valid then return true end
+        if mo.z <= mo.floorz then
+            mo.z = mo.floorz
+            if mo.momz < 0 then mo.momz = 0 end
+        end
+        if mo.z+mo.height > mo.ceilingz then
+            mo.z = mo.ceilingz-mo.height
+            if mo.momz > 0 then mo.momz = 0 end
+        end
+    end
+    local t = mo.target
+    if f.wait then
+        f.wait = $-1
+        if not f.wait then
+            if t and t.valid then
+                local d = P_AproxDistance(mo.x-t.x,mo.y-t.y)
+                mo.momz = FixedMul(cartDiv(t.z-mo.z,d),F>>8)
+                mo.angle = R_PointToAngle2(mo.x,mo.y,t.x,t.y)
+            else
+                mo.momz = 8*F
+            end
+        end
+    elseif t and t.valid then
+        P_InstaThrust(mo,mo.angle,12*F)
+        if P_AproxDistance(mo.x-t.x,mo.y-t.y) < 32*F then
+            mo.flags2 = $ & ~MF2_BOSSFLEE
+            mo.momx, mo.momy, mo.momz = 0,0,0
+            mo.tics, f.stopped = -1,true
+            return true
+        end
+    end
+    if mo.tics > 0 then
+        mo.tics = $-1
+        if not mo.tics then mo.state = states[mo.state].nextstate end
+    end
+    return true
+end
+
 local function enemy(kind, sprite, think, delay, speed, frames, period)
     freeslot("SPR_"..sprite)
     local art = _G["SPR_"..sprite]
@@ -976,6 +1303,22 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
         if pause() then return true end
         x32step(mo)
         mo.x32thought = leveltime
+        if kind == MT_EGGMOBILE then
+            -- P_Boss1Thinker ends the dash on its last tick before any
+            -- afterimage, but after the cartridge has moved it (p_base.c
+            -- 625-646, 1029-1046). SRB2 would end it before the move.
+            -- A blocked dash stops dead but keeps MF2_SKULLFLY, and its
+            -- afterimages, until then (p_base.c:440-466). SRB2 clears it.
+            local last = mo.state == S_EGGMOBILE_PAIN2 and mo.tics == 1
+            local dash = mo.x32skull and mo.state == S_EGGMOBILE_PAIN2
+            mo.x32dash = dash and not last
+            if last then mo.x32skull = nil end
+            if dash and last and (mo.flags2 & MF2_SKULLFLY) and (mo.momx or mo.momy)
+            and not P_TryMove(mo,mo.x+mo.momx,mo.y+mo.momy,true) and mo.valid then
+                mo.momx, mo.momy = 0,0
+            end
+            if not mo.valid then return true end
+        end
         if kind == MT_EGGSHIELD and mo.state == S_EGGSHIELDBREAK then
             -- A shattered shield keeps its hit point (player.lua). SRB2
             -- kills one other characters shatter, with the same 3 and 4
@@ -987,12 +1330,7 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
         if mo.health <= 0 then
             -- All six BOM1 frames last two 32X tics.
             if mo.sprite == SPR_BOM1 then mo.tics = min($,2) end
-            -- p_base.c:611 flees at 12 units of momentum, moved twice per
-            -- tick. SRB2 moves its own 12 after this hook.
-            if boss and mo.flags2 & MF2_BOSSFLEE and not mo.extravalue1
-            and mo.target and mo.target.valid then
-                P_TryMove(mo,mo.x+12*cos(mo.angle),mo.y+12*sin(mo.angle),true)
-            end
+            if boss and mo.x32flee then return flee(mo) end
             return
         end
         if not mo.x32 then
@@ -1000,6 +1338,16 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
                 wait=delay and P_RandomRange(1,delay) or 0,
                 frames=frames, speed=speed, period=period}
             if kind == MT_DETON then mo.flags = $ & ~MF_SHOOTABLE end
+            -- Every cartridge mobj starts with reactiontime 0 (p_mobj.c:331),
+            -- an unsigned char (doomdef.h:320). A_HoodThink's first
+            -- decrement makes it 255, so the first shot comes on the 256th
+            -- think unless A_HoodFall has set 30 (p_enemy.c:1855-1881).
+            if kind == MT_ROBOHOOD then mo.x32.cooldown = 256 end
+            -- p_enemy.c:2237-2249: a map turret's first A_TurretFire finds 0.
+            if kind == MT_TURRET then mo.x32.react = 0 end
+            -- SRB2's buzzes slide along walls (MF_SLIDEME). A blocked
+            -- cartridge mover stops dead (p_base.c:440-466).
+            if kind == MT_GOLDBUZZ or kind == MT_REDBUZZ then mo.flags = $ & ~MF_SLIDEME end
         end
         local s = mo.x32
         s.age = $+1
@@ -1019,12 +1367,12 @@ enemy(MT_GOLDBUZZ, "XUZZ", buzz,7,4)
 enemy(MT_REDBUZZ, "XBUZ", buzz,7,8)
 enemy(MT_SPRINGSHELL, "XSHL", walk,15,7,2,4)
 enemy(MT_DETON, "XETN", deton,30)
-enemy(MT_TURRET, "XRET", turret,0)
+enemy(MT_TURRET, "XRET", turret,90)
 enemy(MT_ROBOHOOD, "XRCH", hood,30)
 enemy(MT_FACESTABBER, "XBFS", stabber,1)
 enemy(MT_EGGGUARD, "XPSH", guard,3)
 enemy(MT_EGGSHIELD, "XSHI", function(mo) A_EggShield(mo) end,0)
-enemy(MT_EGGMOBILE, "XGGM", mobile,45)
+enemy(MT_EGGMOBILE, "XGGM", mobile,0)
 enemy(MT_EGGMOBILE2, "XGGN", slimer,8)
 
 addHook("MobjThinker",function(mo)

@@ -34,7 +34,6 @@ SLOTS = {**{name: f"X{i}" for i, name in enumerate(COURSE, 1)},
 # 1/64 degree per tic at 35 Hz, rounded to the nearest integer.
 MAINCFG = """MainCfg
 GameData = srb32x.dat
-ExtraLifeTics = 116
 NumDemos = 3
 DemoDelayTime = 53
 DemoIdleTime = 630
@@ -48,6 +47,56 @@ TitlePicsY = 8
 SPStage_Start = X1
 SStage_Start = Y0
 SMPStage_Start = Y0
+"""
+
+# SRB2's own unlockables (zones.pk3 SOC_SECR) are global and ask for its
+# own zones. GameData moves all unlocks to srb32x.dat, so replace them for
+# the session with the menu unlocks that suit the 32X campaign. Each keeps
+# SRB2's slot number for the same kind of unlock. Fang, Amy and Metal
+# Sonic need no unlock, and the warps, NiGHTS Mode, emblem extras and
+# extra emblems that name SRB2's zones are gone.
+UNLOCKS = """CLEAR UNLOCKABLES
+CLEAR CONDITIONSETS
+CLEAR EXTRAEMBLEMS
+
+Unlockable 1
+Name = Record Attack
+Objective = Complete Greenflower Zone
+Height = 0
+ConditionSet = 1
+Type = RecordAttack
+
+Unlockable 28
+Name = Level Select
+Objective = Complete the game
+Height = 20
+ConditionSet = 2
+Type = LevelSelect
+Var = 1
+
+Unlockable 31
+Name = Sound Test
+Objective = Complete Techno Hill Zone
+Height = 50
+ConditionSet = 3
+Type = SoundTest
+
+Unlockable 32
+Name = Play Credits
+Objective = Complete the game
+Height = 90
+ConditionSet = 2
+Type = Credits
+NoCecho = true
+
+ConditionSet 1
+Condition1 = MapBeaten X3
+
+ConditionSet 2
+Condition1 = GameClear 1
+
+ConditionSet 3
+Condition1 = MapBeaten X6
 """
 
 CHARACTER = """Character
@@ -100,15 +149,23 @@ def header(name, fields):
         values.update(NoZone="true", SpecialStageTime=int(fields["timelimit"]),
                       SpecialStageSpheres=int(fields["spheresneeded"]))
     elif name == "MAP30":
-        values.update(NoZone="true", LevelSelect=0)
+        # Keep the title backdrop out of the Create Server list.
+        values.update(NoZone="true", LevelSelect=0, Hidden="true")
     else:
-        values.update(Act=int(fields["act"]), SaveGame="true",
+        # In Record Attack SRB2 treats no map as a special stage
+        # (g_game.c:3712), so only the acts are listed. SRB2's own zones
+        # have the same names, and the menus group maps by heading.
+        values.update(Act=int(fields["act"]), SaveGame="true", RecordAttack="true",
+                      SelectHeading=f"32X {title}",
                       FlickyList="MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12")
     if name in COURSE and not next_map:
         # g_game.c G_RunGame: Techno Hill 3 and Castle Eggman 1 have no next
         # map and end in the credits. credits.lua sends a Techno Hill 3 clear
         # with all six emeralds to Castle Eggman instead, as the cartridge does.
-        values["NextLevel"] = "XC"
+        # The cards are an ordinary level, which Marathon's timer would
+        # count (g_game.c:2304-2305), so Marathon skips them for SRB2's
+        # credits. Those, like SRB2's own ending, come after the timer stops.
+        values.update(NextLevel="XC", MarathonNext="Credits")
     if "afterbossmusic" in fields:
         # st_inter.c awards the usual time and ring bonuses after a boss.
         # SRB2's Boss type would add a guard bonus with its own graphic.
@@ -193,7 +250,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     # The credits cover MAP30's geometry. Name its sky so no vanilla sky
     # can show during a wipe.
     credits = CREDITS + f"SkyNum = {sky_id('MAP30', info['MAP30'])}\n"
-    files["SOC/32X.soc"] = "\n".join([MAINCFG] + [header(k, info[k]) for k in SLOTS] + [credits]).encode()
+    files["SOC/32X.soc"] = "\n".join([MAINCFG, UNLOCKS] + [header(k, info[k]) for k in SLOTS] + [credits]).encode()
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     build_skies(lookup, palette, files, stages, info, SLOTS)
@@ -275,6 +332,12 @@ def main():
                          f"and {LEVEL_PACKS[args.music_codec]} there")
         if args.output.exists() and not args.output.is_dir():
             parser.error(f"{args.output} is not a directory")
+        if args.engine:
+            # Before the slow build. A macOS app resolves to its executable.
+            try:
+                args.engine, args.engine_data = thumbnails.resolve_engine(args.engine, args.engine_data)
+            except ValueError as exc:
+                parser.error(f"--engine: {exc}")
     try:
         lumps = load(args.source)
         if args.inspect:

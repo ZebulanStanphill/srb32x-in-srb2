@@ -56,7 +56,7 @@ def music_id(name):
 
 
 def decode_adpcm(wav, rate=11025):
-    # The cartridge mixes both IMA and MS ADPCM instruments.
+    # The ROM holds IMA ADPCM, MS ADPCM and PCM samples. See wav_format().
     proc = subprocess.run(["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0",
                            "-ac", "1", "-ar", str(rate), "-f", "s16le", "pipe:1"],
                           input=wav, capture_output=True)
@@ -66,6 +66,33 @@ def decode_adpcm(wav, rate=11025):
     if sys.byteorder == "big":
         samples.byteswap()
     return samples
+
+
+# The formats the cartridge's mixer plays. S_SetChannelData leaves any
+# other channel silent: https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marssound.c#L1131-L1146
+PLAYABLE = {0x1: "PCM", 0x11: "IMA ADPCM"}
+
+
+def wav_format(wav):
+    """The format tag of a RIFF WAVE, read as S_SetChannelData reads it.
+
+    WAVE_FORMAT_EXTENSIBLE gives way to its sub-format. None if the lump
+    is not a RIFF file or has no format chunk before its data.
+    """
+    if wav[:4] != b"RIFF":
+        return None
+    pos = 12
+    while pos+8 <= len(wav):
+        tag, length = wav[pos:pos+4], unpack_from("<I", wav, pos+4)[0]
+        if tag == b"data":
+            break
+        if tag == b"fmt ":
+            fmt = unpack_from("<H", wav, pos+8)[0]
+            if fmt == 0xfffe and length == 40:
+                fmt = unpack_from("<I", wav, pos+32)[0]
+            return fmt
+        pos += 8 + length + (length & 1)
+    return None
 
 
 def split_music(data):
@@ -184,22 +211,31 @@ def clock_ratio(gme, data, tempo=1.0):
 ONCE = {"32DRWN", "32OVER"}
 
 
+def overhang(events, drums, ticks):
+    """How far the drums hit before a point ring past it, in 44.1 kHz samples."""
+    count = (ticks+1)//2
+    return 2*max([tick//2 + len(drums[index]) - count for tick, index, _, _ in events
+                  if tick < ticks] + [0])
+
+
 def extend(events, drums, ticks, loop):
     """Make room for drum tails that ring past the end of the song.
 
     The cartridge mixer keeps playing a sample when the song loops, so a
-    tail overlaps the next pass. Render that pass's opening for as long as
-    the longest tail and move the loop point forward by the same amount.
-    The first pass then has no tail at the loop point. A song played once
-    simply ends after its last tail. Returns the length, loop and events.
+    tail overlaps the next pass. Render that pass's opening until the
+    longest tail ends and move the loop point forward by the same amount.
+    The jump back then lands where the same drums ring as before it. Drums
+    hit before the source loop point can ring past it too, and only the
+    first pass has them, so the loop point also moves past their tails.
+    A song played once simply ends after its last tail. Returns the
+    length, loop and events.
     """
-    count = (ticks+1)//2
-    tail = max([tick//2 + len(drums[index]) - count for tick, index, _, _ in events] + [0])
-    if not tail:
-        return ticks, loop, events
-    extra = 2*tail
+    extra = overhang(events, drums, ticks)
     if loop is None:
         return ticks+extra, None, events
+    extra = max(extra, overhang(events, drums, loop))
+    if not extra:
+        return ticks, loop, events
     extra = min(extra, ticks-loop)
     again = [(tick+ticks-loop, *rest) for tick, *rest in events
              if loop <= tick < loop+extra]
@@ -207,11 +243,14 @@ def extend(events, drums, ticks, loop):
 
 
 def percussion(events, drums, ticks):
-    # Accumulate at the native PWM sample rate.
+    # Accumulate at the native PWM sample rate. The mixer crossfades
+    # linearly, (255-pan)*volume on the left and pan*volume on the right:
+    # https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/sh2_mixer.s#L174-L192
+    # A centered hit (pan 128) keeps the scale of earlier versions.
     count = (ticks+1)//2
     out = array("i", [0]) * (2*count)
     for tick, index, volume, pan in events:
-        left, right = volume*min(128,256-pan), volume*min(128,pan)
+        left, right = volume*(255-pan), volume*pan
         for j, sample in enumerate(drums[index], tick//2):
             if j >= count:
                 break
@@ -245,8 +284,14 @@ def join_loop(chip, ticks, loop, total):
     return pcm.tobytes()
 
 
+def playable(events, drums):
+    """The drum hits the cartridge sounds. It skips samples it cannot decode."""
+    return [event for event in events if event[1] in drums]
+
+
 def render(gme, data, drums, codec, tempo, name=None):
     music, ticks, loop, events = split_music(data)
+    events = playable(events, drums)
     if name in ONCE:
         loop = None
     total, extended, events = extend(events, drums, ticks, loop)
@@ -259,8 +304,10 @@ def render(gme, data, drums, codec, tempo, name=None):
     with tempfile.TemporaryDirectory() as directory:
         pwm = Path(directory)/"pwm.pcm"
         pwm.write_bytes(percussion(events, drums, ticks))
-        # The loudest combined peak in v0.2a is +3.03 dBFS (Castle Eggman).
-        # Leave one dB for codec overshoot without changing transient dynamics.
+        # The loudest decoded tracks, Techno Hill 2 and Castle Eggman, peak
+        # near -1.5 dBFS with this gain, which leaves room for codec
+        # overshoot without changing transient dynamics. The archive test
+        # decodes every track and fails half a decibel below full scale.
         # Keep the FM bandwidth even when the second input is 22.05 kHz.
         mix = ("[1:a]aresample=44100[pwm];[0:a][pwm]"
                "amix=inputs=2:duration=first:normalize=0,volume=-4dB")
@@ -291,16 +338,29 @@ def render(gme, data, drums, codec, tempo, name=None):
 
 
 def drum_bank(lumps):
-    """The 32X percussion samples, keyed by their VGM instrument number."""
+    """The 32X percussion samples the cartridge plays, keyed by their VGM
+    instrument number (drumsfxmap in sounds.c). DROHAT1, the THZ1 open
+    hi-hat, is MS ADPCM, which the cartridge's mixer leaves silent."""
     return {i: decode_adpcm(lump.read(), 22050) for i, lump in enumerate(group(lumps, "DS"), 1)
-            if lump.name.startswith("DR") and lump.read().startswith(b"RIFF")}
+            if lump.name.startswith("DR") and wav_format(lump.read()) in PLAYABLE}
 
 
 def song_layout(data, drums, name):
     """The rendered length and loop point, in 44.1 kHz samples."""
     _, ticks, loop, events = split_music(data)
+    events = playable(events, drums)
     total, loop, _ = extend(events, drums, ticks, None if name in ONCE else loop)
     return total, loop
+
+
+# Private copies of cartridge effects that SRB2 starts without an origin,
+# which Lua cannot stop or redirect. The scripts start these instead.
+COPIES = {
+    # 32X Sonic's air warning (p_user.c:1762-1766), player.lua
+    "S3K_A9": "X32AIR",
+    # The special-stage time-up (st_main.c:495-498), campaign.lua
+    "S3K_B2": "X32TUP",
+}
 
 
 def audio(lumps, files, music_codec):
@@ -318,10 +378,12 @@ def audio(lumps, files, music_codec):
             header = pack("<4sI8sIHHIIHH4sI", b"RIFF", 36+len(pcm), b"WAVEfmt ", 16,
                           1, 1, 11025, 22050, 2, 16, b"data", len(pcm))
             files[f"Sounds/{name}.wav"] = header + pcm
+            if lump.name in COPIES:
+                files[f"Sounds/DS{COPIES[lump.name]}.wav"] = header + pcm
     # Every effect has a private lump. Under its SRB2 name it would replace
     # SRB2's own sound on every map. separate.lua plays these where SRB2
     # starts its own on the converted maps (sounds()).
-    for key in [k for k in files if k.startswith("Sounds/DS")]:
+    for key in [k for k in files if k.startswith("Sounds/DS") and not k.startswith("Sounds/DSX32")]:
         name = key[9:-4]
         source = name[3:] if name.startswith("S3K") else EFFECTS[name]
         files[f"Sounds/DSX32{source}.wav"] = files.pop(key)

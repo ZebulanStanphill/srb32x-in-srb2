@@ -24,14 +24,25 @@ addHook("PreThinkFrame",function()
         p.mo.state = S_PLAY_STND
     end
 end)
+-- G_WriteGhostTic records Record Attack ghosts after ThinkFrame, before
+-- PostThinkFrame (p_tick.c:865-874), so the pose must be set by then.
+local ghost
 addHook("ThinkFrame",function()
     if not consoleplayer or not consoleplayer.mo then return end
     local mo = consoleplayer.mo
     P_MoveOrigin(mo,-48*F,-272*F,mo.z)
+    ghost = {mo.sprite2,mo.frame&FF_FRAMEMASK}
 end)
 addHook("PostThinkFrame",function()
     if not consoleplayer or not consoleplayer.mo then return end
     local mo,t = consoleplayer.mo,leveltime
+    if ghost and (ghost[1] != mo.sprite2 or ghost[2] != (mo.frame&FF_FRAMEMASK)) then
+        if failed < 4 then
+            print("32X FAIL pose "..t.." ghost recorded "..ghost[1].."/"..ghost[2]
+                .." shown "..mo.sprite2.."/"..(mo.frame&FF_FRAMEMASK))
+        end
+        failed = $+1
+    end
     if t >= 2 and t < 166 then
         local age = (t-1)*30/TICRATE
         if age < 105 then expect(mo,SPR2_STND,0)

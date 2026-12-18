@@ -1,5 +1,7 @@
+from array import array
 from collections import Counter
 import os
+import plistlib
 import re
 from pathlib import Path
 import struct
@@ -15,14 +17,17 @@ from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, S
 from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay, patch, player_frame, png,
                         png_size, sky_layers, sky_mix, sky_rows, title_glyph)
 from srb32x.art import chunk as png_chunk
-from srb32x.audio import (audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme, music_id,
-                          percussion, song_layout, split_music)
+from srb32x.audio import (COPIES, PLAYABLE, audio, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
+                          music_id, percussion, playable, song_layout, split_music, wav_format)
 from srb32x.demo import inputs, poses, robots
-from srb32x.geometry import LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
+from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import _patch, _trim_layers
-from srb32x.source import decompress, directory, load, Lump, maps, metadata
+from srb32x.source import decompress, directory, group, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
 from srb32x.thumbnails import read_png, render, thumbnail
+from srb32x import offscreen, thumbnails
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def srb2_brightness(level, distance, wall, opengl):
@@ -55,6 +60,34 @@ def read_pwad(data):
     assert kind == b"PWAD" and pos + count*16 == len(data)
     return {key.rstrip(b"\0").decode(): data[offset:offset+size]
             for offset, size, key in struct.iter_unpack("<II8s", data[pos:])}
+
+
+def tiny_wad(lumps, prefix=b""):
+    """A big-endian 32X WAD with the given (name, data) lumps after `prefix`."""
+    body, entries = b"", b""
+    for name, data in lumps:
+        entries += struct.pack(">II8s", 12+len(body), len(data), name.encode())
+        body += data
+    return prefix + struct.pack(">4sII", b"IWAD", len(lumps), 12+len(body)) + body + entries
+
+
+DMAPINFO = b"""map MAP01 "Greenflower"
+{
+    act = 1
+    music = "VGM_GFZ1"
+}
+map MAP60 "Special Stage 1"
+{
+    music = "VGM_SPEC"
+}
+"""
+
+
+def converter(*args, path="", **env):
+    """Run the converter's command line with only `path` on PATH."""
+    return subprocess.run([sys.executable, "-m", "srb32x", *map(str, args)], cwd=ROOT, capture_output=True,
+                          text=True, env={**{k: v for k, v in os.environ.items() if k != "SRB32X_GME"},
+                                          "PATH": path, **env})
 
 
 def png_chunks(data):
@@ -286,12 +319,25 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
     (out/f"srb2{{i:04}}.png").write_bytes({image!r})
 """)
             engine.chmod(0o755)
-            files = render(engine, folder/"draft.pk3", palette, SLOTS)
+            # The session gets the library that keeps SRB2's error box off
+            # screen where the system supports one.
+            with mock.patch.object(thumbnails, "environment", wraps=offscreen.environment) as env:
+                files = render(engine, folder/"draft.pk3", palette, SLOTS)
+            preload = env.call_args.args[1]
+            if sys.platform == "darwin" or sys.platform.startswith("linux"):
+                self.assertTrue(Path(next(iter(preload.values()))).name.startswith("preload."))
             self.assertEqual(sorted(files), [f"Graphics/MAPY{i}P.png" for i in range(6)])
             for data in files.values():
                 self.assertEqual(struct.unpack_from(">II", data, 16), (160, 100))
-            with mock.patch.dict(os.environ, SHOTS="5"), self.assertRaisesRegex(ValueError, "5 of 6"):
+            with (mock.patch.dict(os.environ, SHOTS="5"), mock.patch.object(thumbnails, "build_preload"),
+                  self.assertRaisesRegex(ValueError, "5 of 6")):
                 render(engine, folder/"draft.pk3", palette, SLOTS)
+            # Without a compiler the capture warns and goes on.
+            unavailable = offscreen.PreloadUnavailable("no C compiler")
+            with (mock.patch.object(thumbnails, "build_preload", side_effect=unavailable),
+                  mock.patch("sys.stderr") as stderr):
+                self.assertEqual(len(render(engine, folder/"draft.pk3", palette, SLOTS)), 6)
+            self.assertIn("no C compiler", "".join(c.args[0] for c in stderr.write.call_args_list))
 
     def test_boss_overlay_uses_world_origins(self):
         vehicle = ([b"\x01\x02", b"\x03\x04"], (1, 1))
@@ -312,7 +358,8 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(music[128:], bytes([0x52, 0x2b, 0, 0x77, 0x66]))
         self.assertEqual(struct.unpack_from("<I", music, 28)[0]+28, 128)
         pcm = percussion(events, {1: [256, -256]}, ticks)
-        self.assertEqual(struct.unpack("<8f", pcm), (1/256, 1/256, -1/256, -1/256, 0, 0, 0, 0))
+        # Centered, the left side takes 127/255 and the right 128/255.
+        self.assertEqual(struct.unpack("<8f", pcm), (127/32768, 1/256, -127/32768, -1/256, 0, 0, 0, 0))
 
     def test_looping_stereo_percussion(self):
         events = [(4, 1, 64, 0), (2, 1, 64, 255)]
@@ -323,14 +370,57 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         ticks, loop, events = extend(events, drums, 6, 2)
         self.assertEqual((ticks, loop, events[2:]), (8, 4, [(6, 1, 64, 255)]))
         pcm = percussion(events, drums, ticks)
+        # sh2_mixer.s crossfades linearly: a hard-panned hit plays at
+        # 255/128 of a centered one on its side and not at all on the other.
         self.assertEqual(tuple(v*32768 for v in struct.unpack("<8f", pcm)),
-                         (0, 0, 1, 128, 130, 256, 257, 128))
+                         (0, 0, 0, 255, 255, 510, 510, 255))
         # A jingle played once simply ends after the tail.
         self.assertEqual(extend([(4, 1, 64, 0)], drums, 6, None)[:2], (8, None))
 
-    def test_percussion_headroom(self):
+    def test_loop_skips_intro_tails(self):
+        # A long hit just before the source loop point (PWM sample 2) rings
+        # 3 samples into the loop, past the 1-sample tail at the end. Only
+        # the first pass has it, so the loop must start after it ends:
+        # 6 ticks later, not the 2 the end tail alone would need.
+        drums = {1: [100]*4, 2: [7]*2}
+        events = [(2, 1, 64, 128), (11, 2, 64, 128)]
+        ticks, loop, events = extend(events, drums, 12, 4)
+        self.assertEqual((ticks, loop, events[2:]), (18, 10, []))
+        pcm = struct.unpack("<18f", percussion(events, drums, ticks))
+        hit, tail = (100*64*127) >> 14, (7*64*127) >> 14
+        # The jump from the end back to sample 5 lands after the intro hit,
+        # on the loop's own last hit.
+        self.assertEqual([round(v*32768) for v in pcm[::2]], [0, hit, hit, hit, hit, tail, tail, 0, 0])
+
+    def test_percussion_sums_past_full_scale(self):
+        # Three centered hits add past 16-bit full scale. The float stream
+        # keeps them for the mix, which applies the headroom.
         pcm = percussion([(0, 1, 64, 128)]*3, {1: [30000]}, 2)
-        self.assertEqual(struct.unpack("<2f", pcm), (45000/32768, 45000/32768))
+        self.assertEqual(struct.unpack("<2f", pcm), (3*((30000*64*127) >> 14)/32768, 45000/32768))
+
+    def test_cartridge_drum_formats(self):
+        # S_SetChannelData plays PCM and IMA ADPCM and silences the rest,
+        # including MS ADPCM, the format of the THZ1 open hi-hat.
+        def wav(fmt, extensible=False, data=b"\0\0\x10\x00"):
+            body = struct.pack("<HHIIHH", 0xfffe if extensible else fmt, 1, 22050, 44100, 2, 16)
+            if extensible:
+                body += struct.pack("<HHI", 22, 16, 4) + struct.pack("<I", fmt) + bytes.fromhex("00001000800000aa00389b71")
+            fmt_chunk = b"fmt " + struct.pack("<I", len(body)) + body
+            chunk = b"data" + struct.pack("<I", len(data)) + data
+            return b"RIFF" + struct.pack("<I", 4+len(fmt_chunk)+len(chunk)) + b"WAVE" + fmt_chunk + chunk
+        self.assertEqual(wav_format(wav(0x11)), 0x11)
+        self.assertEqual(wav_format(wav(1, extensible=True)), 1)
+        self.assertEqual(wav_format(wav(2)), 2)
+        self.assertIsNone(wav_format(b"\x10\0\0\0raw"))
+        self.assertEqual(set(PLAYABLE), {1, 0x11})
+        names = [("DS_START", b""), ("DRKICK1", wav(1)), ("DROHAT1", wav(2)), ("DRRAW", b"\x02\0raw"),
+                 ("DRSNARE1", wav(1, extensible=True)), ("DS_END", b"")]
+        lumps = [Lump(k, len(v), False, memoryview(v)) for k, v in names]
+        drums = drum_bank(lumps)
+        self.assertEqual(sorted(drums), [1, 4])
+        self.assertEqual(list(drums[1]), [0, 16])
+        events = [(0, 1, 60, 128), (0, 2, 60, 128), (2, 3, 60, 128), (4, 4, 60, 128)]
+        self.assertEqual(playable(events, drums), [events[0], events[3]])
 
     def test_reject_matrix(self):
         # Upper triangle for three sectors, only sectors zero and two occluded.
@@ -377,7 +467,8 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(lumps["SIDEDEFS"][4:28:8], b"TBM")
         self.assertEqual(list(struct.iter_unpack("<hhHHH", lumps["THINGS"])),
                          # The cartridge floats rings at z 0 by 24 units; SRB2 does that via Ambush.
-                         [(1, 2, 90, 1, 0), (6, 7, 0, 300, 9)])
+                         # It reads no other flag on rings.
+                         [(1, 2, 90, 1, 0), (6, 7, 0, 300, 8)])
         self.assertEqual(struct.unpack_from("<HH", lumps["SECTORS"], 20), (200, 0x2000))
         self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
         self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
@@ -391,7 +482,7 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
             converted = convert_map(slot, parts, {1:b"T", 2:b"M", 3:b"B"},
                                     {1:b"F", 255:b"F_SKY1"}, warnings)
             self.assertEqual(read_pwad(converted)["THINGS"][10:-2], data["THINGS"][10:-2])
-            self.assertEqual(read_pwad(converted)["THINGS"][-2:], b"\x09\x00")
+            self.assertEqual(read_pwad(converted)["THINGS"][-2:], b"\x08\x00")
             line = read_pwad(converted)["LINEDEFS"]
             self.assertEqual(struct.unpack("<7H", line), (0, 1, 0x45, 0, 64, 0, 0))
             expected = set() if known else {f"{slot}: disabled unknown line special {code}"}
@@ -537,6 +628,104 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertIn(f"-o names a directory: the converter writes {CHARACTER_PACK} and "
                       f"{LEVEL_PACKS['vorbis']}", result.stderr)
 
+    def test_load_archives(self):
+        """load() reads a raw image or the one ROM in a ZIP and rejects the rest."""
+        wad = tiny_wad([("DMAPINFO", DMAPINFO), ("PLAYPALS", bytes(768))],
+                       # Executable code before the WAD also names an IWAD.
+                       prefix=b"\0"*16 + b"IWAD" + b"\xff"*12)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+
+            def archive(name, members):
+                path = folder/name
+                with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+                    for member, data in members:
+                        z.writestr(member, data)
+                return path
+            raw = folder/"SRB32X.32x"
+            raw.write_bytes(wad)
+            good = [raw,
+                    # A README and a macOS resource fork beside the ROM.
+                    archive("demo.zip", [("README.txt", b"x"), ("__MACOSX/._SRB32X_v0.2a.32x", b"fork"),
+                                         ("SRB32X_v0.2a.32x", wad)]),
+                    archive("upper.zip", [("rom/SRB32X.BIN", wad)]),
+                    archive("wad.zip", [("srb32x.wad", wad)])]
+            for path in good:
+                lumps = load(path)
+                self.assertEqual([(l.name, l.size) for l in lumps], [("DMAPINFO", len(DMAPINFO)),
+                                                                     ("PLAYPALS", 768)], path.name)
+                self.assertEqual(lumps[0].read(), DMAPINFO)
+            big = folder/"big.zip"
+            with zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("SRB32X.32x", wad + bytes(64*1024*1024))
+            for path in (archive("empty.zip", []), archive("readme.zip", [("README.txt", b"x")]),
+                         archive("two.zip", [("a.32x", wad), ("b.32x", wad)]),
+                         archive("nested.zip", [("inner.zip", good[1].read_bytes())]), big):
+                with self.assertRaisesRegex(ValueError, r"expected one \.32x, \.bin or \.wad", msg=path.name):
+                    load(path)
+            junk = folder/"junk.32x"
+            junk.write_bytes(b"IWAD" + bytes(100))
+            with self.assertRaisesRegex(ValueError, "no big-endian WAD"):
+                load(junk)
+            cut = folder/"cut.32x"
+            cut.write_bytes(wad[:-20])
+            with self.assertRaisesRegex(ValueError, "no big-endian WAD"):
+                load(cut)
+
+    def test_inspect_needs_no_audio_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)/"demo.zip"
+            with zipfile.ZipFile(source, "w") as z:
+                z.writestr("SRB32X_v0.2a.32x", tiny_wad([("DMAPINFO", DMAPINFO)]))
+            result = converter("--inspect", source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), ["MAP01 -> MAPX1 Greenflower VGM_GFZ1",
+                                                          "MAP60 -> MAPY0 Special Stage 1 VGM_SPEC"])
+            # A conversion checks for FFmpeg first, which also decodes the
+            # sound effects, and writes nothing without it.
+            out = Path(folder)/"out"
+            result = converter(source, "-o", out)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("FFmpeg is required", result.stderr)
+            self.assertFalse(out.exists())
+            result = converter("--inspect", Path(folder)/"missing.zip")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("conversion failed: [Errno 2]", result.stderr)
+
+    def test_engine_checked_before_conversion(self):
+        """A bad --engine fails at once, before the source is even read."""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            app = folder/"Sonic Robo Blast 2.app"
+            (app/"Contents"/"MacOS").mkdir(parents=True)
+            text = folder/"srb2.txt"
+            text.write_text("not a program")
+            for engine, message in ((folder/"none", "no SRB2 executable at"),
+                                    (folder, "is a directory; pass the SRB2 executable"),
+                                    (text, "is not executable"),
+                                    (app, "is an app without Contents/MacOS/srb2")):
+                result = converter("missing.zip", "--engine", engine)
+                self.assertEqual(result.returncode, 2, engine)
+                self.assertIn("error: --engine: ", result.stderr)
+                self.assertIn(message, result.stderr)
+            # The bundle names its executable. SRB2's data is in Resources.
+            program = app/"Contents"/"MacOS"/"SRB2"
+            program.write_text("#!/bin/sh\n")
+            program.chmod(0o755)
+            with open(app/"Contents"/"Info.plist", "wb") as plist:
+                plistlib.dump({"CFBundleExecutable": "SRB2"}, plist)
+            result = converter("missing.zip", "--engine", app)
+            self.assertIn(f"no srb2.pk3 in {(app/'Contents'/'Resources').resolve()}; pass --engine-data",
+                          result.stderr)
+            (app/"Contents"/"Resources").mkdir()
+            (app/"Contents"/"Resources"/"srb2.pk3").write_bytes(b"")
+            self.assertEqual(offscreen.resolve_engine(app), (program.resolve(), (app/"Contents"/"Resources").resolve()))
+            # Only now does the converter read the source.
+            result = converter(folder/"missing.zip", "--engine", app)
+            self.assertIn("conversion failed: [Errno 2]", result.stderr)
+            with self.assertRaisesRegex(ValueError, r"no srb2.pk3 in .*data$"):
+                offscreen.resolve_engine(program, folder/"data", "--data")
+
     def test_pk3_order(self):
         files = {"Maps/A": b"", "Textures/B": b"", "Maps/C": b"",
                  "Skins/32X/S_SKIN": b"", "Skins/32X/DEADA0": b""}
@@ -569,13 +758,17 @@ class DemoTests(unittest.TestCase):
                 if side != 65535:
                     special[side] = line[3]
         checked = 0
+        codes = [code for _, code, _ in struct.iter_unpack(">HBB", source["LDFLAGS"].read())]
         for i, (_, _, *cart) in enumerate(records(source, "LINEDEFS", ">4H")):
             for cart_side, side in zip(cart, lines[i][5:]):
                 if cart_side == 65535:
                     continue
                 top, mid, bottom = cart_textures[cart_sides[cart_side][1]]
                 got = [name.rstrip(b"\0") for name in names[side]]
-                for index, name in ((top, got[0]), (bottom, got[1]), (mid, got[2])):
+                # A 3D floor's middle is the wall the cartridge shows on its
+                # sides (test_level_geometry).
+                walls = ((top, got[0]), (bottom, got[1])) + (() if codes[i] in FOF_LINES else ((mid, got[2]),))
+                for index, name in walls:
                     if index:
                         self.assertEqual(name, b"XW%03d" % index, f"MAP{slot} line {i}")
                         checked += 1
@@ -604,6 +797,24 @@ class DemoTests(unittest.TestCase):
             else:
                 self.assertIn(f"LOOPSTART={round(loop*rate/44100)}".encode(), song)
 
+    def test_rebuild_is_byte_identical(self):
+        """Two conversions, with different string hashing, write the same packs."""
+        with tempfile.TemporaryDirectory() as folder:
+            outputs = [Path(folder)/str(seed) for seed in (1, 2)]
+            runs = [subprocess.Popen([sys.executable, "-m", "srb32x", os.environ["SRB32X_INPUT"], "-o", out],
+                                     cwd=ROOT, env=dict(os.environ, PYTHONHASHSEED=str(seed)),
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                    for seed, out in zip((1, 2), outputs)]
+            for proc in runs:
+                output, _ = proc.communicate()
+                self.assertEqual(proc.returncode, 0, output.decode(errors="replace"))
+            names = sorted(p.name for p in outputs[0].iterdir())
+            self.assertEqual(names, [CHARACTER_PACK, LEVEL_PACKS["vorbis"]])
+            self.assertEqual(names, sorted(p.name for p in outputs[1].iterdir()))
+            for name in names:
+                first, second = ((out/name).read_bytes() for out in outputs)
+                self.assertTrue(first == second, f"{name} differs between builds")
+
     def test_music_clock(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         data = decompress(next(lump.read() for lump in lumps if lump.name == "VGM_GFZ1"))
@@ -621,7 +832,7 @@ class DemoTests(unittest.TestCase):
               files, "opus")
         self.check_track_lengths(lumps, files, 48000)
         # The source loops at 160230 and 273420. Cymbal tails move them on.
-        for key, ms, sample in (("32GFZ1", 4153, 199364), ("32GFZ2", 6737, 323365),
+        for key, ms, sample in (("32GFZ1", 4170, 200165), ("32GFZ2", 6737, 323365),
                                 ("32BOSS", 24950, 1197600), ("321UP", 17, 800)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertEqual(track[28:38], b"OpusHead\x01\x02")  # version 1, stereo
@@ -670,6 +881,141 @@ class DemoTests(unittest.TestCase):
         self.assertNotIn("jump", copies)
         for copy in copies.values():
             self.assertIn(f"Sounds/DS{copy.upper()}.wav", levels, copy)
+
+    def test_level_geometry(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        stages = maps(lumps)
+        walls = {i: b"XW%03d" % i for i in range(256)}
+        flats = {**{i: b"XF%03d" % i for i in range(255)}, 255: b"F_SKY1"}
+        converted, seen = {}, Counter()
+        for name in SLOTS:
+            m = read_pwad(convert_map(SLOTS[name], stages[name], walls, flats, set()))
+            sides = [[n.rstrip(b"\0") for n in struct.unpack_from("<8s8s8s", m["SIDEDEFS"], i+4)]
+                     + [struct.unpack_from("<H", m["SIDEDEFS"], i+28)[0]]
+                     for i in range(0, len(m["SIDEDEFS"]), 30)]
+            converted[name] = list(struct.iter_unpack("<7H", m["LINEDEFS"])), sides, m["THINGS"]
+            # Bobbing platforms keep their target's light below them.
+            sectors = list(struct.iter_unpack("<hh8s8sHHH", m["SECTORS"]))
+            for line in converted[name][0]:
+                lights = {s[4] for s in sectors if s[6] == line[4]}
+                if line[3] == 160 and lights:
+                    self.assertEqual(lights, {sectors[sides[line[5]][3]][4]}, f"{name} {line}")
+                    seen["bobbing"] += 1
+        for name, (lines, sides, things) in converted.items():
+            cart_lines = records(stages[name], "LINEDEFS", ">4H")
+            cart_sides = records(stages[name], "SIDEDEFS", "<HBBH")
+            textures = records(stages[name], "SIDETEX", "BBB")
+            for i, ((_, code, _), (*_, front, back)) in enumerate(zip(
+                    struct.iter_unpack(">HBB", stages[name]["LDFLAGS"].read()), cart_lines)):
+                # p_spec.c:1741-1809: 170 is a plain solid 3D floor. 178
+                # and 179 set CRUMBLE, which nothing reads, and FLOATBOB.
+                if code in (170, 178, 179):
+                    self.assertEqual(lines[i][3], 101 if code == 170 else 160, f"{name} line {i}")
+                    seen[code] += 1
+                # R_WallEarlyPrep draws texture 0 on one-sided walls.
+                if back == 65535 and not code and not textures[cart_sides[front][1]][1]:
+                    if lines[i][3] == 0:
+                        self.assertEqual(sides[lines[i][5]][2], b"XW000", f"{name} line {i}")
+                        seen["solid"] += 1
+            for line in lines:
+                if line[3] == 0 and line[6] != 65535:
+                    self.assertNotIn(b"XW000", (sides[line[5]][2], sides[line[6]][2]))
+            # Only the cartridge's flagged objects keep Ambush. SRB2 turns
+            # diagonal springs 22.5 degrees with it (p_mobj.c:13355).
+            for _, _, _, kind, options in struct.iter_unpack("<hhHHH", things):
+                if kind in (555, 556, 557):
+                    self.assertEqual(options & 15, 0, name)
+                    seen["diagonal"] += 1
+        self.assertTrue(all(seen[key] for key in (170, 179, "solid", "diagonal")), seen)
+        self.assertEqual(seen["bobbing"], 21)
+        # Uppers, lowers and FOF sides of texture 0, as at Techno Hill 1 line 4008.
+        lines, sides, _ = converted["MAP04"]
+        self.assertEqual(sides[lines[4008][5]][2], b"XW000")
+        # Height-swapping 3D floors show the near walls of their target.
+        for name, line, texture in (("MAP02", 906, b"XW003"), ("MAP60", 68, b"XW026"),
+                                    ("MAP05", 5394, b"XW110"), ("MAP10", 2577, b"XW000")):
+            lines, sides, _ = converted[name]
+            self.assertEqual(sides[lines[line][5]][2], texture, f"{name} line {line}")
+        # A line whose targets show different walls becomes one 3D floor per
+        # wall, and an extra tag on each target from line 97.
+        for name, line, expected in (
+                ("MAP04", 3664, {139: b"XW042", 500: b"XW042", 468: b"XW110", 502: b"XW000", 539: b"XW000"}),
+                ("MAP04", 135, {69: b"XW110", 98: b"XW000"}), ("MAP10", 4566, {131: b"XW133", 526: b"XW122"})):
+            lines, sides, _ = converted[name]
+            self.assertEqual(lines[line][3], 0)
+            control = sides[lines[line][5]][3]
+            fofs = {l[4]: sides[l[5]][2] for l in lines if l[4] >= 32000 and l[3] != 97
+                    and sides[l[5]][3] == control}
+            tagged = {sides[l[5]][3]: fofs[l[4]] for l in lines if l[3] == 97 and l[4] in fofs}
+            self.assertEqual(tagged, expected, f"{name} line {line}")
+        # Water ripples where its surface is a wavy flat (r_main.c IsWavyFlat).
+        lines, sides, _ = converted["MAP05"]
+        cart_sectors = records(stages["MAP05"], "SECTORS", "<hh5Bx")
+        ripples = Counter()
+        for line in lines:
+            if line[3] == 120:
+                ripples[9 <= cart_sectors[sides[line[5]][3]][3] <= 30, bool(line[2] & 1024)] += 1
+        self.assertEqual(ripples, {(True, True): 70, (False, False): 7})
+
+    def check_level_music(self, lookup, levels):
+        """Every level's music and post-boss music follow DMAPINFO."""
+        soc = levels["SOC/32X.soc"].decode()
+        headers = {slot: dict(re.findall(r"^(\w+) = (.*)$", body, re.M))
+                   for slot, body in re.findall(r"^Level (\w+)\n(.*?)(?=^Level |\Z)", soc, re.M | re.S)}
+        cart = {name: (dict((k.lower(), v) for k, v in re.findall(r'(\w+)\s*=\s*"([^"]*)"', body)))
+                for name, body in re.findall(r'map\s+"(MAP\w\w)"[^{]*\{([^}]*)\}',
+                                             lookup["DMAPINFO"].read().decode("latin1"))}
+        game = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', lookup["DMAPINFO"].read().decode("latin1")))
+        expected = {"X1": ("32GFZ1", None), "X2": ("32GFZ2", None), "X3": ("32BOSS", "32GFZ1"),
+                    "X4": ("32THZ1", None), "X5": ("32THZ2", None), "X6": ("32BOSS", "32THZ1"),
+                    "X7": ("32CEZ1", None), "XT": ("32NTRO", None),
+                    **{f"Y{i}": ("32SS", None) for i in range(6)}, "XC": ("32CRED", None)}
+        self.assertEqual(set(headers), set(expected))
+        for name, slot in SLOTS.items():
+            fields = cart[name]
+            self.assertEqual(headers[slot]["Music"], music_id(fields["music"]), slot)
+            self.assertEqual(headers[slot].get("MusicPostBoss"),
+                             fields.get("afterbossmusic") and music_id(fields["afterbossmusic"]), slot)
+            self.assertEqual(headers[slot]["MusicInter"], music_id(game["intermissionMus"]))
+        self.assertEqual(headers["XC"]["Music"], music_id(game["victoryMus"]))
+        for slot, (music, post) in expected.items():
+            self.assertEqual((headers[slot]["Music"], headers[slot].get("MusicPostBoss")), (music, post), slot)
+            for song in filter(None, (music, post)):
+                self.assertIn(f"Music/O_{song}.ogg", levels)
+        # The jingles SRB2 asks for by name play the cartridge's private
+        # copies on the converted maps (separate.lua).
+        table = re.search(rb"^local jingles = \{(.*?)\}$", levels["Lua/separate.lua"], re.M | re.S).group(1)
+        jingles = dict(re.findall(r'(_\w+)="(\w+)"', table.decode()))
+        for key, slot, song in (("titleMus", None, "32NTRO"), ("xtlifeMus", "_1up", "321UP"),
+                                ("invincMus", "_inv", "32INVC"), ("sneakerMus", "_shoes", "32SHOE"),
+                                ("drowningMus", "_drown", "32DRWN"), ("gameoverMus", "_gover", "32OVER"),
+                                ("emeraldMus", None, "32CHAO")):
+            self.assertEqual(music_id(game[key]), song)
+            self.assertIn(f"Music/O_{song}.ogg", levels)
+            if slot:
+                self.assertEqual(jingles[slot], song)
+        self.assertIn(b'return "32NTRO"', levels["Lua/separate.lua"])
+
+    def check_drum_formats(self, lumps):
+        """The drum bank holds exactly the samples the cartridge can play."""
+        drums = drum_bank(lumps)
+        formats = {i: wav_format(lump.read()) for i, lump in enumerate(group(lumps, "DS"), 1)
+                   if lump.name.startswith("DR")}
+        self.assertEqual(set(drums), {i for i, fmt in formats.items() if fmt in PLAYABLE})
+        names = {lump.name: i for i, lump in enumerate(group(lumps, "DS"), 1)}
+        self.assertEqual(formats[names["DROHAT1"]], 2)  # MS ADPCM
+        self.assertNotIn(names["DROHAT1"], drums)
+        self.assertEqual({fmt for fmt in formats.values()}, {0x11, 2, None})
+
+    def check_headroom(self, files):
+        """No rendered track clips when decoded."""
+        for key in sorted(k for k in files if k.startswith("Music/")):
+            pcm = array("f", subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "f32le", "pipe:1"],
+                                            input=files[key], capture_output=True, check=True).stdout)
+            if sys.byteorder == "big":
+                pcm.byteswap()
+            peak = max(max(pcm), -min(pcm))
+            self.assertLess(peak, 10**(-0.5/20), key)  # half a decibel below full scale
 
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
@@ -807,13 +1153,21 @@ class DemoTests(unittest.TestCase):
         songs = [data for name, data in files.items() if name.startswith("Music/")]
         self.assertEqual(len(songs), 16)
         self.check_track_lengths(lumps, files, 44100)
+        self.check_level_music(lookup, levels)
+        self.check_drum_formats(lumps)
+        self.check_headroom(files)
+        # Private copies of the effects the scripts start in SRB2's place.
+        self.assertEqual(character["Sounds/DSX32AIR.wav"], levels["Sounds/DSX32A9.wav"])
+        self.assertEqual(levels["Sounds/DSX32TUP.wav"], levels["Sounds/DSX32B2.wav"])
+        self.assertEqual(set(COPIES.values()), {"X32AIR", "X32TUP"})
+        self.assertNotIn("ExtraLifeTics", levels["SOC/32X.soc"].decode())
         for song in songs:
             self.assertTrue(song.startswith(b"OggS"))
             self.assertEqual(song[28:35], b"\x01vorbis")
             self.assertEqual(struct.unpack_from("<BI", song, 39), (2, 44100))
             self.assertNotIn(b"LOOPMS=", song)
         self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O_321UP.ogg"])
-        for key, sample in (("32GFZ1", 183166), ("32GFZ2", 297092),
+        for key, sample in (("32GFZ1", 183902), ("32GFZ2", 297092),
                             ("32BOSS", 1100295), ("321UP", 735)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertIn(f"LOOPPOINT={sample}".encode(), track)
@@ -928,6 +1282,19 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Lua.X32Lightning = true", castle)
         self.assertNotIn("Weather", soc)
         self.assertNotIn("BonusType", soc)
+        # Only the acts are in Record Attack, under their own headings.
+        # Marathon skips the cards, and the title map is hidden.
+        self.assertEqual(soc.count("RecordAttack = true"), 7)
+        self.assertEqual(soc.count("MarathonNext = Credits"), 2)
+        self.assertIn("SelectHeading = 32X Greenflower", soc.split("Level X1\n")[1].split("\n\n")[0])
+        self.assertIn("Hidden = true", soc.split("Level XT\n")[1].split("\n\n")[0])
+        # The pack's own unlocks replace SRB2's: Record Attack after
+        # Greenflower 3, after the main configuration names the game data.
+        self.assertLess(soc.index("GameData = srb32x.dat"), soc.index("CLEAR UNLOCKABLES"))
+        for clear in ("UNLOCKABLES", "CONDITIONSETS", "EXTRAEMBLEMS"):
+            self.assertIn("CLEAR "+clear, soc)
+        self.assertIn("Type = RecordAttack\n", soc)
+        self.assertIn("ConditionSet 1\nCondition1 = MapBeaten X3\n", soc)
         # The main configuration makes MAPY0-Y5 the special stages.
         maincfg = soc.split("\n\n")[0]
         self.assertIn("\nSStage_Start = Y0\nSMPStage_Start = Y0", maincfg)
@@ -942,6 +1309,14 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(set(storms), {"MAPX7"})
         for name, slot in SLOTS.items():
             rom = list(struct.iter_unpack("<hh5Bx", stages[name]["SECTORS"].read()))
+            # A bobbing platform's control sector takes its target's light.
+            cart_sides = records(stages[name], "SIDEDEFS", "<HBBH")
+            for (_, code, tag), (*_, front, _) in zip(struct.iter_unpack(">HBB", stages[name]["LDFLAGS"].read()),
+                                                      records(stages[name], "LINEDEFS", ">4H")):
+                lights = {sector[4] for sector in rom if sector[-1] == tag}
+                if code == 160 and len(lights) == 1:
+                    control = cart_sides[front][0]
+                    rom[control] = (*rom[control][:4], *lights, *rom[control][5:])
             sectors = read_pwad(files[f"Maps/MAP{slot}.wad"])["SECTORS"]
             self.assertEqual([light for light, in struct.iter_unpack("<20xH4x", sectors)],
                              [light_level(sector[4]) for sector in rom], slot)
