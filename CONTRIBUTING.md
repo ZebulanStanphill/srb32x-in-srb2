@@ -28,12 +28,12 @@ The packs talk only through two globals, read with `rawget` so either pack works
 | Movement and character settings | [player.lua](srb32x/player.lua) and [S_SKIN](srb32x/S_SKIN) |
 | Automatic camera | [camera.lua](srb32x/camera.lua) |
 | 32X Sonic’s ring scatter, pickup lockout and bubbles | [sonic.lua](srb32x/sonic.lua) |
-| Steam vents, special-stage timers, tokens and the Techno Hill 2 drop | [campaign.lua](srb32x/campaign.lua) |
+| Steam vents, special-stage timers and tokens | [campaign.lua](srb32x/campaign.lua) |
 | Castle Eggman chain paths and behavior | [geometry.py](srb32x/geometry.py) and [chains.lua](srb32x/chains.lua) |
 | Enemies | [enemies.lua](srb32x/enemies.lua) |
 | Drawing 30 Hz objects on every tic | [smooth.lua](srb32x/smooth.lua) |
 | Shield layers, pickups and effects | [objects.lua](srb32x/objects.lua) |
-| Rising floors, moving floors and crushers | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
+| Rising floors, moving floors, crushers and the Techno Hill 2 drop | [lifts.lua](srb32x/lifts.lua) and [geometry.py](srb32x/geometry.py) |
 | Conveyors and lightning | [world.lua](srb32x/world.lua), [geometry.py](srb32x/geometry.py) and [skies.py](srb32x/skies.py) |
 | Sector light levels | `LIGHT_LEVELS` in [geometry.py](srb32x/geometry.py) |
 | Level objects and title animation | [world.lua](srb32x/world.lua) |
@@ -210,6 +210,8 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `progress` | before | A token, the exit coast with input ignored, the score tally, failing and clearing a special stage, its ring bonus, 32X Sonic’s continue icon frame and the return to the next act |
 | `route` | after | Techno Hill 3 without all six emeralds ends in the credits map. With five and a token it goes to the sixth special stage and from there to Castle Eggman 1, as it does directly with all six. Castle Eggman 1 ends in the credits and awards the seventh emerald. |
 | `tokens`, `tokens-levels` | after | Starting in SRB2’s Greenflower 1: a token leads to MAPY0 and back to Greenflower 2, a token with six emeralds and one with seven are cleared and the act goes on, and MAPY1 started with the `map` command leads to MAPX1. `tokens-levels` runs without the character pack |
+| `capsule` | after | Greenflower 3 with a Tails bot: the bot held on the raised button for 40 tics must not press it. The player’s press lowers the button, makes both exit and reaches the intermission |
+| `starposts` | after | Touching Greenflower 1’s second starpost: the first post flashes at once, the second spins for 23 cartridge ticks and then flashes, and the third stays idle. After a death, both passed posts flash from the first tic |
 | `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 2,868, after their 4,915 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
 | `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
 
@@ -226,6 +228,7 @@ These cases load after the packs and compare map and object behavior with a simu
 | Case | What it checks |
 | --- | --- |
 | `belts` | Techno Hill conveyors carry Sonic at the cartridge speed of twice the line’s length per cartridge tick, carry nothing else, leave no momentum behind and stop carrying in the air |
+| `drop` | The Techno Hill 2 turret block from its trigger: on every tic its floor stands where the cartridge schedule from `p_floor.c` puts it, its ceiling stays 128 units above and both move. It must arrive at 1248 on the 30th cartridge tick, when the turret blows up and not before |
 | `movers` | A Techno Hill 2 crusher, two moving floors and a moving FOF step for step against `p_floor.c` and `p_ceilng.c`, including their easing and delays. Between cartridge ticks each plane must stand on the line between the surrounding cartridge heights and move on every SRB2 tic, and each sector must carry its idle interpolation thinker. Sonic stands in the crusher, on the FOF and on a floor under a lowered ceiling. He must die on the first step that leaves him less than 48 units while the plane keeps its schedule. |
 | `scrollers` | Three scrolling walls each in Techno Hill 3 and Castle Eggman 1 against `p_spec.c` T_ScrollTex: the 12-bit cartridge offsets on cartridge ticks, the part of the next step shown on the SRB2 tics between them and a move on every tic |
 | `lightning` | Castle Eggman 1 strikes: the cartridge light steps of every sky sector and the SRB2 level each one shows, the close and distant sky flash sequences and the return to the normal sky |

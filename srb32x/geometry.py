@@ -372,6 +372,9 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             if back != 65535:
                 raise ValueError(f"{slot}: executor line {i} is two-sided")
             executors.append((a, b, tag, front, code))
+            if code == 215:
+                # lifts.lua drops the turret block's planes.
+                scripted.update(n for n, sec in enumerate(sectors) if sec[-1] == tag)
             code = 0
         if 230 <= code <= 239:
             triggers.append((i, sides[front][0]))

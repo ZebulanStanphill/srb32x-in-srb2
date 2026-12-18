@@ -45,6 +45,7 @@ def cases():
                         ("chain", 220), ("objects", 125), ("pedal", 90)):
         yield name, [("X1", ticks)], [name + " failures = 0"]
     yield "poses", [("X1", 455)], ["poses 400 failures = 0"]
+    yield "starposts", [("X1", 600)], ["starposts spun "]
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
     signs = ("X1", "X2", "X4", "X5", "X7")
     yield "sign", [(m, 88) for m in signs], [f"sign MAP{m} peak 150 final 3" for m in signs]
@@ -52,6 +53,7 @@ def cases():
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
     yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)]
+    yield "drop", [("X5", 120)], ["drop ticks 30 "]
     yield "scrollers", [("X6", 150), ("X7", 150)], [
         "scrollers MAPX6 moves ", "scrollers MAPX7 moves "]
     yield "belts", [("X4", 200), ("X5", 200)], ["belts MAPX4 failures = 0", "belts MAPX5 failures = 0"]
@@ -121,6 +123,7 @@ def cases():
     yield "bosses", [("X3", 595), ("X6", 595)], [
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]
+    yield "capsule", [("X3", 1500)], ["capsule bot failures = 0"]
     physics = [("X1", 205), ("X3", 155), ("X6", 440), ("X7", 50)]
     yield "physics", physics, [f"physics MAP{m} failures = 0" for m, _ in physics]
     # Without the character pack SRB2 plays the title demos with Sonic.

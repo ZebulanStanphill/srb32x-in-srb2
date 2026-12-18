@@ -111,32 +111,3 @@ end)
 addHook("ThinkFrame", function()
     if (emeralds & 63) == 63 then token = 0 end
 end)
-
--- Techno Hill Act 2 uses a cartridge-only executor to drop the block
--- over its turret. Its front row offset is an absolute destination.
-local drop
-addHook("MapLoad", function() drop = nil end)
-addHook("LinedefExecute", function(line)
-    drop = {tag = line.tag, height = line.frontside.rowoffset}
-end, "X32DROP")
-
-addHook("ThinkFrame", function()
-    if not drop then return end
-    local done = true
-    for sec in sectors.iterate do
-        if sec.tag == drop.tag and sec.floorheight > drop.height then
-            sec.floorheight = max(drop.height, sec.floorheight - 8*FRACUNIT)
-            done = false
-        end
-    end
-    if done then
-        drop = nil
-        for mo in mobjs.iterate() do
-            if mo.type == MT_TURRET and mo.health > 0 then
-                P_KillMobj(mo)
-                break
-            end
-        end
-    end
-end)
-addHook("NetVars", function(net) drop = net(drop) end)

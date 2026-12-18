@@ -172,3 +172,68 @@ addHook("ThinkFrame",function()
         end
     end
 end)
+
+-- Techno Hill Act 2 drops the block over its turret with a cartridge-only
+-- executor (special 215, p_spec.c:481-483). Its front row offset is an
+-- absolute destination. EV_DoFloorTag starts each tagged sector at a
+-- speed of 1/65536 unit (p_floor.c:421-430), and T_MoveFloor adds
+-- GRAVITY/2 each tick, then moves the ceiling and the floor by the same
+-- amount so the block falls whole (p_floor.c:192-200). The turret blows
+-- up on the tick the floor passes its destination (p_floor.c:336-357).
+-- Like the lifts, the planes run one cartridge tick ahead and move part
+-- of the next step on every SRB2 tic.
+-- Step from tick d.n to tick d.n+1.
+local function stepDrop(d)
+    if d.arrived then return end
+    d.speed = $+F/2
+    local dest = d.dest+d.c-d.h
+    d.c = max(dest,d.c-d.speed)
+    if d.h-d.speed < d.dest then
+        -- T_MovePlane reports pastdest for the floor, the second move.
+        d.h, d.arrived = d.dest, d.n+1
+    else
+        d.h = $-d.speed
+    end
+end
+local drops, dropped = nil, {}
+addHook("MapLoad",function() drops, dropped = nil, {} end)
+addHook("MapChange",function() drops, dropped = nil, {} end)
+addHook("NetVars",function(net) drops, dropped = net(drops), net(dropped) end)
+addHook("LinedefExecute",function(line)
+    local n = clock()
+    for sec in sectors.iterate do
+        if sec.tag != line.tag or dropped[#sec] then continue end
+        dropped[#sec] = true
+        local d = {sector=sec, dest=line.frontside.rowoffset, speed=1, c=sec.ceilingheight}
+        d.h, d.n = sec.floorheight, n
+        d.base, d.cbase = d.h, d.c
+        stepDrop(d)
+        drops = $ or {}
+        drops[#drops+1] = d
+    end
+end,"X32DROP")
+
+addHook("ThinkFrame",function()
+    if not drops then return end
+    local n, r = clock()
+    for i = #drops,1,-1 do
+        local d = drops[i]
+        while d.n < n do
+            d.base, d.cbase = d.h, d.c
+            d.n = $+1
+            stepDrop(d)
+        end
+        place(d.sector,"ceilingheight",between(d.cbase,d.c,r))
+        place(d.sector,"floorheight",between(d.base,d.h,r))
+        if d.arrived and n >= d.arrived then
+            table.remove(drops,i)
+            for mo in mobjs.iterate() do
+                if mo.type == MT_TURRET and mo.health > 0 then
+                    P_KillMobj(mo)
+                    break
+                end
+            end
+        end
+    end
+    if not drops[1] then drops = nil end
+end)
