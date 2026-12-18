@@ -729,17 +729,26 @@ def run_levelselect(args, log_name, home, env, loaded, route):
         return ["the levelselect case needs macOS or Linux"]
     data = home / "srb2"
     env = dict(env, SRB32X_KEYS=str(data / "luafiles" / "keys.txt"))
-    stage = ["levelselect after open MAPY0", "levelselect after stage led to MAPX1"] \
-        if route == "emeralds" else ["levelselect after closed MAPY0"]
+    # What each walk must find for every map it reaches: the first acts of
+    # Greenflower and Techno Hill open, Castle Eggman once reached and only
+    # the special stage the route entered.
+    acts = ["MAPX1", "MAPX4"]
+    stages = [f"MAPY{i}" for i in range(6)]
+    entered = ["MAPY0"] if route == "emeralds" else []
+
+    def walk(phase, opened):
+        return [f"levelselect {phase} walk ",
+                *(f"levelselect {phase} {'open' if name in opened else 'closed'} {name}"
+                  for name in [*acts, "MAPX7", *stages])]
+    stage = ["levelselect after stage led to MAPX1"] if entered else []
     errors = []
     for phase, markers in (
         ("locked", ["levelselect locked map MAPX1", "levelselect locked map MAPX6",
-                    "levelselect locked map MAPXC", "levelselect locked walk ",
-                    "levelselect locked closed MAPX7", "levelselect locked closed MAPY0",
+                    "levelselect locked map MAPXC", *walk("locked", acts),
                     "levelselect locked failures = 0"]),
         ("route", ["levelselect route reached MAPX7", "levelselect route failures = 0"]),
-        ("after", ["levelselect after walk ", "levelselect after open MAPX7", *stage,
-                   "levelselect after closed MAPY1", "levelselect after failures = 0"]),
+        ("after", [*walk("after", [*acts, "MAPX7", *entered]), *stage,
+                   "levelselect after failures = 0"]),
     ):
         script = home / f"levelselect-{phase}.lua"
         script.write_text(f'local phase, route = "{phase}", "{route}"\n'
