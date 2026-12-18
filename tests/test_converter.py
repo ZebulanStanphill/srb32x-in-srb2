@@ -20,6 +20,7 @@ from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
 from srb32x.demo import inputs, poses, robots
+from srb32x.musicdef import gd3, musicdef, ogg_seconds
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, group, load, Lump, maps, metadata
@@ -81,6 +82,43 @@ map MAP60 "Special Stage 1"
     music = "VGM_SPEC"
 }
 """
+
+
+def read_musicdef(text):
+    """Each entry of a MUSICDEF lump, read as SRB2 2.2.15 reads the 2.2.0
+    syntax (s_sound.c ReadMusicDefFields): the first word after the key,
+    with underscores for spaces."""
+    entries = {}
+    for line in text.decode().splitlines():
+        words = line.split(" ")
+        if words[0].lower() == "lump":
+            entry = entries[words[1].lower()] = {}
+        elif words[0]:
+            value = re.split(r"[ =]+", line[len(words[0]):].strip(" ="))[0]
+            entry[words[0].lower()] = value.replace("_", " ")
+    return entries
+
+
+def tiny_vgm(**tags):
+    """A VGM header followed by a GD3 tag with the given fields."""
+    strings = "".join(tags.get(key, "") + "\0" for key in (
+        "track", "track_jp", "game", "game_jp", "system", "system_jp",
+        "author", "author_jp", "date", "ripper", "notes")).encode("utf-16-le")
+    data = bytearray(64)
+    data[:4] = b"Vgm "
+    struct.pack_into("<I", data, 0x14, 64-0x14)
+    return bytes(data) + b"Gd3 " + struct.pack("<II", 0x100, len(strings)) + strings
+
+
+def tiny_ogg(seconds, opus=False):
+    """The first and last Ogg pages' fields that give a track's length."""
+    if opus:
+        head = b"OpusHead\x01\x02" + struct.pack("<H", 312)
+        end = round(seconds*48000) + 312
+    else:
+        head = b"\x01vorbis" + bytes(5) + struct.pack("<I", 44100)
+        end = round(seconds*44100)
+    return b"OggS" + bytes(24) + head + bytes(16) + b"OggS\0\0" + struct.pack("<q", end)
 
 
 def converter(*args, path="", **env):
@@ -360,6 +398,94 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         pcm = percussion(events, {1: [256, -256]}, ticks)
         # Centered, the left side takes 127/255 and the right 128/255.
         self.assertEqual(struct.unpack("<8f", pcm), (127/32768, 1/256, -127/32768, -1/256, 0, 0, 0, 0))
+
+    def test_sound_test_entries(self):
+        """MUSICDEF names every track from DMAPINFO, in campaign order, on the
+        pack's Sound Test page, with SRB2's own entries untouched."""
+        dmapinfo = b"""gameinfo
+{
+    titleMus = "VGM_NTRO"
+    intermissionMus = "VGM_ACLR"
+    victoryMus = "VGM_CRED"
+    endMus = "VGM_SS"
+    xtlifeMus = "VGM_1UP"
+    invincMus = "VGM_INVC"
+    sneakerMus = "VGM_SHOE"
+    drowningMus = "VGM_DRWN"
+    emeraldMus = "VGM_CHAO"
+    gameoverMus = "VGM_OVER"
+}
+map "MAP01" "Greenflower"
+{
+    act = 1
+    music = "VGM_GFZ1"
+}
+map "MAP03" "Greenflower"
+{
+    act = 3
+    music = "VGM_BOSS"
+    afterBossMusic = "VGM_GFZ1"
+}
+map "MAP10" "Castle Eggman"
+{
+    act = 1
+    music = "VGM_CEZ1"
+}
+map "MAP60" "Special Stage 1"
+{
+    music = "VGM_SS"
+}
+"""
+        songs = {"VGM_NTRO": tiny_vgm(), "VGM_GFZ1": tiny_vgm(track="Greenflower Zone 1"),
+                 "VGM_BOSS": tiny_vgm(), "VGM_CEZ1": tiny_vgm(author="Arrow, Clairebun"),
+                 "VGM_SS": tiny_vgm(track="Special Stage (Old)", author="NotQutieHere"),
+                 "VGM_CRED": tiny_vgm(author="SNick!, Arr. by John Tay"),
+                 **{name: tiny_vgm() for name in ("VGM_ACLR", "VGM_1UP", "VGM_INVC", "VGM_SHOE",
+                                                  "VGM_DRWN", "VGM_CHAO", "VGM_OVER")}}
+        self.assertEqual(gd3(songs["VGM_SS"]), {"track": "Special Stage (Old)", "author": "NotQutieHere"})
+
+        def lumps(extra=()):
+            entries = [("DMAPINFO", dmapinfo), ("68_START", b""), *songs.items(), *extra, ("68_END", b"")]
+            return [Lump(name, len(data), False, memoryview(data)) for name, data in entries]
+
+        course, special, hidden = ["MAP01", "MAP03", "MAP10"], ["MAP60"], {"MAP10": "X7"}
+        lengths = {"32ACLR": 5.2, "321UP": 3.317, "32INVC": 22.5, "32DRWN": 13.684,
+                   "32CHAO": 3.85, "32OVER": 11.472, "32SHOE": 25.75}
+        defs = {}
+        for opus in (False, True):
+            files = {f"Music/O_{music_id(name)}.ogg": tiny_ogg(lengths.get(music_id(name), 60), opus)
+                     for name in songs}
+            self.assertAlmostEqual(ogg_seconds(files["Music/O_32ACLR.ogg"]), 5.2, places=4)
+            with mock.patch("srb32x.musicdef.decompress", lambda data: data):
+                defs[opus] = musicdef(lumps(), files, course, special, hidden)
+        # Both codecs list the same lengths.
+        self.assertEqual(defs[False], defs[True])
+        entries = read_musicdef(defs[False])
+        self.assertEqual(list(entries), ["32ntro", "32gfz1", "32boss", "32cez1", "32ss", "32cred", "32aclr",
+                                         "321up", "32invc", "32shoe", "32drwn", "32chao", "32over"])
+        self.assertEqual([e["title"] for e in entries.values()], [
+            "32X Title Screen", "32X Greenflower 1", "32X Boss", "32X Castle Eggman 1", "32X Special Stage",
+            "32X Credits", "32X Act Clear", "32X 1-Up", "32X Invincibility", "32X Speed Shoes",
+            "32X Drowning", "32X Chaos Emerald", "32X Game Over"])
+        # The VGM tags' track names and authors, spelled as on the
+        # cartridge's tracking card. Untagged tracks credit no one.
+        self.assertEqual({k: e["alttitle"] for k, e in entries.items() if "alttitle" in e},
+                         {"32gfz1": "Greenflower Zone 1", "32ss": "Special Stage (Old)"})
+        self.assertEqual({k: e["authors"] for k, e in entries.items() if "authors" in e},
+                         {"32cez1": "Arrow, Clairebun", "32ss": "NotQuiteHere",
+                          "32cred": "SNick!, Arr. by Joy Tay"})
+        for name, entry in entries.items():
+            self.assertEqual(entry["soundtestpage"], "1", name)
+            self.assertEqual(entry["soundtestcond"], "X7" if name == "32cez1" else "0", name)
+            # Songs played once stop there, the looping speed shoes do not.
+            once = name in ("32aclr", "321up", "32invc", "32drwn", "32chao", "32over")
+            self.assertEqual(entry.get("stoppingtime"), f"{lengths[name.upper()]:.3f}" if once else None, name)
+        with mock.patch("srb32x.musicdef.decompress", lambda data: data):
+            with self.assertRaises(ValueError):
+                musicdef(lumps([("VGM_NEW", tiny_vgm())]), files, course, special, hidden)
+            songs["VGM_BOSS"] = tiny_vgm(track="SRB2_BOSS")
+            with self.assertRaises(ValueError):
+                musicdef(lumps(), files, course, special, hidden)
 
     def test_looping_stereo_percussion(self):
         events = [(4, 1, 64, 0), (2, 1, 64, 255)]
@@ -1007,6 +1133,28 @@ class DemoTests(unittest.TestCase):
                 self.assertEqual(jingles[slot], song)
         self.assertIn(b'return "32NTRO"', levels["Lua/separate.lua"])
 
+    def check_sound_test(self, levels):
+        """The Sound Test lists all 16 tracks under private names, in
+        campaign order, each with a name from DMAPINFO."""
+        entries = read_musicdef(levels["MUSICDEF"])
+        self.assertEqual(list(entries), ["32ntro", "32gfz1", "32gfz2", "32boss", "32thz1", "32thz2", "32cez1",
+                                         "32ss", "32cred", "32aclr", "321up", "32invc", "32shoe", "32drwn",
+                                         "32chao", "32over"])
+        self.assertEqual({f"Music/O_{name.upper()}.ogg" for name in entries},
+                         {k for k in levels if k.startswith("Music/")})
+        self.assertEqual([e["title"] for e in entries.values()][:7], [
+            "32X Title Screen", "32X Greenflower 1", "32X Greenflower 2", "32X Boss", "32X Techno Hill 1",
+            "32X Techno Hill 2", "32X Castle Eggman 1"])
+        self.assertEqual({k: e["authors"] for k, e in entries.items() if "authors" in e}, {
+            "32cez1": "Nerreave, Arrow, DrTapeworm, Clairebun", "32ss": "NotQuiteHere",
+            "32cred": "SNick!, Arr. by Joy Tay"})
+        self.assertEqual(entries["32cred"]["alttitle"], "Set Me Free And We Will Fly!... For Knothole Coast (Act 2)")
+        self.assertEqual([k for k, e in entries.items() if e["soundtestcond"] != "0"], ["32cez1"])
+        self.assertEqual(entries["32cez1"]["soundtestcond"], SLOTS["MAP10"])
+        for name in ("32aclr", "321up", "32invc", "32drwn", "32chao", "32over"):
+            self.assertAlmostEqual(float(entries[name]["stoppingtime"]),
+                                   ogg_seconds(levels[f"Music/O_{name.upper()}.ogg"]), places=3)
+
     def check_drum_formats(self, lumps):
         """The drum bank holds exactly the samples the cartridge can play,
         and the Techno Hill 1 hi-hat it drops."""
@@ -1177,6 +1325,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(len(songs), 16)
         self.check_track_lengths(lumps, files, 44100)
         self.check_level_music(lookup, levels)
+        self.check_sound_test(levels)
         self.check_drum_formats(lumps)
         self.check_headroom(files)
         # Private copies of the effects the scripts start in SRB2's place.

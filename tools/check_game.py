@@ -131,6 +131,7 @@ def cases():
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
     yield "savedata", [], []
     yield "records", [], []
+    yield "soundtest", [], []
     yield "stock", [], []
     yield "isolation", [], []
     # Needs a pack built with --engine for the special stages (README).
@@ -213,6 +214,8 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_isolation(args, log_name, home, env, loaded)
     if kind == "records":
         return run_records(args, log_name, home, env, loaded)
+    if kind == "soundtest":
+        return run_soundtest(args, log_name, home, env, loaded)
     if kind == "bosscamera":
         loaded = [args.levels]
     if kind == "creditskip":
@@ -529,6 +532,68 @@ def run_records(args, log_name, home, env, loaded):
     return errors
 
 
+def sound_test(pack):
+    """The pack's Sound Test entries in MUSICDEF order, and the names of
+    those with a condition."""
+    with zipfile.ZipFile(pack) as archive:
+        text = archive.read("MUSICDEF").decode()
+    entries, locked = [], set()
+    for key, value in re.findall(r"^(\w+)(?: = | )(\S+)$", text, re.M):
+        if key == "Lump":
+            entries.append(value.lower())
+        elif key.lower() == "soundtestcond" and value != "0":
+            locked.add(entries[-1])
+    return entries, locked
+
+
+def run_soundtest(args, log_name, home, env, loaded):
+    """Unlock the Sound Test through the real menus and a new game, then
+    play every entry of the pack's from the last, before and after Castle
+    Eggman 1 is beaten, and require the songs the pack's MUSICDEF names."""
+    if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+        return ["the soundtest case needs macOS or Linux"]
+    data = home / "srb2"
+    env = dict(env, SRB32X_KEYS=str(data / "luafiles" / "keys.txt"))
+    entries, locked = sound_test(args.levels)
+    if locked != {"32cez1"}:
+        return [f"MUSICDEF conditions on {sorted(locked)}, expected 32cez1"]
+    # SRB2's own entries keep their titles: the pack names none of its songs.
+    with zipfile.ZipFile(args.data / "music.pk3") as archive:
+        vanilla = re.findall(r"^Lump (\w+)", archive.read("Music/MUSICDEF").decode(), re.M)
+    if not vanilla or set(entries) & {name.lower() for name in vanilla}:
+        return [f"MUSICDEF redefines {sorted(set(entries) & {n.lower() for n in vanilla})} of SRB2's"]
+    # One more entry than the pack's, SRB2's last, which must not be a 32X song.
+    count = len(entries) + 1
+    errors = []
+    for phase, markers in (
+        ("unlock", ["soundtest unlock map MAPX1", "soundtest unlock map MAPX6",
+                    "soundtest unlock map MAPXC", "soundtest unlock failures = 0"]),
+        ("locked", ["soundtest locked played ", "soundtest locked failures = 0"]),
+        ("castle", ["soundtest castle map MAPX1", "soundtest castle map MAPX7",
+                    "soundtest castle map MAPXC", "soundtest castle failures = 0"]),
+        ("open", ["soundtest open played ", "soundtest open failures = 0"]),
+    ):
+        script = home / f"soundtest-{phase}.lua"
+        script.write_text(f'local phase, count = "{phase}", {count}\n' + (ROOT/"tests"/"soundtest.lua").read_text())
+        options = ["+tutorialprompt", "off"] + (["-nosound"] if phase in ("unlock", "castle") else [])
+        log, code = launch(args, f"{log_name}-{phase}", home, [*loaded, script], options, env)
+        errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
+        if errors:
+            break
+        if phase in ("locked", "open"):
+            line = next(l for l in log.splitlines() if l.startswith(f"32X soundtest {phase} played "))
+            played = line.split()[4:]
+            # The Sound Test stops the title song when it opens.
+            expected = ["-"] + [("-" if phase == "locked" and name in locked else name)
+                                for name in reversed(entries)]
+            if played[:-1] != expected or played[-1].startswith("32"):
+                errors.append(f"{phase}: played {' '.join(played)}, expected {' '.join(expected)} "
+                              "and then one of SRB2's")
+            else:
+                print(f"soundtest {phase} played {len(entries)} entries", flush=True)
+    return errors
+
+
 STOCK_SKINS = ("sonic", "tails", "knuckles")
 STOCK_TICS = 300
 
@@ -667,7 +732,7 @@ def cost(item):
     name, maps, _markers, _seed = item
     kind = split_name(name)[0]
     tics = sum(t for _, t in maps) + 70*len(maps) + {
-        "demos": 5450, "savedata": 4000, "records": 4000, "stock": 10000}.get(kind, 105)
+        "demos": 5450, "savedata": 4000, "records": 4000, "soundtest": 4000, "stock": 10000}.get(kind, 105)
     return tics * (SPEED if name in REAL_TIME else 1)
 
 
