@@ -6,7 +6,7 @@
 -- the script prints a checksum of every object's type, state, sprite,
 -- frame, position and flags, the players, the music and which HUD items
 -- are enabled. For each map it prints SRB2's object, state and sound
--- tables and every sound heard. The last map skips to SRB2's own credits,
+-- tables and any added sound heard. The last map skips to SRB2's own credits,
 -- where Enter must not skip to the evaluation screen.
 local MAPS = {1,4,7}
 local EXIT = 210
@@ -68,10 +68,13 @@ local function huds()
     return mask
 end
 
--- S_IdPlaying covers sounds without an origin, such as the tally's.
+-- Sounds the packs add, such as the cartridge's copies, must not play.
+-- S_IdPlaying covers sounds without an origin, such as the tally's. Which
+-- of SRB2's own sounds it sees depends on real time, since a channel is
+-- only freed when the mixer finishes, so those are not compared.
 local heard,name = {},nil
 local function listen()
-    for i = 1,#sfxinfo-1 do
+    for i = LAST_SOUND+1,#sfxinfo-1 do
         if S_IdPlaying(i) then heard[sfxinfo[i].name or tostring(i)] = true end
     end
 end
@@ -80,7 +83,7 @@ local function report()
     local list = {}
     for sound in pairs(heard) do list[#list+1] = sound end
     table.sort(list)
-    if index then print("32X isolation "..name.." sounds "..table.concat(list,",")) end
+    if index then print("32X isolation "..name.." added sounds "..table.concat(list,",")) end
     heard = {}
 end
 
