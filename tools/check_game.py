@@ -82,6 +82,8 @@ def cases():
     ):
         yield name, [(m, ticks) for m in maps], [
             f"{marker} MAP{m} {t}" for m in maps for t in ((8, 90) if name == "enemies" else ("",))]
+    shapes = ("X1", "X2", "X4", "X5", "X7", "Y0", "Y5")
+    yield "geometry", [(m, 155) for m in shapes], [f"geometry MAP{m} failures = 0" for m in shapes]
     every = CAMPAIGN + SPECIAL + ["XT", "XC"]
     yield "provenance", [(m, 64) for m in every], [f"provenance MAP{m} " for m in every]
     yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 540)], [

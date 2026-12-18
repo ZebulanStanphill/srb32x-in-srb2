@@ -270,6 +270,7 @@ srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/greenflower.lua +
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/secrets.lua +cheats on +skin sonic32x +map MAPX1 +wait 30 +map MAPX2 +wait 52 +map MAPXC +wait 12 +map MAPX1 +wait 235 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPX1 +wait 24 +map MAPX2 +wait 24 +map MAPX3 +wait 24 +map MAPX4 +wait 24 +map MAPX5 +wait 24 +map MAPX6 +wait 24 +map MAPX7 +wait 24 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/graphics.lua +cheats on +skin sonic32x +map MAPY0 +wait 24 +map MAPY1 +wait 24 +map MAPY2 +wait 24 +map MAPY3 +wait 24 +map MAPY4 +wait 24 +map MAPY5 +wait 24 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/geometry.lua +cheats on +skin sonic32x +map MAPX1 +wait 155 +map MAPX2 +wait 155 +map MAPX4 +wait 155 +map MAPX5 +wait 155 +map MAPX7 +wait 155 +map MAPY0 +wait 155 +map MAPY5 +wait 155 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/thumbnails.lua +cheats on +skin sonic32x +map MAPX1 +wait 35 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/music.lua +cheats on +skin sonic32x +map MAPX2 +wait 235 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/bosses.lua +cheats on +skin sonic32x +map MAPX3 +wait 595 +map MAPX6 +wait 595 +quit
@@ -297,6 +298,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Greenflower | Breakable wall, scenery, underwater token ledge, lake and all three diagonal springs with directional input held |
 | Secrets | All three walls and the Act 1 gate before and after credits. Expect `32X secrets failures = 0` on arrival in Castle Eggman with no token detour. |
 | Graphics | Placed sprites and duplicate tree branches and banners |
+| Geometry | Diagonal springs face their map angle, water ripples only on wavy flats, the 3D floor walls the cartridge shows, the red texture-0 wall at Techno Hill 1 line 4008, and Sonic standing on Special Stage 6’s first stepping stone for 145 tics |
 | Provenance | Runner only. On every converted map, each wall, flat, 3D floor side and plane, and the sky resolves to a pack name that `srb2.pk3` does not define. Every frame any object shows during the first 60 tics comes from the pack. Each sidedef keeps the wall texture its map names. A Lua executor line must lie on a textured wall, as SRB2 erases its own sidedef’s textures. |
 | Thumbnails | All 13 level-select pictures at 160×100, which needs a pack built with `--engine`, and the added title glyphs in place of SRB2’s own |
 | Music | Enable digital music and the 1-up jingle. The test seeks near the end of GFZ2 and checks looping and a late-song jingle resume. |
