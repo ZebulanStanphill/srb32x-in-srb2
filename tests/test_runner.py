@@ -72,6 +72,9 @@ class RunnerTests(unittest.TestCase):
             self.addCleanup(patch.stop)
         for number in (signal.SIGINT, signal.SIGTERM):
             self.addCleanup(signal.signal, number, signal.getsignal(number))
+        # A shell starts background jobs with SIGINT ignored, and Python
+        # then installs no KeyboardInterrupt handler.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
 
     def args(self):
         return argparse.Namespace(engine=self.engine, data=self.folder, levels=self.folder/"levels.pk3",

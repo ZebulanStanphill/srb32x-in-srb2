@@ -94,7 +94,6 @@ local steps = {
     -- Home toward a Crawla, then cancel with Spin: the fall goes on at the
     -- cartridge's gravity.
     function(p,mo,t)
-        if crawla and crawla.valid then crawla.momx,crawla.momy,crawla.momz = 0,0,0 end
         if t == base then
             reset(p)
             crawla = P_SpawnMobj(X,Y+200*F,110*F,MT_BLUECRAWLA)
@@ -201,5 +200,15 @@ addHook("PostThinkFrame",function()
         for i = leveltime,leveltime+200 do press[i],forward[i] = nil,nil end
         step,base = $+1,leveltime+2
         if not steps[step] then print("32X airborne failures = "..failures) end
+    end
+end)
+
+-- Keep the homing target in the air where Sonic aims at it. The cartridge
+-- walker rules would drop it to the floor and walk it away. This runs
+-- after smooth.lua puts it back at its game position.
+addHook("PreThinkFrame",function()
+    if crawla and crawla.valid then
+        P_SetOrigin(crawla,X,Y+200*F,110*F)
+        crawla.momx,crawla.momy,crawla.momz = 0,0,0
     end
 end)
