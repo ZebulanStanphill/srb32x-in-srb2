@@ -199,7 +199,9 @@ addHook("PostThinkFrame",function()
         if old then
             local dx,dy,dz = x-old[1],y-old[2],z-old[3]
             local back = ran and TICRATE-30*(t-1)%TICRATE or 0
-            if max(abs(dx),abs(dy),abs(dz)) > 256*FRACUNIT then back = 0 end
+            -- SRB2's max takes two arguments. The fleeing Egg Mobile rises
+            -- straight onto its fly point's high floor as it arrives.
+            if max(max(abs(dx),abs(dy)),abs(dz)) > 256*FRACUNIT then back = 0 end
             if mo.x != x-dx*back/TICRATE or mo.y != y-dy*back/TICRATE
             or mo.z != z-dz*back/TICRATE and mo.z != mo.floorz then
                 print("32X FAIL type "..mo.type.." drawn off the line between its cartridge positions "..leveltime)

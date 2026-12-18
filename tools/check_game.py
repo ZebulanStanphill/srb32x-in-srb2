@@ -120,6 +120,10 @@ def cases():
     yield "bosses", [("X3", 595), ("X6", 595)], [
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]
+    foes = [("X1", 200), ("X5", 500), ("X5", 60), ("X7", 400), ("X3", 420), ("X6", 720)]
+    yield "foes", foes, [f"foes {kind} MAP{m} failures = 0" for kind, m in (
+        ("sight", "X1"), ("turret", "X5"), ("deton", "X5"), ("hood", "X7"),
+        ("bosses", "X3"), ("bosses", "X6"))]
     physics = [("X1", 205), ("X3", 155), ("X6", 440), ("X7", 50)]
     yield "physics", physics, [f"physics MAP{m} failures = 0" for m, _ in physics]
     # Without the character pack SRB2 plays the title demos with Sonic.
@@ -235,7 +239,7 @@ def run(args, name, maps, markers, home, env, log_name):
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "drown", "drownmusic",
-                    "dash", "actorcycles"):
+                    "dash", "actorcycles", "foes"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
         cmd += ["+wait", "105"]
