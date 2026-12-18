@@ -258,6 +258,12 @@ def main():
                          f"and {LEVEL_PACKS[args.music_codec]} there")
         if args.output.exists() and not args.output.is_dir():
             parser.error(f"{args.output} is not a directory")
+        if args.engine:
+            # Before the slow build. A macOS app resolves to its executable.
+            try:
+                args.engine, args.engine_data = thumbnails.resolve_engine(args.engine, args.engine_data)
+            except ValueError as exc:
+                parser.error(f"--engine: {exc}")
     try:
         lumps = load(args.source)
         if args.inspect:

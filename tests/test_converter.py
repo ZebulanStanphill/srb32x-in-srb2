@@ -1,5 +1,6 @@
 from collections import Counter
 import os
+import plistlib
 import re
 from pathlib import Path
 import struct
@@ -23,6 +24,9 @@ from srb32x.skies import _patch, _trim_layers
 from srb32x.source import decompress, directory, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
 from srb32x.thumbnails import read_png, render, thumbnail
+from srb32x import offscreen, thumbnails
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def srb2_brightness(level, distance, wall, opengl):
@@ -55,6 +59,34 @@ def read_pwad(data):
     assert kind == b"PWAD" and pos + count*16 == len(data)
     return {key.rstrip(b"\0").decode(): data[offset:offset+size]
             for offset, size, key in struct.iter_unpack("<II8s", data[pos:])}
+
+
+def tiny_wad(lumps, prefix=b""):
+    """A big-endian 32X WAD with the given (name, data) lumps after `prefix`."""
+    body, entries = b"", b""
+    for name, data in lumps:
+        entries += struct.pack(">II8s", 12+len(body), len(data), name.encode())
+        body += data
+    return prefix + struct.pack(">4sII", b"IWAD", len(lumps), 12+len(body)) + body + entries
+
+
+DMAPINFO = b"""map MAP01 "Greenflower"
+{
+    act = 1
+    music = "VGM_GFZ1"
+}
+map MAP60 "Special Stage 1"
+{
+    music = "VGM_SPEC"
+}
+"""
+
+
+def converter(*args, path="", **env):
+    """Run the converter's command line with only `path` on PATH."""
+    return subprocess.run([sys.executable, "-m", "srb32x", *map(str, args)], cwd=ROOT, capture_output=True,
+                          text=True, env={**{k: v for k, v in os.environ.items() if k != "SRB32X_GME"},
+                                          "PATH": path, **env})
 
 
 def png_chunks(data):
@@ -286,12 +318,25 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
     (out/f"srb2{{i:04}}.png").write_bytes({image!r})
 """)
             engine.chmod(0o755)
-            files = render(engine, folder/"draft.pk3", palette, SLOTS)
+            # The session gets the library that keeps SRB2's error box off
+            # screen where the system supports one.
+            with mock.patch.object(thumbnails, "environment", wraps=offscreen.environment) as env:
+                files = render(engine, folder/"draft.pk3", palette, SLOTS)
+            preload = env.call_args.args[1]
+            if sys.platform == "darwin" or sys.platform.startswith("linux"):
+                self.assertTrue(Path(next(iter(preload.values()))).name.startswith("preload."))
             self.assertEqual(sorted(files), [f"Graphics/MAPY{i}P.png" for i in range(6)])
             for data in files.values():
                 self.assertEqual(struct.unpack_from(">II", data, 16), (160, 100))
-            with mock.patch.dict(os.environ, SHOTS="5"), self.assertRaisesRegex(ValueError, "5 of 6"):
+            with (mock.patch.dict(os.environ, SHOTS="5"), mock.patch.object(thumbnails, "build_preload"),
+                  self.assertRaisesRegex(ValueError, "5 of 6")):
                 render(engine, folder/"draft.pk3", palette, SLOTS)
+            # Without a compiler the capture warns and goes on.
+            unavailable = offscreen.PreloadUnavailable("no C compiler")
+            with (mock.patch.object(thumbnails, "build_preload", side_effect=unavailable),
+                  mock.patch("sys.stderr") as stderr):
+                self.assertEqual(len(render(engine, folder/"draft.pk3", palette, SLOTS)), 6)
+            self.assertIn("no C compiler", "".join(c.args[0] for c in stderr.write.call_args_list))
 
     def test_boss_overlay_uses_world_origins(self):
         vehicle = ([b"\x01\x02", b"\x03\x04"], (1, 1))
@@ -537,6 +582,104 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertIn(f"-o names a directory: the converter writes {CHARACTER_PACK} and "
                       f"{LEVEL_PACKS['vorbis']}", result.stderr)
 
+    def test_load_archives(self):
+        """load() reads a raw image or the one ROM in a ZIP and rejects the rest."""
+        wad = tiny_wad([("DMAPINFO", DMAPINFO), ("PLAYPALS", bytes(768))],
+                       # Executable code before the WAD also names an IWAD.
+                       prefix=b"\0"*16 + b"IWAD" + b"\xff"*12)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+
+            def archive(name, members):
+                path = folder/name
+                with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+                    for member, data in members:
+                        z.writestr(member, data)
+                return path
+            raw = folder/"SRB32X.32x"
+            raw.write_bytes(wad)
+            good = [raw,
+                    # A README and a macOS resource fork beside the ROM.
+                    archive("demo.zip", [("README.txt", b"x"), ("__MACOSX/._SRB32X_v0.2a.32x", b"fork"),
+                                         ("SRB32X_v0.2a.32x", wad)]),
+                    archive("upper.zip", [("rom/SRB32X.BIN", wad)]),
+                    archive("wad.zip", [("srb32x.wad", wad)])]
+            for path in good:
+                lumps = load(path)
+                self.assertEqual([(l.name, l.size) for l in lumps], [("DMAPINFO", len(DMAPINFO)),
+                                                                     ("PLAYPALS", 768)], path.name)
+                self.assertEqual(lumps[0].read(), DMAPINFO)
+            big = folder/"big.zip"
+            with zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("SRB32X.32x", wad + bytes(64*1024*1024))
+            for path in (archive("empty.zip", []), archive("readme.zip", [("README.txt", b"x")]),
+                         archive("two.zip", [("a.32x", wad), ("b.32x", wad)]),
+                         archive("nested.zip", [("inner.zip", good[1].read_bytes())]), big):
+                with self.assertRaisesRegex(ValueError, r"expected one \.32x, \.bin or \.wad", msg=path.name):
+                    load(path)
+            junk = folder/"junk.32x"
+            junk.write_bytes(b"IWAD" + bytes(100))
+            with self.assertRaisesRegex(ValueError, "no big-endian WAD"):
+                load(junk)
+            cut = folder/"cut.32x"
+            cut.write_bytes(wad[:-20])
+            with self.assertRaisesRegex(ValueError, "no big-endian WAD"):
+                load(cut)
+
+    def test_inspect_needs_no_audio_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)/"demo.zip"
+            with zipfile.ZipFile(source, "w") as z:
+                z.writestr("SRB32X_v0.2a.32x", tiny_wad([("DMAPINFO", DMAPINFO)]))
+            result = converter("--inspect", source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), ["MAP01 -> MAPX1 Greenflower VGM_GFZ1",
+                                                          "MAP60 -> MAPY0 Special Stage 1 VGM_SPEC"])
+            # A conversion checks for FFmpeg first, which also decodes the
+            # sound effects, and writes nothing without it.
+            out = Path(folder)/"out"
+            result = converter(source, "-o", out)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("FFmpeg is required", result.stderr)
+            self.assertFalse(out.exists())
+            result = converter("--inspect", Path(folder)/"missing.zip")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("conversion failed: [Errno 2]", result.stderr)
+
+    def test_engine_checked_before_conversion(self):
+        """A bad --engine fails at once, before the source is even read."""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            app = folder/"Sonic Robo Blast 2.app"
+            (app/"Contents"/"MacOS").mkdir(parents=True)
+            text = folder/"srb2.txt"
+            text.write_text("not a program")
+            for engine, message in ((folder/"none", "no SRB2 executable at"),
+                                    (folder, "is a directory; pass the SRB2 executable"),
+                                    (text, "is not executable"),
+                                    (app, "is an app without Contents/MacOS/srb2")):
+                result = converter("missing.zip", "--engine", engine)
+                self.assertEqual(result.returncode, 2, engine)
+                self.assertIn("error: --engine: ", result.stderr)
+                self.assertIn(message, result.stderr)
+            # The bundle names its executable. SRB2's data is in Resources.
+            program = app/"Contents"/"MacOS"/"SRB2"
+            program.write_text("#!/bin/sh\n")
+            program.chmod(0o755)
+            with open(app/"Contents"/"Info.plist", "wb") as plist:
+                plistlib.dump({"CFBundleExecutable": "SRB2"}, plist)
+            result = converter("missing.zip", "--engine", app)
+            self.assertIn(f"no srb2.pk3 in {(app/'Contents'/'Resources').resolve()}; pass --engine-data",
+                          result.stderr)
+            (app/"Contents"/"Resources").mkdir()
+            (app/"Contents"/"Resources"/"srb2.pk3").write_bytes(b"")
+            self.assertEqual(offscreen.resolve_engine(app), (program.resolve(), (app/"Contents"/"Resources").resolve()))
+            # Only now does the converter read the source.
+            result = converter(folder/"missing.zip", "--engine", app)
+            self.assertIn("conversion failed: [Errno 2]", result.stderr)
+            with self.assertRaisesRegex(ValueError, r"no srb2.pk3 in .*data$"):
+                offscreen.resolve_engine(program, folder/"data", "--data")
+
     def test_pk3_order(self):
         files = {"Maps/A": b"", "Textures/B": b"", "Maps/C": b"",
                  "Skins/32X/S_SKIN": b"", "Skins/32X/DEADA0": b""}
@@ -603,6 +746,24 @@ class DemoTests(unittest.TestCase):
                 self.assertNotIn(b"LOOPSTART=", song)
             else:
                 self.assertIn(f"LOOPSTART={round(loop*rate/44100)}".encode(), song)
+
+    def test_rebuild_is_byte_identical(self):
+        """Two conversions, with different string hashing, write the same packs."""
+        with tempfile.TemporaryDirectory() as folder:
+            outputs = [Path(folder)/str(seed) for seed in (1, 2)]
+            runs = [subprocess.Popen([sys.executable, "-m", "srb32x", os.environ["SRB32X_INPUT"], "-o", out],
+                                     cwd=ROOT, env=dict(os.environ, PYTHONHASHSEED=str(seed)),
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                    for seed, out in zip((1, 2), outputs)]
+            for proc in runs:
+                output, _ = proc.communicate()
+                self.assertEqual(proc.returncode, 0, output.decode(errors="replace"))
+            names = sorted(p.name for p in outputs[0].iterdir())
+            self.assertEqual(names, [CHARACTER_PACK, LEVEL_PACKS["vorbis"]])
+            self.assertEqual(names, sorted(p.name for p in outputs[1].iterdir()))
+            for name in names:
+                first, second = ((out/name).read_bytes() for out in outputs)
+                self.assertTrue(first == second, f"{name} differs between builds")
 
     def test_music_clock(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
