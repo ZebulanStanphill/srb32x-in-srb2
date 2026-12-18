@@ -1,6 +1,9 @@
 -- Run MAPX4 then MAPX5, +wait 200 each. Derive each belt from its control
 -- line, as P_InnerCheckConveyor does: twice the line's dx/dy per 30 Hz
 -- tick, players only, only with no vertical momentum, nothing left over.
+-- A 30 Hz object that rides with Sonic, stepped through smooth.lua, must
+-- be back at its game position whenever the belt moves him: the belt hook
+-- runs before smooth.lua's own PreThinkFrame hook.
 local F = FRACUNIT
 local cases = {MAPX4=414, MAPX5=20}
 local failed, case = 0
@@ -61,6 +64,9 @@ addHook("PostThinkFrame",function()
         mo.momx,mo.momy,mo.momz = 0,0,0
         -- A free-standing object on the same belt must stay put.
         c.box = P_SpawnMobj(c.x+48*F,c.y+48*F,c.sec.floorheight,MT_GARGOYLE)
+        c.rider = P_SpawnMobj(c.x,c.y,c.sec.floorheight,MT_GARGOYLE)
+        c.rider.flags = $|MF_NOTHINK|MF_NOGRAVITY
+        c.checked = 0
     end
     if leveltime == 10 then c.sx,c.sy,c.bx,c.by = mo.x,mo.y,c.box.x,c.box.y end
     if leveltime == 45 then
@@ -83,7 +89,24 @@ addHook("PostThinkFrame",function()
         end
     end
     if leveltime == 150 and not c.landed then fail("never landed") end
+    if leveltime == 80 and c.checked < 30 then fail("rider checked on "..c.checked.." moves") end
     if leveltime == 199 then
         print("32X belts "..G_BuildMapName(gamemap).." failures = "..failed)
     end
 end)
+
+-- The rider steps with Sonic, so smooth.lua draws it behind him.
+addHook("ThinkFrame",function()
+    local p = consoleplayer
+    local c = case
+    if not c or not c.rider or not c.rider.valid or leveltime > 80 or not p or not p.mo then return end
+    x32step(c.rider)
+    P_MoveOrigin(c.rider,p.mo.x,p.mo.y,p.mo.z)
+end)
+addHook("MobjMoveCollide",function(mo,thing)
+    local c = case
+    if not c or not c.rider or thing != c.rider then return end
+    c.checked = $+1
+    if thing.x32shown then fail("moved Sonic against a drawn position") end
+    return false
+end,MT_PLAYER)

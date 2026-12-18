@@ -182,6 +182,10 @@ addHook("PreThinkFrame",function()
     if gamestate != GS_LEVEL then return end
     local map = conveyors[G_BuildMapName(gamemap)]
     if not map then return end
+    -- smooth.lua's own PreThinkFrame hook, added later, would put 30 Hz
+    -- objects back at their game positions only after these moves.
+    local restore = rawget(_G,"x32restore")
+    if restore then restore() end
     for p in players.iterate do
         local mo = p.mo
         if p.spectator or not (mo and mo.valid and mo.health) or mo.momz then continue end

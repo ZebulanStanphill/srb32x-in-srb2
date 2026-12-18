@@ -155,22 +155,22 @@ end
 -- The enemy death state already chooses a species from FlickyList.
 -- Match its spawn to the defeated robot, including delayed explosions,
 -- to preserve the rescuing player and the cartridge's half-height launch.
-local rescues = {}
-addHook("MapChange",function() rescues = {} end)
+-- The defeated robot keeps its rescuer, so netgames send it with the save
+-- and every machine finds the same robot.
 addHook("MobjDeath",function(mo,inflictor,source)
     if campaign() and mo.flags & MF_ENEMY and source and source.player then
-        rescues[mo] = source
+        mo.x32killer = source
     end
 end)
 local function rescue(mo)
     if not campaign() then return end
-    for robot,source in pairs(rescues) do
-        if not robot.valid or not source.valid then
-            rescues[robot] = nil
-        elseif robot.x == mo.x and robot.y == mo.y and robot.z == mo.z then
+    for robot in mobjs.iterate() do
+        local source = robot.x32killer
+        if source and robot.x == mo.x and robot.y == mo.y and robot.z == mo.z then
+            robot.x32killer = nil
+            if not source.valid then continue end
             mo.z = $+robot.height/2
             mo.x32rescuer = source
-            rescues[robot] = nil
             break
         end
     end
