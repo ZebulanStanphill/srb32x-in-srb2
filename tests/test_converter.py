@@ -638,6 +638,19 @@ map "MAP60" "Special Stage 1"
         self.assertEqual((extra, sizes, segs), ([], [1, 1], [(0, 1, 0, 0), (1, 0, 0, 1)]))
         self.assertEqual(tree, [((0, -8, 32, 32), (24, -8, 0, 32), (24, -8, 0, 32), 0x80000000, 0x80000001)])
 
+        # An internal line with only back segs needs both pieces on
+        # the front too, even when the cartridge split it.
+        one = parts.copy()
+        vertices = data["VERTEXES"] + struct.pack(">hh", 16, 8)
+        back = struct.pack(">8H", 1, 2, 1, 0, 2, 0, 1, 0)
+        one["VERTEXES"] = Lump("VERTEXES", len(vertices), False, memoryview(vertices))
+        one["SEGS"] = Lump("SEGS", len(back), False, memoryview(back))
+        rebuilt = read_pwad(convert_map("X2", one, {1:b"T", 2:b"M", 3:b"B"},
+                                       {1:b"F", 255:b"F_SKY1"}, set()))
+        _, sizes, restored, _ = extended_nodes(rebuilt)
+        self.assertEqual(sizes, [2, 2])
+        self.assertCountEqual(restored, [(1, 2, 0, 1), (2, 0, 0, 1), (0, 2, 0, 0), (2, 1, 0, 0)])
+
         # The same byte on an unaudited map must still produce a warning.
         for slot, code, known in (("X5", 158, True), ("X7", 158, False), ("X5", 253, False)):
             flags = struct.pack(">HBB", 0x41, code, 64)
@@ -972,6 +985,13 @@ class DemoTests(unittest.TestCase):
         for a, b, line, side in segs:
             self.assertLess(max(a, b), vertices)
             self.assertNotEqual(lines[line][5+side], 65535)
+        # Even a fence textured on only one side must split the floor
+        # on both sides (Greenflower 1 line 405).
+        drawn = {(line, side) for _, _, line, side in segs}
+        for line, side in drawn:
+            front, back = lines[line][5:]
+            if back != 65535 and sides[front] == sides[back]:
+                self.assertIn((line, 1-side), drawn, f"MAP{slot} line {line}")
         # Each subsector and each node but the root has one parent.
         children = Counter(child for *_, right, left in tree for child in (right, left))
         self.assertEqual(len(tree), len(sizes) - 1)
