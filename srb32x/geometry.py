@@ -2,6 +2,8 @@
 import math
 from struct import iter_unpack, pack, pack_into, unpack_from, calcsize
 
+from . import nodes
+
 # 32X stores some SRB2 executor and scroller numbers in a single byte.
 LINE_TYPES = {
     0: 0, 9: 9, 48: 500, 53: 53, 54: 54, 55: 55, 60: 60, 61: 61, 62: 62,
@@ -81,51 +83,27 @@ def signed12(n):
     return ((n & 4095) ^ 2048) - 2048
 
 
-def bounds(points):
-    xs, ys = zip(*points)
-    return max(ys), min(ys), min(xs), max(xs)
-
-
 def bsp(parts, vertices, lines, remap=None):
-    """Convert the BSP. remap moves the seg on (line, side) to the front
-    of another line that runs along the seg's direction."""
+    """The cartridge's segs as (v1, v2, line, side). remap moves the seg on
+    (line, side) to the front of another line that runs along the seg's
+    direction. srb32x/nodes.py builds the tree SRB2 loads from them."""
     # Each subsector includes its sector number. The final entry is a sentinel.
     segs = records(parts, "SEGS", ">4H")
     subs = records(parts, "SSECTORS", ">HH")
-    nodes = records(parts, "NODES", ">4h4H")
-    if subs[0][0] or subs[-1][0] != len(segs) or len(subs) != len(nodes) + 2:
+    tree = records(parts, "NODES", ">4h4H")
+    if subs[0][0] or subs[-1][0] != len(segs) or len(subs) != len(tree) + 2:
         raise ValueError("inconsistent subsector sentinel or node count")
-    output = bytearray()
+    output = []
     for a, b, packed, line in segs:
         side = packed & 1
         if line >= len(lines) or lines[line][2+side] == 65535:
             raise ValueError("seg references absent line or side")
-        x, y = vertices[a]
-        u, v = vertices[b]
-        angle = round(math.atan2(v-y, u-x) * 65536 / math.tau) & 65535
         # A back seg's offset runs from the line's second vertex, the first
         # vertex of the reversed copy.
         if remap and (line, side) in remap:
             line, side = remap[line, side], 0
-        output += pack("<6H", a, b, angle, line, side, packed >> 1)
-
-    # Recompute exact child bounds from seg endpoints. The ROM only stores
-    # four-bit deltas relative to its parent's box.
-    subsectors = bytearray()
-    boxes = {}
-    for i, ((start, _), (end, _)) in enumerate(zip(subs, subs[1:])):
-        if not start < end <= len(segs):
-            raise ValueError("invalid subsector range")
-        subsectors += pack("<HH", end-start, start)
-        boxes[i | 0x8000] = bounds(vertices[v] for seg in segs[start:end] for v in seg[:2])
-    tree = bytearray()
-    for i, (x, y, dx, dy, a, b, _, _) in enumerate(nodes):
-        if a not in boxes or b not in boxes:
-            raise ValueError("bad BSP child or out-of-order node")
-        left, right = boxes[a], boxes[b]
-        tree += pack("<12h2H", x, y, dx, dy, *left, *right, a, b)
-        boxes[i] = tuple(fn(l, r) for fn, l, r in zip((max, min, min, max), left, right))
-    return output, subsectors, tree
+        output.append((a, b, line, side))
+    return output
 
 
 def expand_reject(data, count):
@@ -222,7 +200,9 @@ def fof_sides(vertices, lines, flags, sides, textures, sectors):
 
 
 def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None,
-                scrollers=None, conveyors=None, movers=None):
+                scrollers=None, conveyors=None, movers=None, wall_heights=None):
+    """wall_heights gives each wall texture's height in map units, if known, so
+    that middle textures no opening can show are left out."""
     def translate(table, kind, code):
         if code not in table:
             warnings.add(f"{slot}: disabled unknown {kind} special {code}")
@@ -613,6 +593,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                 line[end] = copies[line[end]]
         pack_into("<7H", linedefs, start, *line)
     blank = (blank - solid) | set(copies.values())
+    hidden = hidden_middles(linedefs, sides, sectors, textures, wall_heights or {}, scripted)
 
     sidedefs = bytearray()
     for i, (sector, index, low_y, xy) in enumerate(sides):
@@ -620,7 +601,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             raise ValueError("invalid sidedef sector or texture tuple")
         top, mid, bottom = textures[index]
         x, y = signed12(xy), signed12((xy >> 12) << 8 | low_y)
-        middle = b"-" if i in blank and not mid else walls[mid]
+        middle = b"-" if i in blank and not mid or i in hidden else walls[mid]
         names = actions[i] if i in actions else (walls[top], walls[bottom], middle)
         sidedefs += pack("<hh8s8s8sH", x, y, *names, sector)
 
@@ -629,14 +610,62 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         sector_data += pack("<hh8s8sHHH", floor, ceiling, flats[f], flats[c], light_level(light),
                             translate(SECTOR_TYPES, "sector", code), tag)
 
-    segs, subs, nodes = bsp(parts, vertices, lines, remap)
+    ends = [unpack_from("<2H6x2H", linedefs, i) for i in range(0, len(linedefs), 14)]
+    tree = nodes.xnod(vertices, [(a, b) for a, b, *_ in ends], bsp(parts, vertices, lines, remap),
+                      lambda line, side: sides[ends[line][2+side]][0])
     # Empty BLOCKMAP asks SRB2 to build a fresh collision grid on load.
     return pwad({
         "MAP" + slot: b"", "THINGS": thing_data, "LINEDEFS": linedefs,
         "SIDEDEFS": sidedefs, "VERTEXES": b"".join(pack("<hh", *p) for p in vertices),
-        "SEGS": segs, "SSECTORS": subs, "NODES": nodes, "SECTORS": sector_data,
+        "SEGS": b"", "SSECTORS": b"", "NODES": tree, "SECTORS": sector_data,
         "REJECT": expand_reject(parts["REJECT"].read(), len(sectors)), "BLOCKMAP": b"",
     })
+
+
+def hidden_middles(linedefs, sides, sectors, textures, heights, moving):
+    """Sidedefs whose two-sided middle texture lies wholly outside the opening
+    on every line that uses them, between sectors that never move.
+
+    Both renderers peg the texture to the lower ceiling, or with ML_MIDPEG
+    to the higher floor, and add the row offset (r_segs.c R_StoreWallRange,
+    hw_main.c HWR_RenderMidtexture). Software clips it to the opening and
+    draws nothing. OpenGL clips its top to the opening and its bottom to the
+    texture and does not check that the top is still above the bottom, so it
+    stretches the texture from one to the other: a column of repeated grass
+    edge in Greenflower 1 line 769, whose offset of 864 puts it 848 units
+    above a 320-unit opening."""
+    seen, shown = set(), set()
+    for start in range(0, len(linedefs), 14):
+        a, b, bits, action, tag, front, back = unpack_from("<7H", linedefs, start)
+        if back == 65535:
+            # A one-sided line draws its middle as the wall.
+            shown.add(front)
+            continue
+        pair = (sides[front][0], sides[back][0])
+        for n in (front, back):
+            mid = textures[sides[n][1]][1]
+            if not mid:
+                continue
+            seen.add(n)
+            height = heights.get(mid)
+            static = action == 0 and not bits & 1024 and not any(
+                sectors[s][-1] or s in moving for s in pair)
+            if not static or height is None:
+                shown.add(n)
+                continue
+            low = max(sectors[s][0] for s in pair)
+            high = min(sectors[s][1] for s in pair)
+            _, _, low_y, xy = sides[n]
+            offset = signed12((xy >> 12) << 8 | low_y)
+            if bits & 256:  # ML_MIDPEG
+                bottom = low + offset
+                top = bottom + height
+            else:
+                top = high + offset
+                bottom = top - height
+            if top > low and bottom < high:
+                shown.add(n)
+    return seen - shown
 
 
 def chain_paths(parts):

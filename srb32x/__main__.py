@@ -202,11 +202,14 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     scrolling = []
     belts = []
     moving = []
+    # PNG height in map units, for convert_map's hidden middle textures.
+    heights = {i: struct.unpack(">I", files[f"Textures/{name.decode()}.png"][20:24])[0]
+               for i, name in walls.items()}
     for name, slot in SLOTS.items():
         breaks, contacts, lifts, scrollers, carriers, movers = [], [], [], [], {}, []
         files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings,
                                                    breaks, contacts, lifts, scrollers, carriers,
-                                                   movers)
+                                                   movers, heights)
         if carriers:
             belts.append(f"MAP{slot}={{" + ",".join(
                 f"[{n}]={{{x},{y}}}" for n, (x, y) in sorted(carriers.items())) + "}")

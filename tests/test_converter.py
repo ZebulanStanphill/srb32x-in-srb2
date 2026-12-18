@@ -62,6 +62,31 @@ def read_pwad(data):
             for offset, size, key in struct.iter_unpack("<II8s", data[pos:])}
 
 
+def extended_nodes(m):
+    """A map's ZDoom extended nodes: the added 16.16 vertices, each
+    subsector's seg count, the segs as (v1, v2, line, side), and the nodes
+    as (partition, right box, left box, right child, left child)."""
+    data = m["NODES"]
+    assert data[:4] == b"XNOD"
+    original, count = struct.unpack_from("<II", data, 4)
+    assert original == len(m["VERTEXES"]) // 4
+    extra = list(struct.iter_unpack("<ii", data[12:12+8*count]))
+    at = 12 + 8*count
+    count, = struct.unpack_from("<I", data, at)
+    sizes = list(struct.unpack_from(f"<{count}I", data, at+4))
+    at += 4 + 4*count
+    count, = struct.unpack_from("<I", data, at)
+    segs = [struct.unpack_from("<IIHB", data, at+4+11*i) for i in range(count)]
+    at += 4 + 11*count
+    count, = struct.unpack_from("<I", data, at)
+    tree = []
+    for i in range(count):
+        node = struct.unpack_from("<12h2I", data, at+4+32*i)
+        tree.append((node[:4], node[4:8], node[8:12], *node[12:]))
+    assert at + 4 + 32*count == len(data)
+    return extra, sizes, segs, tree
+
+
 def tiny_wad(lumps, prefix=b""):
     """A big-endian 32X WAD with the given (name, data) lumps after `prefix`."""
     body, entries = b"", b""
@@ -481,9 +506,11 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
                          # It reads no other flag on rings.
                          [(1, 2, 90, 1, 0), (6, 7, 0, 300, 8)])
         self.assertEqual(struct.unpack_from("<HH", lumps["SECTORS"], 20), (200, 0x2000))
-        self.assertEqual(struct.unpack("<4H", lumps["SSECTORS"]), (1, 0, 1, 1))
-        self.assertEqual(struct.unpack_from("<4h", lumps["NODES"], 8), (24, -8, 0, 32))
-        self.assertEqual(struct.unpack_from("<HH", lumps["SEGS"], 20), (1, 2))
+        # ZDoom extended nodes in NODES alone, built from the cartridge's segs.
+        self.assertEqual((lumps["SEGS"], lumps["SSECTORS"]), (b"", b""))
+        extra, sizes, segs, tree = extended_nodes(lumps)
+        self.assertEqual((extra, sizes, segs), ([], [1, 1], [(0, 1, 0, 0), (1, 0, 0, 1)]))
+        self.assertEqual(tree, [((0, -8, 32, 32), (24, -8, 0, 32), (24, -8, 0, 32), 0x80000000, 0x80000001)])
 
         # The same byte on an unaudited map must still produce a warning.
         for slot, code, known in (("X5", 158, True), ("X7", 158, False), ("X5", 253, False)):
@@ -760,6 +787,61 @@ TEXT_SPECIALS = {4, 9, 14, 15, 331, 332, 333, 334, 335, 336, 413, 414, 425, 434,
 
 @unittest.skipUnless(os.getenv("SRB32X_INPUT"), "set SRB32X_INPUT to test a local archive")
 class DemoTests(unittest.TestCase):
+    def check_nodes(self, slot, m):
+        """The converter's own BSP tree, which SRB2's OpenGL renderer can cut
+        into floor polygons (srb32x/nodes.py, tools/check_game.py opengl)."""
+        self.assertEqual((m["SEGS"], m["SSECTORS"]), (b"", b""))
+        extra, sizes, segs, tree = extended_nodes(m)
+        self.assertEqual(sum(sizes), len(segs))
+        self.assertNotIn(0, sizes)
+        vertices = len(m["VERTEXES"])//4 + len(extra)
+        lines = list(struct.iter_unpack("<7H", m["LINEDEFS"]))
+        sides = [s for s, in struct.iter_unpack("<28xH", m["SIDEDEFS"])]
+        for a, b, line, side in segs:
+            self.assertLess(max(a, b), vertices)
+            self.assertNotEqual(lines[line][5+side], 65535)
+        # Each subsector and each node but the root has one parent.
+        children = Counter(child for *_, right, left in tree for child in (right, left))
+        self.assertEqual(len(tree), len(sizes) - 1)
+        self.assertEqual(set(children.values()), {1})
+        self.assertEqual(set(children), {0x80000000 | i for i in range(len(sizes))} | set(range(len(tree)-1)))
+        mixed, first = 0, 0
+        for size in sizes:
+            mixed += len({sides[lines[line][5+side]] for _, _, line, side in segs[first:first+size]}) > 1
+            first += size
+        # Overlapping walls of two sectors that no seg line separates, in
+        # Castle Eggman 1 (srb32x/nodes.py).
+        self.assertEqual(mixed, 2 if slot == "X7" else 0, f"MAP{slot}")
+
+    def check_blank_middles(self, slot, m, files, blank):
+        """Each two-sided middle texture the converter left out lies wholly
+        outside the opening of every line that uses it, between sectors that
+        never move (srb32x/geometry.py hidden_middles)."""
+        lines = list(struct.iter_unpack("<7H", m["LINEDEFS"]))
+        sides = list(struct.iter_unpack("<hh24xH", m["SIDEDEFS"]))
+        sectors = list(struct.iter_unpack("<hh20xH", m["SECTORS"]))
+        uses = Counter()
+        for _, _, bits, action, _, front, back in lines:
+            for n in (front, back):
+                if n not in blank:
+                    continue
+                uses[n] += 1
+                self.assertNotEqual(back, 65535, f"MAP{slot} sidedef {n}")
+                self.assertEqual((action, bits & 1024), (0, 0), f"MAP{slot} sidedef {n}")
+                pair = (sides[front][2], sides[back][2])
+                self.assertFalse(any(sectors[s][2] for s in pair), f"MAP{slot} sidedef {n}")
+                low = max(sectors[s][0] for s in pair)
+                high = min(sectors[s][1] for s in pair)
+                height = struct.unpack(">I", files[f"Textures/{blank[n].decode()}.png"][20:24])[0]
+                if bits & 256:  # ML_MIDPEG
+                    bottom = low + sides[n][1]
+                    top = bottom + height
+                else:
+                    top = high + sides[n][1]
+                    bottom = top - height
+                self.assertFalse(top > low and bottom < high, f"MAP{slot} sidedef {n}")
+        self.assertEqual(set(uses), set(blank))
+
     def check_cartridge_walls(self, slot, source, m):
         """Every texture a cartridge sidedef names survives into SRB2."""
         cart_sides = records(source, "SIDEDEFS", "<HBBH")
@@ -772,7 +854,7 @@ class DemoTests(unittest.TestCase):
             for side in line[5:]:
                 if side != 65535:
                     special[side] = line[3]
-        checked = 0
+        checked, blank = 0, {}
         codes = [code for _, code, _ in struct.iter_unpack(">HBB", source["LDFLAGS"].read())]
         for i, (_, _, *cart) in enumerate(records(source, "LINEDEFS", ">4H")):
             for cart_side, side in zip(cart, lines[i][5:]):
@@ -783,13 +865,17 @@ class DemoTests(unittest.TestCase):
                 # A 3D floor's middle is the wall the cartridge shows on its
                 # sides (test_level_geometry).
                 walls = ((top, got[0]), (bottom, got[1])) + (() if codes[i] in FOF_LINES else ((mid, got[2]),))
-                for index, name in walls:
-                    if index:
+                for k, (index, name) in enumerate(walls):
+                    if index and k == 2 and name == b"-":
+                        # No opening shows it (check_blank_middles).
+                        blank[side] = b"XW%03d" % index
+                    elif index:
                         self.assertEqual(name, b"XW%03d" % index, f"MAP{slot} line {i}")
                         checked += 1
                 if top or mid or bottom:
                     self.assertNotIn(special[side], TEXT_SPECIALS, f"MAP{slot} line {i}")
         self.assertTrue(checked)
+        return blank
 
     def check_track_lengths(self, lumps, files, rate):
         drums = drum_bank(lumps)
@@ -1371,6 +1457,7 @@ class DemoTests(unittest.TestCase):
         self.assertIn("SkyNum = 3230", soc.split("Level XC\n")[1])
         self.assertNotIn("CreditsCutscene", soc)
         self.assertIn("MAPXC", read_pwad(files["Maps/MAPXC.wad"]))
+        self.check_nodes("XC", read_pwad(files["Maps/MAPXC.wad"]))
         self.assertIn("Music/O_32CRED.ogg", files)
         self.assertNotIn("Music/O__CREDS.ogg", files)
         self.assertIn("Lua/credits.lua", files)
@@ -1391,8 +1478,13 @@ class DemoTests(unittest.TestCase):
         for source_name, slot in SLOTS.items():
             m = read_pwad(files[f"Maps/MAP{slot}.wad"])
             self.assertEqual(next(iter(m)), "MAP"+slot)
-            self.check_cartridge_walls(slot, stages[source_name], m)
-            self.assertEqual(len(m["SSECTORS"])//4, 1+len(m["NODES"])//28)
+            blank = self.check_cartridge_walls(slot, stages[source_name], m)
+            self.check_blank_middles(slot, m, files, blank)
+            self.assertEqual(len(blank), {"X1": 6, "X2": 1, "X4": 14, "X7": 13}.get(slot, 0), f"MAP{slot}")
+            if slot == "X1":
+                # The grass edge OpenGL drew as a column of repeats.
+                self.assertTrue(set(struct.unpack_from("<2H", m["LINEDEFS"], 769*14+10)) & set(blank))
+            self.check_nodes(slot, m)
             sectors = len(m["SECTORS"]) // 26
             self.assertEqual(len(m["REJECT"]), (sectors*sectors+7)//8)
             lines = list(struct.iter_unpack("<7H", m["LINEDEFS"]))
@@ -1411,7 +1503,7 @@ class DemoTests(unittest.TestCase):
                 self.assertEqual(horizons, windows)
                 # From inside, every window edge is a one-sided horizon,
                 # so no other room shows through it.
-                for _, _, _, line, side, _ in struct.iter_unpack("<6H", m["SEGS"]):
+                for _, _, line, side in extended_nodes(m)[2]:
                     if sides[lines[line][5+side]][0] in windows:
                         self.assertEqual((lines[line][3], side, lines[line][6]), (41, 0, 65535))
                 for index in windows:

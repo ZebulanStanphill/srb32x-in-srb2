@@ -99,6 +99,8 @@ def cases():
     yield "geometry", [(m, 155) for m in shapes], [f"geometry MAP{m} failures = 0" for m in shapes]
     every = CAMPAIGN + SPECIAL + ["XT", "XC"]
     yield "provenance", [(m, 64) for m in every], [f"provenance MAP{m} " for m in every]
+    # SRB2's OpenGL renderer, offscreen (tools/preload.c, CONTRIBUTING.md).
+    yield "opengl", [(m, 40) for m in every], [f"opengl polygons MAP{m}" for m in every]
     yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 540)], [
         "cycles MAPX1", "cycles MAPX5", "cycles MAPX7"]
     yield "rebound-stock", [("X1", 90)], ["stock rebound failures = 0"]
@@ -220,6 +222,14 @@ def run(args, name, maps, markers, home, env, log_name):
         if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
             return ["the creditskip case needs macOS or Linux"]
         env = dict(env, SRB32X_KEYS=str(home / "srb2" / "luafiles" / "keys.txt"))
+    renderer = "software"
+    if kind == "opengl":
+        # tools/preload.c keeps the window off screen and dumps the polygons.
+        if sys.platform != "darwin" or "DYLD_INSERT_LIBRARIES" not in env:
+            return ["the opengl case needs macOS"]
+        renderer = "opengl"
+        env = dict(env, SDL_VIDEODRIVER="cocoa", SRB32X_OPENGL="1",
+                   SRB32X_POLYGONS=str(home / "srb2" / "luafiles" / "polygons.txt"))
     script = ROOT / "tests" / (kind+".lua")
     if kind == "demos":
         with zipfile.ZipFile(args.levels) as archive:
@@ -283,14 +293,38 @@ def run(args, name, maps, markers, home, env, log_name):
         cmd += ["+rollingdemos", "on", "+wait", "5450"]
     if base.endswith("-manual"):
         cmd += ["+configanalog", "Off"]
+    if kind == "opengl":
+        cmd += ["-nomouse"]
     if maps:
         cmd += ["+map", "MAP"+maps[0][0]]
     else:
         cmd += ["+quit"]
-    log, code = launch(args, log_name, home, files, cmd, env)
+    log, code = launch(args, log_name, home, files, cmd, env, renderer)
+    if kind == "opengl":
+        return check_output(log, markers + ["opengl renderer OpenGL"], code) + check_polygons(args, log, home)
     # Without the character pack, SRB2 names the recordings' missing skin.
     allowed = ["WARNING: Skin 'sonic32x' not found."] if variant == "levels" and kind == "demos" else []
     return check_output(log, markers, code, allowed)
+
+
+def check_polygons(args, log, home):
+    """Compare the floor polygons the opengl case dumped with each map."""
+    for line in ("preload: OpenGL windows stay off screen", "preload: OpenGL draws offscreen at 1920x1200"):
+        if line not in log.splitlines():
+            return [f"no line {line!r}: the window may have shown"]
+    errors = []
+    for name, lumps in sorted(map_lumps(args.levels).items()):
+        dump = home / "srb2" / "luafiles" / f"polygons-{name}.txt"
+        if not dump.is_file():
+            errors.append(f"{name}: no polygons")
+            continue
+        if args.logs:
+            shutil.copyfile(dump, args.logs / dump.name)
+        found = plane_coverage(lumps, dump.read_text())
+        errors += [f"{name} {e}" for e in found]
+        if not found:
+            print(f"opengl {name}: every sector's floor covered", flush=True)
+    return errors
 
 
 def art_names(args):
@@ -327,10 +361,9 @@ def art_names(args):
     return {"PACK": textures, "VANILLA": set().union(*vanilla.values()), "FRAMES": frames}, errors
 
 
-def map_walls(pack):
-    """The wall texture each sidedef of each converted map names, three
-    digits per name, or --- for none and for text such as a colormap."""
-    walls = {}
+def map_lumps(pack):
+    """Each converted map of the pack, by name, as a dict of its lumps."""
+    maps = {}
     with zipfile.ZipFile(pack) as archive:
         for entry in archive.namelist():
             found = re.fullmatch(r"Maps/(MAP\w\w)\.wad", entry)
@@ -342,13 +375,95 @@ def map_walls(pack):
             for i in range(count):
                 start, size, name = struct.unpack_from("<II8s", data, offset + 16*i)
                 lumps[name.rstrip(b"\0")] = data[start:start+size]
-            codes = []
-            for i in range(0, len(lumps[b"SIDEDEFS"]), 30):
-                for name in struct.unpack_from("<8s8s8s", lumps[b"SIDEDEFS"], i+4):
-                    name = name.rstrip(b"\0")
-                    codes.append(name[2:].decode() if re.fullmatch(rb"XW\d{3}", name) else "---")
-            walls[found[1]] = "".join(codes)
+            maps[found[1]] = lumps
+    return maps
+
+
+def map_walls(pack):
+    """The wall texture each sidedef of each converted map names, three
+    digits per name, or --- for none and for text such as a colormap."""
+    walls = {}
+    for name, lumps in map_lumps(pack).items():
+        codes = []
+        for i in range(0, len(lumps[b"SIDEDEFS"]), 30):
+            for texture in struct.unpack_from("<8s8s8s", lumps[b"SIDEDEFS"], i+4):
+                texture = texture.rstrip(b"\0")
+                codes.append(texture[2:].decode() if re.fullmatch(rb"XW\d{3}", texture) else "---")
+        walls[name] = "".join(codes)
     return walls
+
+
+def plane_coverage(lumps, dump):
+    """Sectors whose OpenGL floor polygons do not cover them.
+
+    `dump` is what tools/preload.c wrote for SRB32X_POLYGONS: each
+    subsector's number and points, or NULL. SRB2's OpenGL renderer builds
+    those polygons by cutting the map along the node lines and then the
+    subsector's segs (hw_bsp.c). A subsector left without one shows no
+    floor or ceiling, and one that a node line failed to cut spreads its
+    floor over its neighbors. A sector's own area is the area its sides
+    enclose. The cartridge leaves out some of a sector's segs where no
+    wall shows, so the area its segs enclose, in the ZDoom extended nodes
+    the converter writes, also counts. The renderer drops slivers about a
+    unit wide (POLYSPLIT_DIST), so a sector may be off by about a unit
+    along its edges. Returns a list of errors."""
+    nodes = lumps[b"NODES"]
+    if nodes[:4] != b"XNOD":
+        return ["NODES is not in ZDoom's extended format"]
+    points = list(struct.iter_unpack("<hh", lumps[b"VERTEXES"]))
+    vertices = [(x << 16, y << 16) for x, y in points]
+    lines = list(struct.iter_unpack("<7H", lumps[b"LINEDEFS"]))
+    sides = [s[0] for s in struct.iter_unpack("<28xH", lumps[b"SIDEDEFS"])]
+    _, extra = struct.unpack_from("<II", nodes, 4)
+    vertices += struct.iter_unpack("<ii", nodes[12:12+8*extra])
+    at = 12 + 8*extra
+    count, = struct.unpack_from("<I", nodes, at)
+    sizes = struct.unpack_from(f"<{count}I", nodes, at+4)
+    at += 4 + 4*count
+    total, = struct.unpack_from("<I", nodes, at)
+    segs = [struct.unpack_from("<IIHB", nodes, at+4+11*i) for i in range(total)]
+    by_sides, by_segs, edges = Counter(), Counter(), Counter()
+    for a, b, _flags, _special, _tag, front, back in lines:
+        (x1, y1), (x2, y2) = points[a], points[b]
+        for side, sign in ((front, -1), (back, 1)):
+            if side != 0xFFFF:
+                by_sides[sides[side]] += sign * (x1*y2 - x2*y1) / 2
+                edges[sides[side]] += ((x2-x1)**2 + (y2-y1)**2) ** 0.5
+    owner, first = [], 0
+    for size in sizes:
+        # SRB2 gives a subsector the sector of its first seg's side.
+        _, _, line, side = segs[first]
+        owner.append(sides[lines[line][5+side]])
+        first += size
+    for a, b, line, side in segs:
+        (x1, y1), (x2, y2) = vertices[a], vertices[b]
+        by_segs[sides[lines[line][5+side]]] -= (x1*y2 - x2*y1) / 2**33
+    rows = dump.split("\n")
+    if "end" not in rows:
+        return ["the polygon dump has no end"]
+    rows = rows[:rows.index("end")]
+    if rows == ["missing"]:
+        return ["the engine exports no polygons: not the OpenGL renderer?"]
+    if len(rows) != count:
+        return [f"{len(rows)} polygons for {count} subsectors"]
+    drawn, empty = Counter(), Counter()
+    for row in rows:
+        number, *corners = row.split()
+        sector = owner[int(number)]
+        if corners == ["NULL"]:
+            empty[sector] += 1
+            continue
+        corners = [tuple(map(float, p.split(","))) for p in corners]
+        drawn[sector] += abs(sum(x1*y2 - x2*y1 for (x1, y1), (x2, y2)
+                                 in zip(corners, corners[1:]+corners[:1]))) / 2
+    errors = []
+    for sector in sorted(set(by_sides) | set(by_segs) | set(drawn)):
+        slack = max(64, by_sides[sector]/100, edges[sector])
+        if all(abs(drawn[sector] - area) > slack for area in (by_sides[sector], by_segs[sector])):
+            holes = f", {empty[sector]} subsector(s) without one" if empty[sector] else ""
+            errors.append(f"sector {sector}: polygons cover {drawn[sector]:.0f} map units, "
+                          f"not {by_sides[sector]:.0f}{holes}")
+    return errors
 
 
 PORTS = itertools.count(random.randrange(16000, 30000, 1000))
@@ -371,10 +486,10 @@ class TimedOut(Exception):
         self.name, self.log = name, log
 
 
-def launch(args, name, home, files, options, env):
+def launch(args, name, home, files, options, env, renderer="software"):
     # Give concurrent sessions different ports.
     cmd = [args.engine, "-home", home, "-nomasterserver", "-port", str(next(PORTS)),
-           "-file", *files, "-window", "-width", "320", "-height", "200", "-software",
+           "-file", *files, "-window", "-width", "320", "-height", "200", "-"+renderer,
            "-nosplash", "-skipintro", "+fpscap", "35", *options]
     with SESSIONS_LOCK:
         if stopping:

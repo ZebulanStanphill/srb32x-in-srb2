@@ -44,6 +44,14 @@
 // path as a real keyboard. A number waits that many milliseconds of game
 // time. The dummy video driver has no focus, and SRB2 posts SDL key
 // events without checking it.
+//
+// SRB32X_OPENGL=1, on macOS with SDL's Cocoa video driver, runs SRB2's
+// OpenGL renderer with no window on screen and draws into a framebuffer
+// object (see "OpenGL without a window on screen" below).
+//
+// SRB32X_POLYGONS=PATH dumps the floor polygons SRB2's OpenGL renderer
+// built for the current map whenever a script writes "MAPX1 end" to PATH
+// (see "OpenGL floor polygons" below).
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -602,6 +610,183 @@ static void *watch(void *path)
     return NULL;
 }
 
+// ---- OpenGL without a window on screen ----------------------------------
+
+#ifdef __APPLE__
+// SRB32X_OPENGL=1, with SDL's Cocoa video driver, lets SRB2's OpenGL
+// renderer run with nothing on screen. SDL is linked into the engine, so
+// its own calls cannot be interposed, but its Cocoa calls go through the
+// Objective-C runtime. The window is never ordered on screen and the app
+// never activates, so it takes no focus and never grabs the mouse. A
+// window that was never shown has no drawable, so each GL context draws
+// into its own framebuffer object, bound whenever SDL makes the context
+// current. SRB2 2.2.15 never binds a framebuffer itself, so everything,
+// including its screen textures and the glReadPixels behind its
+// screenshots, uses that one. A buffer swap only flushes.
+enum { GL_FB = 0x8D40, GL_RB = 0x8D41, GL_COLOR0 = 0x8CE0, GL_DEPTH = 0x8D00, GL_STENCIL = 0x8D20,
+       GL_RGBA8_ = 0x8058, GL_DEPTH24_STENCIL8_ = 0x88F0, GL_FB_COMPLETE = 0x8CD5 };
+enum { FB_WIDTH = 1920, FB_HEIGHT = 1200 };
+
+static struct {
+    void (*gen_fb)(int, unsigned *), (*bind_fb)(unsigned, unsigned);
+    void (*gen_rb)(int, unsigned *), (*bind_rb)(unsigned, unsigned);
+    void (*storage)(unsigned, unsigned, int, int);
+    void (*attach)(unsigned, unsigned, unsigned, unsigned);
+    unsigned (*status)(unsigned);
+    void (*flush)(void);
+    void *(*current)(void);
+} gl;
+
+static struct { void *context; unsigned fb; } targets[8];
+
+static void bind_target(void)
+{
+    void *context = gl.current();
+    if (!context)
+        return;
+    size_t i = 0;
+    while (i < sizeof targets / sizeof *targets && targets[i].context && targets[i].context != context)
+        ++i;
+    if (i == sizeof targets / sizeof *targets)
+        return;
+    if (!targets[i].context) {
+        unsigned rb[2];
+        targets[i].context = context;
+        gl.gen_fb(1, &targets[i].fb);
+        gl.bind_fb(GL_FB, targets[i].fb);
+        gl.gen_rb(2, rb);
+        gl.bind_rb(GL_RB, rb[0]);
+        gl.storage(GL_RB, GL_RGBA8_, FB_WIDTH, FB_HEIGHT);
+        gl.attach(GL_FB, GL_COLOR0, GL_RB, rb[0]);
+        gl.bind_rb(GL_RB, rb[1]);
+        gl.storage(GL_RB, GL_DEPTH24_STENCIL8_, FB_WIDTH, FB_HEIGHT);
+        gl.attach(GL_FB, GL_DEPTH, GL_RB, rb[1]);
+        gl.attach(GL_FB, GL_STENCIL, GL_RB, rb[1]);
+        unsigned status = gl.status(GL_FB);
+        fprintf(stderr, "preload: OpenGL draws offscreen at %dx%d%s\n", FB_WIDTH, FB_HEIGHT,
+                status == GL_FB_COMPLETE ? "" : " (framebuffer incomplete)");
+    }
+    gl.bind_fb(GL_FB, targets[i].fb);
+}
+
+static IMP real_make_current;
+static void offscreen_make_current(id self, SEL selector)
+{
+    ((void (*)(id, SEL))real_make_current)(self, selector);
+    bind_target();
+}
+
+static void offscreen_flush(id self, SEL selector)
+{
+    (void)self, (void)selector;
+    gl.flush();
+}
+
+static void stay_hidden(id self, SEL selector, id arg) { (void)self, (void)selector, (void)arg; }
+static void stay_hidden0(id self, SEL selector) { (void)self, (void)selector; }
+static void stay_hidden2(id self, SEL selector, long a, long b) { (void)self, (void)selector, (void)a, (void)b; }
+static void stay_inactive(id self, SEL selector, signed char arg) { (void)self, (void)selector, (void)arg; }
+
+static IMP replace(const char *class, const char *name, IMP with)
+{
+    Class c = objc_getClass(class);
+    Method m = c ? class_getInstanceMethod(c, sel_registerName(name)) : NULL;
+    if (!m) {
+        fprintf(stderr, "preload: -[%s %s] not found\n", class, name);
+        return NULL;
+    }
+    return method_setImplementation(m, with);
+}
+
+static void offscreen_opengl(void)
+{
+    void *lib = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
+#define GL_LOAD(field, name) (gl.field = (__typeof__(gl.field))(lib ? dlsym(lib, name) : NULL))
+    if (!GL_LOAD(gen_fb, "glGenFramebuffersEXT") || !GL_LOAD(bind_fb, "glBindFramebufferEXT")
+        || !GL_LOAD(gen_rb, "glGenRenderbuffersEXT") || !GL_LOAD(bind_rb, "glBindRenderbufferEXT")
+        || !GL_LOAD(storage, "glRenderbufferStorageEXT") || !GL_LOAD(attach, "glFramebufferRenderbufferEXT")
+        || !GL_LOAD(status, "glCheckFramebufferStatusEXT") || !GL_LOAD(flush, "glFlush")
+        || !GL_LOAD(current, "CGLGetCurrentContext")) {
+        fprintf(stderr, "preload: OpenGL framework functions not found, OpenGL not offscreen\n");
+        return;
+    }
+#undef GL_LOAD
+    // AppKit is loaded by now: the engine links Cocoa.
+    replace("NSWindow", "makeKeyAndOrderFront:", (IMP)stay_hidden);
+    replace("NSWindow", "orderFront:", (IMP)stay_hidden);
+    replace("NSWindow", "orderFrontRegardless", (IMP)stay_hidden0);
+    replace("NSWindow", "makeKeyWindow", (IMP)stay_hidden0);
+    replace("NSWindow", "makeMainWindow", (IMP)stay_hidden0);
+    replace("NSWindow", "orderWindow:relativeTo:", (IMP)stay_hidden2);
+    replace("NSWindow", "toggleFullScreen:", (IMP)stay_hidden);
+    replace("NSApplication", "activateIgnoringOtherApps:", (IMP)stay_inactive);
+    replace("NSApplication", "activate", (IMP)stay_hidden0);
+    real_make_current = replace("NSOpenGLContext", "makeCurrentContext", (IMP)offscreen_make_current);
+    replace("NSOpenGLContext", "flushBuffer", (IMP)offscreen_flush);
+    if (real_make_current)
+        fprintf(stderr, "preload: OpenGL windows stay off screen\n");
+}
+#endif
+
+// ---- OpenGL floor polygons -----------------------------------------------
+
+// SRB32X_POLYGONS=PATH dumps the floor and ceiling polygons SRB2's OpenGL
+// renderer built for the current map (hw_bsp.c HWR_CreatePlanePolygons).
+// A test script writes "MAPX1 end" to PATH with io.openlocal. A background
+// thread removes the file and writes polygons-MAPX1.txt beside it: one line
+// per subsector with its number and its points, or NULL, then "end". The
+// engine exports extrasubsectors and addsubsector, and the polygons stay
+// unchanged until the next map loads.
+typedef struct { float x, y, z; } poly_point;
+typedef struct { int32_t count; poly_point points[]; } plane_poly;
+
+static void dump_polygons(const char *request, const char *map)
+{
+    plane_poly ***extra = dlsym(RTLD_DEFAULT, "extrasubsectors");
+    size_t *count = dlsym(RTLD_DEFAULT, "addsubsector");
+    char path[1024];
+    const char *slash = strrchr(request, '/');
+    snprintf(path, sizeof path, "%.*spolygons-%s.txt", slash ? (int)(slash - request + 1) : 0, request, map);
+    FILE *out = REAL(fopen)(path, "w");
+    if (!out)
+        return;
+    if (!extra || !count || !*extra) {
+        fprintf(out, "missing\n");
+    } else {
+        for (size_t i = 0; i < *count; ++i) {
+            plane_poly *p = (*extra)[i];
+            fprintf(out, "%zu", i);
+            if (!p)
+                fprintf(out, " NULL");
+            else
+                for (int32_t k = 0; k < p->count; ++k)
+                    fprintf(out, " %.4f,%.4f", p->points[k].x, p->points[k].y);
+            fprintf(out, "\n");
+        }
+    }
+    fprintf(out, "end\n");
+    fclose(out);
+}
+
+static void *watch_polygons(void *request)
+{
+    char line[64];
+    for (;; pause_ms(50)) {
+        FILE *file = REAL(fopen)(request, "r");
+        if (!file)
+            continue;
+        size_t size = fread(line, 1, sizeof line - 1, file);
+        fclose(file);
+        line[size] = '\0';
+        char map[16];
+        if (!strstr(line, " end") || sscanf(line, "%15s", map) != 1)
+            continue;
+        remove(request);
+        dump_polygons(request, map);
+    }
+    return NULL;
+}
+
 // ---- Message boxes ------------------------------------------------------
 
 #ifdef __APPLE__
@@ -642,7 +827,15 @@ __attribute__((constructor)) static void begin(void)
             seeded ? getenv("SRB32X_SEED") : "none");
 #ifdef __APPLE__
     quiet_alerts();
+    if (getenv("SRB32X_OPENGL"))
+        offscreen_opengl();
 #endif
+    const char *polygons = getenv("SRB32X_POLYGONS");
+    if (polygons) {
+        pthread_t thread;
+        pthread_create(&thread, NULL, watch_polygons, strdup(polygons));
+        pthread_detach(thread);
+    }
     const char *path = getenv("SRB32X_KEYS");
     if (!path)
         return;
