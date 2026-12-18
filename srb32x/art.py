@@ -358,6 +358,24 @@ WORLD_SPRITES.update(YSPR="XYSR", RSPR="XRSR", MBWN="XMWN", FRET="XFRT")
 # The PC shield cycles use different frames and extra overlays.
 WORLD_SPRITES.update(FORC="XFOR", ELEM="XELE", MAGN="XMAG", WIND="XWND", ARMA="XARM")
 BOSS_BASE = {"EGGM": "EGG1", "EGGN": "EGG2"}
+# Cartridge art for objects that keep SRB2's own states. Under these names
+# it would also replace SRB2's art on every other map, merged frame by frame
+# with SRB2's own. The level pack's separate.lua swaps each private sprite
+# in on the converted maps, after every thinker, where it has the frame.
+SHARED_SPRITES = {
+    "AROW": "XROW", "BBLS": "XBLS", "BMCE": "XBCE", "BMCH": "XBCH", "BOM1": "XOM1",
+    "BOM2": "XOM2", "BOM3": "XOM3", "BUBL": "XUBL", "DRWN": "XRWN", "DUST": "XUST",
+    "EGLZ": "XGLZ", "FL01": "XL01", "FL02": "XL02", "FL03": "XL03", "FL12": "XL12",
+    "GOOP": "XOOP", "IVSP": "XVSP", "JETF": "XETF", "LASF": "XASF", "LASR": "XASR",
+    "MINE": "XINE", "MISL": "XISL", "MSTV": "XSTV", "SCOR": "XCOR", "SMCE": "XSCE",
+    "SMCH": "XSCH", "SPLH": "XPLH", "SPRK": "XPRK", "STEM": "XTEM", "TANK": "XANK",
+    "TRLS": "XRLS", "TV1U": "XV1U", "TVAR": "XVAR", "TVAT": "XVAT", "TVEL": "XVEL",
+    "TVFO": "XVFO", "TVIV": "XVIV", "TVRI": "XVRI", "TVSS": "XVSS", "TVWW": "XVWW",
+}
+# The frame letters of R_Char2Frame (r_things.h).
+FRAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz!@"
+# The cartridge's view to use for each missing one, by rotation (1-8).
+NEAREST_VIEW = {1: (1,), 2: (1, 3), 3: (1, 5), 4: (5, 3), 5: (5,), 6: (5, 7), 7: (1, 5), 8: (1, 7)}
 
 
 def overlay(base, front):
@@ -429,6 +447,8 @@ def sprites(lumps, files, palette, patches):
                 name = WORLD_SPRITES[name[:4]] + name[4:]
             if name.startswith("IVSP") and ord(name[4]) > ord("Z"):
                 name = "IVSP" + str(ord(name[4])-91) + "0"
+            if name[:4] in SHARED_SPRITES:
+                name = SHARED_SPRITES[name[:4]] + name[4:]
             files[f"Sprites/{name}.png"] = png(rows, palette, origin, True, wide=wide)
     face = next(l.read() for l in lumps if l.name == "STFACE")
     icon = [face[p:p+16] for p in range(16, 272, 16)]
@@ -441,6 +461,42 @@ def sprites(lumps, files, palette, patches):
     # stock icons: v_video.c V_DrawContinueIcon draws it at its offsets.
     files["Skins/32X/XTRAC0.png"] = png(icon, palette, (8, 13), True)
     files["Skins/32X/SIGNA0.png"] = png(icon, palette, (8, 8), True, zoom=2)
+
+
+def shared_sprites(files):
+    """Complete each private copy of a shared sprite for SRB2's loader and
+    return the frames the cartridge has, as a Lua table for separate.lua.
+
+    SRB2 refuses a sprite with a gap in its frames or a frame missing some
+    of its eight views (r_things.c CheckFrame). A gap gets a blank patch,
+    which separate.lua never shows: on such a frame it leaves SRB2's own
+    sprite in place, as the merged sprite did. A missing view repeats the
+    cartridge's nearest view of the same frame.
+    """
+    views = {}
+    for path in files:
+        stem = path[8:-4]
+        if path.startswith("Sprites/") and stem[:4] in SHARED_SPRITES.values():
+            frames = views.setdefault(stem[:4], {})
+            for frame, angle in zip(stem[4::2], stem[5::2]):
+                frames.setdefault(frame, {})[int(angle)] = path
+    blank = png([bytes(1)], bytes(768), (0, 0), True)
+    entries = []
+    for vanilla, private in sorted(SHARED_SPRITES.items()):
+        frames = views[private]
+        last = max(FRAME_CHARS.index(f) for f in frames)
+        for frame in FRAME_CHARS[:last+1]:
+            angles = frames.get(frame)
+            if angles is None:
+                files[f"Sprites/{private}{frame}0.png"] = blank
+            elif 0 not in angles:
+                for angle in range(1, 9):
+                    if angle not in angles:
+                        source = next(angles[a] for a in NEAREST_VIEW[angle] if a in angles)
+                        files[f"Sprites/{private}{frame}{angle}.png"] = files[source]
+        present = ",".join(f"[{FRAME_CHARS.index(f)}]=true" for f in sorted(frames, key=FRAME_CHARS.index))
+        entries.append(f"{vanilla}={{\"{private}\",{{{present}}}}}")
+    return "local shared = {\n" + ",\n".join(entries) + "\n}\n"
 
 
 def bitmap(lookup, key):

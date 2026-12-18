@@ -14,8 +14,9 @@ local sequences = {
     MAPX7 = {[1101]={"XLAM",2,"ABCD",FF_FULLBRIGHT}},
     MAPY0 = {[1706]={"XPHR",1,"A"}}
 }
-for kind,sprite in pairs({[400]="TVRI",[402]="TVAT",[403]="TVFO",[404]="TVAR",
-    [405]="TVWW",[406]="TVEL",[407]="TVSS",[408]="TVIV",[409]="TV1U"}) do
+-- The monitors show the pack's private copies of SRB2's TV sprites.
+for kind,sprite in pairs({[400]="XVRI",[402]="XVAT",[403]="XVFO",[404]="XVAR",
+    [405]="XVWW",[406]="XVEL",[407]="XVSS",[408]="XVIV",[409]="XV1U"}) do
     sequences.MAPX1[kind] = {sprite,1,"A",0,true}
 end
 
@@ -40,7 +41,7 @@ addHook("PostThinkFrame",function()
     for kind,spec in pairs(expected) do
         local mo = sample[kind]
         if not mo or not mo.valid then fail(kind,"missing") continue end
-        local sprite = spec[5] and t%6 >= 4 and "MSTV" or spec[1]
+        local sprite = spec[5] and t%6 >= 4 and "XSTV" or spec[1]
         local code = spec[3]:byte((t/spec[2])%#spec[3]+1)
         local frame = (code&31)-1 | (spec[4] or 0)
         if code >= 97 then frame = $|FF_HORIZONTALFLIP end

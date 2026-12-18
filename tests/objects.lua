@@ -135,7 +135,7 @@ addHook("PostThinkFrame",function()
     elseif leveltime == 99 then check(not stop.valid,"lingering Force stop") end
     if leveltime >= 81 and leveltime <= 97 then
         for i,icon in ipairs(icons) do
-            check(icon.valid and icon.sprite == states[mobjinfo[rewards[i]].spawnstate].sprite
+            check(icon.valid and x32level.sprite(icon) == states[mobjinfo[rewards[i]].spawnstate].sprite
                 and icon.frame == 2,"reward icon "..i)
         end
     end
@@ -162,7 +162,7 @@ addHook("PostThinkFrame",function()
     end
     if leveltime >= 81 and leveltime <= 101 then
         local frame = (leveltime-81)*30/TICRATE/2
-        check(ring.valid and ring.sprite == SPR_SPRK and ring.frame == frame,"ring pickup")
+        check(ring.valid and x32level.sprite(ring) == SPR_SPRK and ring.frame == frame,"ring pickup")
         check(spark.valid and spark.frame == frame,"pickup sparkle")
     end
     if leveltime == 105 then

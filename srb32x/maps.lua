@@ -54,3 +54,11 @@ rawset(_G,"x32level",{
     end,
 })
 addHook("AddonLoaded",function() found = {} end)
+
+-- separate.lua, the last script, shows private sprite copies after the last
+-- thinker. This hook, the pack's first, gives SRB2's sprites back before
+-- any other script's PreThinkFrame hook or thinker sees them.
+addHook("PreThinkFrame",function()
+    local restore = x32level.restore
+    if restore then restore() end
+end)

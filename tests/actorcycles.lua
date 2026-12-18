@@ -487,7 +487,7 @@ addHook("PostThinkFrame",function()
                     if how then measure[how](kind,r,def,now,old,tick,dx,dy,dz) end
                 end
                 r.last = now
-            elseif mo.sprite == SPR_BOM1 then
+            elseif x32level.sprite(mo) == SPR_BOM1 then
                 r.blast[f] = true
             else
                 check(kind == MT_FACESTABBER and (mo.sprite == SPR_XBFS or mo.sprite == SPR_NULL),

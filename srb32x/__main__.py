@@ -198,7 +198,10 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     audio(lumps, files, music_codec)
     graphics = {}
     art.sprites(lumps, graphics, palette, patches)
+    shared = art.shared_sprites(graphics)
     files.update((k, v) for k, v in graphics.items() if not k.startswith("Skins/"))
+    # Last, after every script that sets a sprite.
+    files["Lua/separate.lua"] = shared.encode() + (HERE/"separate.lua").read_bytes()
     character = split(files, graphics)
     return files, character, warnings
 

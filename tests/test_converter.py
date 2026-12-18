@@ -851,7 +851,7 @@ class DemoTests(unittest.TestCase):
         for i in range(1, 5):
             self.assertEqual(files[f"Graphics/NARROW{i}.png"], files[f"Graphics/NARROW{i+4}.png"])
         for key, width in (("XUS1A0", 74), ("XSTAA0", 142), ("XANRA0", 40),
-                           ("XFZCA0", 70), ("BOM1A0", 16), ("LASRA0", 28)):
+                           ("XFZCA0", 70), ("XOM1A0", 16), ("XASRA0", 28)):
             self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{key}.png"], 16)[0], width)
         source = Path(__file__).resolve().parents[1] / "srb32x"
         self.assertEqual(levels["Lua/32X.lua"], (source / "campaign.lua").read_bytes())
