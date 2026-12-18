@@ -58,6 +58,9 @@ def cases():
     yield "castle", [("X7", 144)], ["Castle failures = 0"]
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
+    walls = ["X1"]*7 + ["X4"] + ["X1"]*2 + ["X4"] + ["X1"]*3
+    yield "walls", [(m, 115) for m in walls], [f"walls {skin} " for skin in (
+        ["sonic"]*3 + ["tails"] + ["knuckles"]*4 + ["amy"] + ["fang"]*2 + ["sonic32x"]*3)] + ["walls failures = 0"]
     yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)] + ["lift jump "]
     yield "drop", [("X5", 120)], ["drop ticks 30 "]
     yield "scrollers", [("X6", 150), ("X7", 150)], [
@@ -281,7 +284,8 @@ def run(args, name, maps, markers, home, env, log_name):
         files.append(driver)
     # These scripts set p.cmd before the packs' own PreThinkFrame hooks.
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash", "airborne",
-                "progress", "springlock", "springs", "chain", "handling", "rebound", "splash", "creditskip"):
+                "progress", "springlock", "springs", "chain", "handling", "rebound", "splash", "creditskip",
+                "walls"):
         files = files[len(loaded):][::-1] + loaded
     stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
