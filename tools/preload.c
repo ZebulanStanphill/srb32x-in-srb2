@@ -569,7 +569,10 @@ static void press(int32_t scancode)
 
 static void type(char *line)
 {
-    for (char *word = strtok(line, " \t\r\n"); word; word = strtok(NULL, " \t\r\n")) {
+    // strtok_r: the engine's main thread calls strtok, which keeps one
+    // position for the whole process.
+    char *save;
+    for (char *word = strtok_r(line, " \t\r\n", &save); word; word = strtok_r(NULL, " \t\r\n", &save)) {
         if (!strcmp(word, "end"))
             return;
         char *rest;
