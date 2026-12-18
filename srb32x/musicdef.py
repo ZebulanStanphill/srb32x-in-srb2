@@ -5,6 +5,7 @@ and lists its entries after the earlier files' on the Sound Test page they
 name. Every entry names a private O_32… lump, so SRB2's own entries keep
 their titles and the list is unchanged without the level pack.
 """
+from cmath import exp, pi
 from struct import unpack_from
 
 from .audio import music_id
@@ -30,6 +31,12 @@ PAGE = 1
 # NotQuiteHere. Another credits John Tay, whom the cartridge's tracking card
 # lists as Joy Tay; the pack says John Tay in both (credits.py).
 SPELLING = {"NotQutieHere": "NotQuiteHere"}
+# The Ogg tracks play the VGM clock's 44.1 kHz ticks in real time: audio.py
+# holds Game Music Emu to it and places the drums by it.
+MINUTE = 60*44100
+# The length in bytes of each VGM command the tracks use (split_music).
+COMMANDS = {0x4f: 2, 0x50: 2, 0x52: 3, 0x53: 3, 0x61: 3, 0x62: 1, 0x63: 1, 0x95: 5,
+            **dict.fromkeys(range(0x70, 0x80), 1)}
 # GD3 strings, in order (VGM specification).
 GD3_FIELDS = ("track", "track_jp", "game", "game_jp", "system", "system_jp",
               "author", "author_jp", "date", "ripper", "notes")
@@ -59,6 +66,63 @@ def ogg_seconds(song):
     if song[28:35] == b"\x01vorbis":
         return end / unpack_from("<I", song, 40)[0]
     raise ValueError("not an Ogg Vorbis or Opus file")
+
+
+def onsets(vgm):
+    """The ticks at which a VGM track starts notes: an FM key-on (YM2612
+    register 0x28) on a channel that was off, or a 32X drum. Notes that
+    start together count once."""
+    pos = 0x34 + unpack_from("<I", vgm, 0x34)[0]
+    ticks, keys, times = 0, {}, set()
+    while vgm[pos] != 0x66:
+        op = vgm[pos]
+        if op not in COMMANDS:
+            raise ValueError(f"unknown VGM command 0x{op:02x}")
+        if op == 0x52 and vgm[pos+1] == 0x28:
+            channel, slots = vgm[pos+2] & 7, vgm[pos+2] >> 4
+            if slots and not keys.get(channel):
+                times.add(ticks)
+            keys[channel] = slots
+        elif op == 0x95:
+            times.add(ticks)
+        elif op == 0x61:
+            ticks += unpack_from("<H", vgm, pos+1)[0]
+        elif op in (0x62, 0x63):
+            ticks += 735 if op == 0x62 else 882
+        elif op >= 0x70:
+            ticks += op - 0x6f
+        pos += COMMANDS[op]
+    return sorted(times)
+
+
+def keeping(times, tempo):
+    """How closely times keep to the beats, eighths and sixteenths of tempo:
+    on each grid, the length of their mean phase, which is 1 with every
+    time on the grid and near 0 with none."""
+    beats = [exp(2j*pi*tempo*t/MINUTE) for t in times]
+    eighths = [z*z for z in beats]
+    return [abs(sum(zs)) / len(times) for zs in (beats, eighths, [z*z for z in eighths])]
+
+
+def bpm(vgm):
+    """The tempo of a VGM track in beats per minute, None without notes.
+
+    The tracks were sequenced at 60 Hz on a fixed note grid that need not be
+    a whole number of frames, such as 5 3/4 frames in Castle Eggman 1, so
+    their notes keep to it within a frame. Every tempo from 110 to 220 BPM,
+    in 0.1 % steps, scores how closely the notes of the first 16 seconds
+    keep to its beats, eighths and sixteenths together. The range spans one
+    octave, so it settles whether a pulse or its half is the beat. The
+    sixteenths of the whole track then set the tempo to 0.005 %. The
+    drowning jingle speeds up from 160 to 320 BPM as the countdown runs. Its
+    opening tempo, the longest, scores highest.
+    """
+    times = onsets(vgm)
+    if len(times) < 2:
+        return None
+    early = [t for t in times if t < 16*44100]
+    tempo = max((110 * 2**(i/693) for i in range(693)), key=lambda b: sum(keeping(early, b)))
+    return max((tempo * (1 + i/20000) for i in range(-100, 101)), key=lambda b: keeping(times, b)[2])
 
 
 def titles(info, game, course, special):
@@ -108,7 +172,8 @@ def musicdef(lumps, files, course, special, hidden):
     locked = {info[source]["music"]: slot for source, slot in hidden.items()}
     entries = []
     for song, (title, key) in named.items():
-        tags = gd3(decompress(songs[song].read()))
+        vgm = decompress(songs[song].read())
+        tags = gd3(vgm)
         text = f"Lump {music_id(song)}\n" + field("Title", f"32X {title}")
         if "track" in tags:
             text += field("AltTitle", tags["track"])
@@ -121,5 +186,10 @@ def musicdef(lumps, files, course, special, hidden):
         if key in ONCE:
             seconds = ogg_seconds(files[f"Music/O_{music_id(song)}.ogg"])
             text += f"Stoppingtime = {seconds:.3f}\n"
+        # The Sound Test's radio bounces once a beat from the start of the
+        # song, 120 times a minute without a tempo (m_menu.c M_DrawSoundTest).
+        tempo = bpm(vgm)
+        if tempo:
+            text += f"BPM = {tempo:.2f}\n"
         entries.append(text)
     return "\n".join(entries).encode()
