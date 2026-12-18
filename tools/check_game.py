@@ -137,6 +137,8 @@ def cases():
     yield "savedata", [], []
     yield "records", [], []
     yield "soundtest", [], []
+    for route in ("house", "emeralds"):
+        yield "levelselect-"+route, [], []
     yield "stock", [], []
     yield "isolation", [], []
     # Needs a pack built with --engine for the special stages (README).
@@ -223,6 +225,8 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_records(args, log_name, home, env, loaded)
     if kind == "soundtest":
         return run_soundtest(args, log_name, home, env, loaded)
+    if kind == "levelselect":
+        return run_levelselect(args, log_name, home, env, loaded, base.split("-")[1])
     if kind == "bosscamera":
         loaded = [args.levels]
     if kind == "creditskip":
@@ -715,6 +719,41 @@ def run_soundtest(args, log_name, home, env, loaded):
     return errors
 
 
+def run_levelselect(args, log_name, home, env, loaded, route):
+    """Clear the game through the real menus and walk the Level Select,
+    with Castle Eggman and the special stages locked. Then reach Castle
+    Eggman by one route and walk it again (see the script)."""
+    if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
+        return ["the levelselect case needs macOS or Linux"]
+    data = home / "srb2"
+    env = dict(env, SRB32X_KEYS=str(data / "luafiles" / "keys.txt"))
+    stage = ["levelselect after open MAPY0", "levelselect after stage led to MAPX1"] \
+        if route == "emeralds" else ["levelselect after closed MAPY0"]
+    errors = []
+    for phase, markers in (
+        ("locked", ["levelselect locked map MAPX1", "levelselect locked map MAPX6",
+                    "levelselect locked map MAPXC", "levelselect locked walk ",
+                    "levelselect locked closed MAPX7", "levelselect locked closed MAPY0",
+                    "levelselect locked failures = 0"]),
+        ("route", ["levelselect route reached MAPX7", "levelselect route failures = 0"]),
+        ("after", ["levelselect after walk ", "levelselect after open MAPX7", *stage,
+                   "levelselect after closed MAPY1", "levelselect after failures = 0"]),
+    ):
+        script = home / f"levelselect-{phase}.lua"
+        script.write_text(f'local phase, route = "{phase}", "{route}"\n'
+                          + (ROOT/"tests"/"levelselect.lua").read_text())
+        log, code = launch(args, f"{log_name}-{phase}", home, [*loaded, script],
+                           ["+tutorialprompt", "off", "-nosound"], env)
+        errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
+        # The unlocks live in the pack's own game data, never SRB2's.
+        files = sorted(p.name for p in data.glob("*.dat"))
+        if files != ["srb32x.dat"]:
+            errors.append(f"{phase}: expected only srb32x.dat, found {files}")
+        if errors:
+            break
+    return errors
+
+
 STOCK_SKINS = ("sonic", "tails", "knuckles")
 STOCK_TICS = 300
 
@@ -853,7 +892,7 @@ def cost(item):
     name, maps, _markers, _seed = item
     kind = split_name(name)[0]
     tics = sum(t for _, t in maps) + 70*len(maps) + {
-        "demos": 5450, "savedata": 4000, "records": 4000, "soundtest": 4000, "stock": 10000}.get(kind, 105)
+        "demos": 5450, "savedata": 4000, "records": 4000, "soundtest": 4000, "levelselect": 5000, "stock": 10000}.get(kind, 105)
     return tics * (SPEED if name in REAL_TIME else 1)
 
 

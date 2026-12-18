@@ -1557,6 +1557,23 @@ class DemoTests(unittest.TestCase):
             self.assertIn("CLEAR "+clear, soc)
         self.assertIn("Type = RecordAttack\n", soc)
         self.assertIn("ConditionSet 1\nCondition1 = MapBeaten X3\n", soc)
+        # The pack's Level Select lists only its own maps: platter 4, which
+        # SRB2's maps never use. They keep 1 for a completed save slot's.
+        self.assertIn("Type = LevelSelect\nVar = 4\n", soc)
+        headers = {block.split("\n")[0][6:]: block for block in soc.split("\n\n") if block.startswith("Level ")}
+        self.assertEqual({k for k, v in headers.items() if "LevelSelect = 5\n" in v},
+                         {f"X{i}" for i in range(1, 8)} | {f"Y{i}" for i in range(6)})
+        self.assertIn("LevelSelect = 0\n", headers["XT"])
+        self.assertIn("LevelSelect = 0\n", headers["XC"])
+        # Castle Eggman and each special stage stay locked until visited,
+        # by silent unlockables outside the Extras menu and its checklist.
+        locks = {k: re.search(r"^Unlockable = (\d+)$", v, re.M) for k, v in headers.items()}
+        self.assertEqual({k: int(m[1]) for k, m in locks.items() if m},
+                         {"X7": 12, **{f"Y{i}": 13+i for i in range(6)}})
+        for slot, n in (("X7", 12), *((f"Y{i}", 13+i) for i in range(6))):
+            self.assertIn(f"\nUnlockable {n}\nHeight = 0\nConditionSet = {n}\nType = None\nNoCecho = true\n"
+                          f"\nConditionSet {n}\nCondition1 = MapVisited {slot}\n", soc)
+        self.assertEqual(soc.count("Type = None\n"), 7)
         # The main configuration makes MAPY0-Y5 the special stages.
         maincfg = soc.split("\n\n")[0]
         self.assertIn("\nSStage_Start = Y0\nSMPStage_Start = Y0", maincfg)
