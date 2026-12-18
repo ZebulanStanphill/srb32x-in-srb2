@@ -1,7 +1,7 @@
 -- The converter prepends the next open floor/ceiling for each breakable
 -- line. Several lines can lead to one wall, so check its current height.
 local F = FRACUNIT
-local walls, outer, button, trap, rise, pressed
+local walls, bysector, outer, button, trap, rise, pressed
 -- maps.lua loads first and sets x32level.
 local level = x32level
 local campaign = level.act
@@ -11,8 +11,15 @@ local campaign = level.act
 addHook("MapChange",function()
     outer,button,trap,rise,pressed = nil,nil,nil,nil,nil
 end)
+-- The map's breakable walls, by line and by the sector each one opens.
+local function load()
+    walls,bysector = breakables[G_BuildMapName(gamemap)],nil
+    if not walls then return end
+    bysector = {}
+    for _,wall in pairs(walls) do bysector[wall[1]] = wall end
+end
 addHook("MapLoad",function()
-    walls = breakables[G_BuildMapName(gamemap)]
+    load()
     outer,button,trap,rise,pressed = nil,nil,nil,nil,nil
     if not (level.act(3) or level.act(6)) then return end
     for sec in sectors.iterate do
@@ -24,10 +31,7 @@ addHook("MapLoad",function()
     end
 end)
 
-addHook("MobjLineCollide",function(mo,line)
-    if gamestate != GS_LEVEL or not walls or not mo.player or not (mo.player.pflags & PF_SPINNING) then return end
-    local wall = walls[#line]
-    if not wall then return end
+local function open(mo,wall)
     local sec, height = sectors[wall[1]],wall[3]*F
     if wall[2] then
         if sec.ceilingheight >= height then return end
@@ -42,7 +46,62 @@ addHook("MobjLineCollide",function(mo,line)
         P_InstaThrust(piece,P_RandomByte()<<24,P_RandomRange(2,7)*F)
         piece.momz, piece.fuse = P_RandomRange(3,9)*F,TICRATE
     end
+end
+
+-- The cartridge opens a wall for any spinning player at any height
+-- (p_slide.c SL_CheckLine), the only rule 32X Sonic follows. SRB2's
+-- characters also open one as SRB2's own "Normal" bustable block (p_user.c
+-- P_PlayerCanBust, BT_REGULAR), with its height rules for the block
+-- between the wall's two heights (P_CheckBustableBlocks). Knuckles opens
+-- it by touch, Amy with her hammer and twin spin, Fang by bouncing onto
+-- it, and super forms and Metal Sonic's dash mode by touch.
+local function strong(p)
+    return p.charflags & SF_CANBUSTWALLS or p.powers[pw_super] or p.pflags & PF_DRILLING
+        or p.powers[pw_strong] & (STR_WALL|STR_FLOOR|STR_CEILING|STR_DASH)
+end
+local function reaches(p,mo,wall)
+    local sec, height = sectors[wall[1]],wall[3]*F
+    local bottom, top = height, sec.floorheight
+    if wall[2] then bottom,top = sec.ceilingheight,height end
+    local floor, ceiling = p.powers[pw_strong] & STR_FLOOR, p.powers[pw_strong] & STR_CEILING
+    if floor and not ceiling and mo.z < bottom then return false end
+    if ceiling and not floor and mo.z+mo.height > top then return false end
+    if floor or ceiling then top,bottom = top-mo.momz,bottom-mo.momz end
+    return mo.z < top and mo.z+mo.height >= bottom
+end
+
+-- SRB2 looks one move ahead, as this hook does, unless the player has
+-- only floor or ceiling powers.
+local function ahead(p)
+    return p.charflags & SF_CANBUSTWALLS or p.powers[pw_strong] & STR_WALL
+        or not (p.powers[pw_strong] & (STR_FLOOR|STR_CEILING))
+end
+addHook("MobjLineCollide",function(mo,line)
+    if gamestate != GS_LEVEL or not walls or not mo.player then return end
+    local wall = walls[#line]
+    if not wall then return end
+    local p = mo.player
+    if p.pflags & PF_SPINNING
+    or mo.skin != "sonic32x" and strong(p) and ahead(p) and reaches(p,mo,wall) then
+        open(mo,wall)
+    end
 end,MT_PLAYER)
+
+-- Those powers also open a wall from above or below, where SRB2 checks the
+-- sectors the player touches. Sample his middle and corners.
+addHook("PlayerThink",function(p)
+    local mo = p.mo
+    if not (bysector and mo and mo.valid) or mo.skin == "sonic32x" or p.spectator
+    or not (p.powers[pw_strong] & (STR_FLOOR|STR_CEILING)) then return end
+    local r = mo.radius
+    for _,at in ipairs({{0,0},{-r,-r},{-r,r},{r,-r},{r,r}}) do
+        local wall = bysector[#R_PointInSubsector(mo.x+at[1],mo.y+at[2]).sector]
+        if wall and reaches(p,mo,wall) then
+            open(mo,wall)
+            return
+        end
+    end
+end)
 
 -- The 32X arenas contain a sector-built capsule. Raise its shell 128
 -- units and its button 16 higher. The water in GFZ must stop at the rim.
@@ -214,7 +273,7 @@ end)
 -- capsule and wall state with the save. The wall list is static.
 addHook("NetVars",function(net)
     outer,button,trap,rise,pressed = net(outer),net(button),net(trap),net(rise),net(pressed)
-    walls = breakables[G_BuildMapName(gamemap)]
+    load()
 end)
 
 -- The converter prepends lightlevels, SRB2's level for each 32X colormap
