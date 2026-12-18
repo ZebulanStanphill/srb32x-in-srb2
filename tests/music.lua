@@ -18,7 +18,7 @@ addHook("ThinkFrame",function()
     elseif t == 83 then
         P_PlayLivesJingle(consoleplayer)
     elseif t > 83 and t < 219 then
-        if name == "_1UP" then jingle = true end
+        if name == "321UP" then jingle = true end
         if jingle and name == "32GFZ2" and S_GetMusicPosition() > 74000 then resumed = true end
     elseif t == 219 then
         if not (looped and jingle and resumed) then print("32X FAIL playback") end

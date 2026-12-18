@@ -622,14 +622,14 @@ class DemoTests(unittest.TestCase):
         self.check_track_lengths(lumps, files, 48000)
         # The source loops at 160230 and 273420. Cymbal tails move them on.
         for key, ms, sample in (("32GFZ1", 4153, 199364), ("32GFZ2", 6737, 323365),
-                                ("32BOSS", 24950, 1197600), ("_1UP", 17, 800)):
+                                ("32BOSS", 24950, 1197600), ("321UP", 17, 800)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertEqual(track[28:38], b"OpusHead\x01\x02")  # version 1, stereo
             self.assertNotIn(b"LOOPPOINT=", track)
             self.assertIn(f"LOOPMS={ms}".encode(), track)
             self.assertIn(f"LOOPSTART={sample}".encode(), track)
-        self.assertNotIn(b"LOOPMS=", files["Music/O__CLEAR.ogg"])
-        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
+        self.assertNotIn(b"LOOPMS=", files["Music/O_32ACLR.ogg"])
+        self.assertNotIn(b"LOOPSTART=", files["Music/O_32ACLR.ogg"])
         oneup = files["Sounds/DSONEUP.ogg"]
         self.assertEqual(oneup[28:35], b"\x01vorbis")
         self.assertIn(b"LOOPPOINT=735", oneup)
@@ -804,14 +804,14 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(song[28:35], b"\x01vorbis")
             self.assertEqual(struct.unpack_from("<BI", song, 39), (2, 44100))
             self.assertNotIn(b"LOOPMS=", song)
-        self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O__1UP.ogg"])
+        self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O_321UP.ogg"])
         for key, sample in (("32GFZ1", 183166), ("32GFZ2", 297092),
-                            ("32BOSS", 1100295), ("_1UP", 735)):
+                            ("32BOSS", 1100295), ("321UP", 735)):
             track = files[f"Music/O_{key}.ogg"]
             self.assertIn(f"LOOPPOINT={sample}".encode(), track)
             self.assertIn(f"LOOPSTART={sample}".encode(), track)
-        self.assertNotIn(b"LOOPPOINT=", files["Music/O__CLEAR.ogg"])
-        self.assertNotIn(b"LOOPSTART=", files["Music/O__CLEAR.ogg"])
+        self.assertNotIn(b"LOOPPOINT=", files["Music/O_32ACLR.ogg"])
+        self.assertNotIn(b"LOOPSTART=", files["Music/O_32ACLR.ogg"])
         self.assertIn("Skins/32X/STNDA1.png", files)
         self.assertEqual(files["Lua/world.lua"].split(b"local wallscrollers", 1)[0].count(b"]={"), 23)
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))

@@ -22,11 +22,11 @@ addHook("ThinkFrame",function()
         mark = t
     elseif mark and t == mark+1 then
         local name = S_MusicName():upper()
-        check(name == "_DROWN","drowning music at 12 seconds left: "..name)
+        check(name == "32DRWN","drowning music at 12 seconds left: "..name)
     elseif mark and t == mark+TICRATE+5 then
         -- Five tics after SRB2's own start at 11 seconds.
         local name, pos = S_MusicName():upper(), S_GetMusicPosition()
-        check(name == "_DROWN","drowning music at 11 seconds left: "..name)
+        check(name == "32DRWN","drowning music at 11 seconds left: "..name)
         check(pos >= 1000,"drowning music restarted at 11 seconds: "..pos.." ms")
         print("32X drownmusic failures = "..failed)
     end

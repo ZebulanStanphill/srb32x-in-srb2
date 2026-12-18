@@ -12,14 +12,10 @@ import tempfile
 from .source import decompress, group
 
 
-# SRB2 special music slots. Level music has private six-character names.
-SONGS = {"NTRO": "_TITLE", "ACLR": "_CLEAR", "1UP": "_1UP", "INVC": "_INV",
-         "SHOE": "_SHOES", "DRWN": "_DROWN", "OVER": "_GOVER"}
-
-
 def music_id(name):
-    key = name.removeprefix("VGM_")
-    return SONGS.get(key, "32" + key)
+    """Every track's private six-character name. SRB2's own jingles, such as
+    _1UP, stay SRB2's: separate.lua plays the cartridge's on its maps."""
+    return "32" + name.removeprefix("VGM_")
 
 
 def decode_adpcm(wav, rate=11025):
@@ -148,7 +144,7 @@ def clock_ratio(gme, data, tempo=1.0):
 
 
 # SRB2 plays these jingles once, although their VGM loops from the start.
-ONCE = {"_DROWN", "_GOVER"}
+ONCE = {"32DRWN", "32OVER"}
 
 
 def extend(events, drums, ticks, loop):
@@ -308,4 +304,4 @@ def audio(lumps, files, music_codec):
             if lump.name == "VGM_1UP":
                 # SRB2's Sound setting uses the effect decoder even for a jingle.
                 files["Sounds/DSONEUP.ogg"] = (song if music_codec == "vorbis"
-                                               else render(gme, data, drums, "vorbis", tempo, "_1UP"))
+                                               else render(gme, data, drums, "vorbis", tempo, "321UP"))

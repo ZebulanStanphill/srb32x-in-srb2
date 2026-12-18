@@ -85,7 +85,7 @@ def header(name, fields):
         "LevelName": title, "TypeOfLevel": "Singleplayer,Co-op",
         "NextLevel": SLOTS[next_map] if next_map else "Title",
         "SkyNum": sky_id(name, fields),
-        "Music": music_id(fields["music"]), "MusicInter": "_CLEAR",
+        "Music": music_id(fields["music"]), "MusicInter": music_id("VGM_ACLR"),
         "LevelSelect": 1, "NoVisitNeeded": "true",
     }
     # maps.lua recognizes the pack's maps by these keys, not by the
