@@ -153,6 +153,8 @@ def cases():
         ("bosses", "X3"), ("bosses", "X6"))]
     yield "glass", [("X5", 300), ("X7", 40)], [
         "glass line ", "glass turret MAPX5 ", "glass lines MAPX5 ", "glass lines MAPX7 "]
+    fences = ("X1", "X5", "X7")
+    yield "fences", [(m, 20) for m in fences], [f"fences MAP{m} " for m in fences]
     yield "capsule", [("X3", 1500)], ["capsule bot failures = 0"]
     physics = [("X1", 205), ("X3", 155), ("X6", 440), ("X7", 50)]
     yield "physics", physics, [f"physics MAP{m} failures = 0" for m, _ in physics]

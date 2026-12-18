@@ -3,6 +3,7 @@ import math
 from struct import iter_unpack, pack, pack_into, unpack_from, calcsize
 
 from . import nodes
+from .art import CLEAR_WALL
 
 # 32X stores some SRB2 executor and scroller numbers in a single byte.
 LINE_TYPES = {
@@ -475,6 +476,14 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             action = special
         if horizon:
             action = 41
+        # Line flag 512 (ML_MIDTEXTUREBLOCK) makes the front middle texture
+        # of a two-sided line solid in the cartridge's P_TryMove (p_move.c:
+        # 244-291), whatever the special. SRB2 reads it as ML_MIDSOLID only
+        # on lines without one. On most specials it is an option instead,
+        # such as FOF_COLORMAPONLY on the Techno Hill 2 water (p_setup.c:
+        # 4809-4810). A one-sided line blocks anyway.
+        if action or back == 65535:
+            bits &= ~512
         linedefs += pack("<7H", a, b, bits, action, tag, front, back)
 
     # P_LinedefExecute runs every line in the trigger's front sector, in
@@ -503,7 +512,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         top, _, bottom = textures[sides[front][1]]
         for texture, targets in groups.items():
             tag = next(extra_tags)
-            linedefs += pack("<7H", a, b, bits, translate(LINE_TYPES, "line", code), tag, len(sides), 65535)
+            linedefs += pack("<7H", a, b, bits & ~512, translate(LINE_TYPES, "line", code), tag, len(sides), 65535)
             actions[len(sides)] = (walls[top], walls[bottom], walls[texture])
             sides.append(sides[front])
             for n in targets:
@@ -594,6 +603,14 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         pack_into("<7H", linedefs, start, *line)
     blank = (blank - solid) | set(copies.values())
     hidden = hidden_middles(linedefs, sides, sectors, textures, wall_heights or {}, scripted)
+    # P_TryMove still collides with that undrawn texture 0 on a line with
+    # flag 512, as with any front middle, and SRB2's ML_MIDSOLID needs a
+    # texture of its height. Show a transparent one.
+    clear = set()
+    for start in range(0, len(linedefs), 14):
+        _, _, bits, _, _, front, _ = unpack_from("<7H", linedefs, start)
+        if bits & 512 and front in blank and not textures[sides[front][1]][1]:
+            clear.add(front)
 
     sidedefs = bytearray()
     for i, (sector, index, low_y, xy) in enumerate(sides):
@@ -602,6 +619,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         top, mid, bottom = textures[index]
         x, y = signed12(xy), signed12((xy >> 12) << 8 | low_y)
         middle = b"-" if i in blank and not mid or i in hidden else walls[mid]
+        if i in clear:
+            middle = CLEAR_WALL
         names = actions[i] if i in actions else (walls[top], walls[bottom], middle)
         sidedefs += pack("<hh8s8s8sH", x, y, *names, sector)
 
@@ -628,12 +647,15 @@ def hidden_middles(linedefs, sides, sectors, textures, heights, moving):
 
     Both renderers peg the texture to the lower ceiling, or with ML_MIDPEG
     to the higher floor, and add the row offset (r_segs.c R_StoreWallRange,
-    hw_main.c HWR_RenderMidtexture). Software clips it to the opening and
-    draws nothing. OpenGL clips its top to the opening and its bottom to the
-    texture and does not check that the top is still above the bottom, so it
-    stretches the texture from one to the other: a column of repeated grass
-    edge in Greenflower 1 line 769, whose offset of 864 puts it 848 units
-    above a 320-unit opening."""
+    hw_main.c HWR_RenderMidtexture). A binary map gets ML_MIDPEG where
+    exactly one of ML_DONTPEGBOTTOM, the flag the cartridge pegs with
+    (r_phase1.c:352-371), and ML_MIDPEG is set (p_setup.c
+    P_ConvertBinaryLinedefFlags). Software clips the texture to
+    the opening and draws nothing. OpenGL clips its top to the opening and
+    its bottom to the texture and does not check that the top is still
+    above the bottom, so it stretches the texture from one to the other: a
+    column of repeated grass edge in Greenflower 1 line 769, whose offset
+    of 864 puts it 848 units above a 320-unit opening."""
     seen, shown = set(), set()
     for start in range(0, len(linedefs), 14):
         a, b, bits, action, tag, front, back = unpack_from("<7H", linedefs, start)
@@ -657,7 +679,7 @@ def hidden_middles(linedefs, sides, sectors, textures, heights, moving):
             high = min(sectors[s][1] for s in pair)
             _, _, low_y, xy = sides[n]
             offset = signed12((xy >> 12) << 8 | low_y)
-            if bits & 256:  # ML_MIDPEG
+            if bool(bits & 16) != bool(bits & 256):  # ML_DONTPEGBOTTOM xor ML_MIDPEG
                 bottom = low + offset
                 top = bottom + height
             else:

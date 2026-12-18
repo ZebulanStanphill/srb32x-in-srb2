@@ -6,6 +6,9 @@ import zlib
 
 from .source import group, decompress
 
+# A transparent copy of wall texture 0 (materials).
+CLEAR_WALL = b"XWCLEAR"
+
 
 def chunk(kind, data):
     return pack(">I", len(data)) + kind + data + pack(">I", zlib.crc32(kind + data))
@@ -148,6 +151,12 @@ def materials(lumps, files, palette, patches):
         key = f"XW{i:03}"
         files[f"Textures/{key}.png"] = png(rows, palette, transparent=bool(masked), zoom=2)
         walls[i] = key.encode()
+        if i == 0:
+            # Line flag 512 makes a two-sided middle of texture 0 solid,
+            # though the cartridge never draws it (geometry.py). Those
+            # middles get a transparent texture of the same size.
+            files[f"Textures/{CLEAR_WALL.decode()}.png"] = png(
+                [bytes(w)]*h, palette, transparent=True, zoom=2)
     for i, lump in enumerate(group(lumps, "F")):
         if lump.name == "F_SKY1":
             flats[i] = b"F_SKY1"

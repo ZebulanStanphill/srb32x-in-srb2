@@ -701,6 +701,52 @@ map "MAP60" "Special Stage 1"
             self.assertEqual(sides[1:], [(0, 0, b"-\0\0\0\0\0\0\0", b"-\0\0\0\0\0\0\0",
                                           b"-\0\0\0\0\0\0\0", 0)]*2)
 
+    def test_middle_texture_flag(self):
+        """Line flag 512 is the cartridge's ML_MIDTEXTUREBLOCK, a solid front
+        middle in P_TryMove (p_move.c:244-291). SRB2's ML_MIDSOLID does that
+        only on lines without a special, and on water means FOF_COLORMAPONLY."""
+        def convert(bits, code, middle, offset=0, tag=0, back=0):
+            # The segs belong to a two-sided line 0. A one-sided line to
+            # test follows it, and its middle shares the sidedef.
+            lines, flags = [(0, 1, 0, back)], [(bits, code, tag)]
+            if back == 65535:
+                lines, flags = [(0, 1, 0, 0)] + lines, [(0, 0, 0)] + flags
+            data = {
+                "VERTEXES": struct.pack(">hhhh", 0, -8, 32, 24),
+                "LINEDEFS": b"".join(struct.pack(">4H", *line) for line in lines),
+                "LDFLAGS": b"".join(struct.pack(">HBB", *f) for f in flags),
+                "SIDEDEFS": struct.pack("<HBBH", 0, 0, offset & 255, (offset >> 8 & 15) << 12),
+                "SIDETEX": bytes([1, middle, 3]),
+                "SECTORS": struct.pack("<hh5Bx", -16, 160, 1, 255, 192, 0, tag),
+                "THINGS": struct.pack("<hhHHH", 1, 2, 90, 1, 0),
+                "SEGS": struct.pack(">8H", 0, 1, 0, 0, 1, 0, 5, 0),
+                "SSECTORS": struct.pack(">6H", 0, 0, 1, 0, 2, 0),
+                "NODES": struct.pack(">4h4H", 0, -8, 32, 32, 32768, 32769, 0, 0),
+                "REJECT": b"\0",
+            }
+            parts = {k: Lump(k, len(v), False, memoryview(v)) for k, v in data.items()}
+            m = read_pwad(convert_map("X5", parts, {0: b"Z", 1: b"T", 2: b"M", 3: b"B"},
+                                      {1: b"F", 255: b"F_SKY1"}, set(), wall_heights={2: 64}))
+            line = struct.unpack_from("<7H", m["LINEDEFS"], 14*(len(lines)-1))
+            middle = struct.unpack_from("<8s", m["SIDEDEFS"], 30*line[5]+20)[0].rstrip(b"\0")
+            return line[2], line[3], middle
+
+        # A two-sided fence keeps it, as SRB2's ML_MIDSOLID, with its pegging.
+        self.assertEqual(convert(512 | 16, 0, 2), (512 | 16 | 4, 0, b"M"))
+        # Water and one-sided walls lose it.
+        self.assertEqual(convert(512, 120, 2, tag=4, back=65535)[:2], (0, 120))
+        self.assertEqual(convert(512, 0, 2, back=65535), (0, 0, b"M"))
+        # The cartridge draws no two-sided middle of texture 0 but collides
+        # with it, so SRB2 gets a transparent wall of that size.
+        self.assertEqual(convert(512, 0, 0)[2], b"XWCLEAR")
+        self.assertEqual(convert(0, 0, 0)[2], b"-")
+        # ML_DONTPEGBOTTOM, SRB2's ML_MIDPEG, pegs the middle to the floor:
+        # 100 units up it shows, 100 units down it is left out.
+        self.assertEqual(convert(16, 0, 2, 100)[2], b"M")
+        self.assertEqual(convert(16, 0, 2, -100)[2], b"-")
+        self.assertEqual(convert(0, 0, 2, 100)[2], b"-")
+        self.assertEqual(convert(0, 0, 2, -100)[2], b"M")
+
     def test_shared_sky_patch(self):
         data = _patch([bytes([c, 255, c]) for c in (7, 8, 255, 0)])
         w, h, x, y, left, center, right = struct.unpack_from("<4H3I", data)
@@ -959,7 +1005,8 @@ class DemoTests(unittest.TestCase):
                 low = max(sectors[s][0] for s in pair)
                 high = min(sectors[s][1] for s in pair)
                 height = struct.unpack(">I", files[f"Textures/{blank[n].decode()}.png"][20:24])[0]
-                if bits & 256:  # ML_MIDPEG
+                # SRB2 sets ML_MIDPEG on a binary map from ML_DONTPEGBOTTOM xor ML_MIDPEG.
+                if bool(bits & 16) != bool(bits & 256):
                     bottom = low + sides[n][1]
                     top = bottom + height
                 else:
@@ -1132,8 +1179,19 @@ class DemoTests(unittest.TestCase):
             cart_lines = records(stages[name], "LINEDEFS", ">4H")
             cart_sides = records(stages[name], "SIDEDEFS", "<HBBH")
             textures = records(stages[name], "SIDETEX", "BBB")
-            for i, ((_, code, _), (*_, front, back)) in enumerate(zip(
+            for i, ((bits, code, _), (*_, front, back)) in enumerate(zip(
                     struct.iter_unpack(">HBB", stages[name]["LDFLAGS"].read()), cart_lines)):
+                # Flag 512 makes the front middle solid in P_TryMove. SRB2
+                # reads it so only without a special, and texture 0, which
+                # the cartridge never draws on two-sided lines, needs a
+                # transparent copy for its height.
+                if bits & 512:
+                    plain = back != 65535 and lines[i][3] == 0
+                    self.assertEqual(lines[i][2] & 512, 512 if plain else 0, f"{name} line {i}")
+                    seen["midsolid" if plain else f"no midsolid {code}"] += 1
+                    if plain and not textures[cart_sides[front][1]][1]:
+                        self.assertEqual(sides[lines[i][5]][2], b"XWCLEAR", f"{name} line {i}")
+                        seen["clear"] += 1
                 # p_spec.c:1741-1809: 170 is a plain solid 3D floor. 178
                 # and 179 set CRUMBLE, which nothing reads, and FLOATBOB.
                 if code in (170, 178, 179):
@@ -1155,6 +1213,8 @@ class DemoTests(unittest.TestCase):
                     seen["diagonal"] += 1
         self.assertTrue(all(seen[key] for key in (170, 179, "solid", "diagonal")), seen)
         self.assertEqual(seen["bobbing"], 21)
+        # Techno Hill 2's water would be colormap-only with it.
+        self.assertEqual((seen["midsolid"], seen["clear"], seen["no midsolid 120"]), (471, 21, 75))
         # Uppers, lowers and FOF sides of texture 0, as at Techno Hill 1 line 4008.
         lines, sides, _ = converted["MAP04"]
         self.assertEqual(sides[lines[4008][5]][2], b"XW000")
@@ -1646,7 +1706,7 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(next(iter(m)), "MAP"+slot)
             blank = self.check_cartridge_walls(slot, stages[source_name], m)
             self.check_blank_middles(slot, m, files, blank)
-            self.assertEqual(len(blank), {"X1": 6, "X2": 1, "X4": 14, "X7": 13}.get(slot, 0), f"MAP{slot}")
+            self.assertEqual(len(blank), {"X1": 4, "X4": 15, "X7": 3}.get(slot, 0), f"MAP{slot}")
             if slot == "X1":
                 # The grass edge OpenGL drew as a column of repeats.
                 self.assertTrue(set(struct.unpack_from("<2H", m["LINEDEFS"], 769*14+10)) & set(blank))
