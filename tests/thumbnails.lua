@@ -1,4 +1,4 @@
--- Check the level-select pictures and the added level-title glyphs.
+-- Check the level-select pictures and the added level-title glyphs, which srb32x/hud.lua draws.
 -- The special stages need a pack built with --engine (README, Rebuild).
 local checked = false
 hud.add(function(v)
@@ -23,10 +23,11 @@ hud.add(function(v)
     end
     -- Cartridge letters are 20 rows with their shadow. SRB2's own are not.
     for _,char in ipairs({"1","2","3","4","5","6","?","A"}) do
-        local pic = v.cachePatch(string.format("LTFNT%03d",char:byte()))
+        local pic = v.cachePatch(string.format("X32F%03d",char:byte()))
         if pic.height != 20 then fail("title glyph "..char.." height "..pic.height) end
     end
-    if v.levelTitleWidth("Special Stage 1") != v.levelTitleWidth("Special Stage")+16+16 then
+    local width = x32level.titleWidth
+    if width(v,"Special Stage 1",true) != width(v,"Special Stage",true)+16+16 then
         fail("title width")
     end
     print("32X thumbnails "..#slots.." failures = "..failed)

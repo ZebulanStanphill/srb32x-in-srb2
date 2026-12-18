@@ -169,6 +169,8 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     data += "local stormlights = {\n" + ",\n".join(storms) + "\n}\n"
     # First, so every later script can use x32level.
     files["Lua/maps.lua"] = (HERE/"maps.lua").read_bytes()
+    # Before every other HUD hook, which SRB2 would draw over its own HUD.
+    files["Lua/hud.lua"] = (HERE/"hud.lua").read_bytes()
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
     files["Lua/objects.lua"] = (HERE/"objects.lua").read_bytes()
     data = "local contacts = {" + ",".join(secrets) + "}\n"

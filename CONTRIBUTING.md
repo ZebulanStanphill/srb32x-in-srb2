@@ -40,6 +40,7 @@ The packs talk only through two globals, read with `rawget` so either pack works
 | Campaign ending, credit cards and the credits skip | [credits.lua](srb32x/credits.lua), [credits.py](srb32x/credits.py) and the level headers in [`__main__.py`](srb32x/__main__.py) |
 | Special-stage thumbnail cameras | [thumbnails.py](srb32x/thumbnails.py) and [thumbnails.lua](srb32x/thumbnails.lua) |
 | Added level-title glyphs | `TITLE_GLYPHS` in [art.py](srb32x/art.py) |
+| Title cards, HUD and results on the converted maps, drawn with the private `HUD_GRAPHICS` names | [hud.lua](srb32x/hud.lua) and [art.py](srb32x/art.py) |
 
 ## Regenerating title demos
 

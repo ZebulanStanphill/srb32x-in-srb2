@@ -642,8 +642,9 @@ class DemoTests(unittest.TestCase):
         # where the combined pack loaded player.lua.
         scripts = [k for k in levels if k.startswith("Lua/")]
         # maps.lua, which tells the pack's maps apart, runs first.
-        self.assertEqual(scripts[:8], ["Lua/maps.lua", "Lua/world.lua", "Lua/objects.lua", "Lua/secrets.lua",
-                                       "Lua/lifts.lua", "Lua/chains.lua", "Lua/32X.lua", "Lua/enemies.lua"])
+        self.assertEqual(scripts[:9], ["Lua/maps.lua", "Lua/hud.lua", "Lua/world.lua", "Lua/objects.lua",
+                                       "Lua/secrets.lua", "Lua/lifts.lua", "Lua/chains.lua", "Lua/32X.lua",
+                                       "Lua/enemies.lua"])
         self.assertFalse(set(scripts) & set(CHARACTER_LUA))
         self.assertEqual([k for k in character if k.startswith("Lua/")], list(CHARACTER_LUA))
         self.assertEqual(set(levels) & set(character), {"Sounds/DSX32B6.wav"})
@@ -849,19 +850,22 @@ class DemoTests(unittest.TestCase):
             self.assertIn(f"Sounds/{sample}.wav", files)
         for i in range(64):
             self.assertIn(f"Graphics/X32C{i}.png", files)
-        for key in ("NBRACKET", "LTZZWARN", "LTZZTEXT", "LTZIGZAG", "LTZIGRED",
-                    "YB_TOTAL", "SLIDGAME", "SLIDOVER", "LTFNT065", "STTMINUS"):
+        for key in ("X32BRACK", "X32ZZRD", "X32ZZBL", "X32ZIGBL", "X32ZIGRD",
+                    "X32YBTOT", "SLIDGAME", "SLIDOVER", "X32F065", "X32MINUS"):
             self.assertIn(f"Graphics/{key}.png", files)
-        # SRB2 draws these in the level-title font, which v0.2a lacks.
+        # The HUD graphics have private names, which only srb32x/hud.lua draws, on the 32X maps.
+        from srb32x.art import HUD_GRAPHICS
+        self.assertEqual([k for k in files if k[9:-4] in HUD_GRAPHICS], [])
+        # The title cards draw these in the level-title font, which v0.2a lacks.
         for char in "123456?":
-            data = files[f"Graphics/LTFNT{ord(char):03}.png"]
+            data = files[f"Graphics/X32F{ord(char):03}.png"]
             self.assertEqual(struct.unpack_from(">I", data, 20)[0], 20)
-        self.assertNotIn("Graphics/LTFNT048.png", files)
+        self.assertNotIn("Graphics/X32F048.png", files)
         # Only a build with --engine photographs the special stages.
         self.assertEqual(sorted(k for k in files if re.fullmatch(r"Graphics/MAP..P\.png", k)),
                          [f"Graphics/MAPX{i}P.png" for i in range(1, 8)])
         for i in range(1, 5):
-            self.assertEqual(files[f"Graphics/NARROW{i}.png"], files[f"Graphics/NARROW{i+4}.png"])
+            self.assertEqual(files[f"Graphics/X32ARRO{i}.png"], files[f"Graphics/X32ARRO{i+4}.png"])
         for key, width in (("XUS1A0", 74), ("XSTAA0", 142), ("XANRA0", 40),
                            ("XFZCA0", 70), ("XOM1A0", 16), ("XASRA0", 28)):
             self.assertEqual(struct.unpack_from(">I", files[f"Sprites/{key}.png"], 16)[0], width)
