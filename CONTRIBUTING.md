@@ -224,7 +224,7 @@ These cases load after the packs and compare map and object behavior with a simu
 
 | Case | What it checks |
 | --- | --- |
-| `belts` | Techno Hill conveyors carry Sonic at the cartridge speed of twice the line’s length per cartridge tick, carry nothing else, leave no momentum behind and stop carrying in the air |
+| `belts` | Techno Hill conveyors carry Sonic at the cartridge speed of twice the line’s length per cartridge tick, carry nothing else, leave no momentum behind and stop carrying in the air. An object stepped through `smooth.lua` alongside him must be back at its game position whenever the belt moves him |
 | `movers` | A Techno Hill 2 crusher, two moving floors and a moving FOF step for step against `p_floor.c` and `p_ceilng.c`, including their easing and delays. Between cartridge ticks each plane must stand on the line between the surrounding cartridge heights and move on every SRB2 tic, and each sector must carry its idle interpolation thinker. Sonic stands in the crusher, on the FOF and on a floor under a lowered ceiling. He must die on the first step that leaves him less than 48 units while the plane keeps its schedule. |
 | `scrollers` | Three scrolling walls each in Techno Hill 3 and Castle Eggman 1 against `p_spec.c` T_ScrollTex: the 12-bit cartridge offsets on cartridge ticks, the part of the next step shown on the SRB2 tics between them and a move on every tic |
 | `lightning` | Castle Eggman 1 strikes: the cartridge light steps of every sky sector and the SRB2 level each one shows, the close and distant sky flash sequences and the return to the normal sky |
