@@ -5,7 +5,7 @@ import re
 from statistics import median
 from struct import iter_unpack, pack
 
-from .art import sky_layers, sky_rows
+from .art import castle_tiles, sky_layers, sky_rows
 from .geometry import records
 from .sky_colors import shaders
 
@@ -87,11 +87,12 @@ def _trim_layers(planes, heights):
 FLASHES = ((9, None), (19, None), (15, False), (31, False))
 
 
-def _layers(files, name, layers, nearest, heights, seen):
+def _layers(files, name, layers, nearest, heights, seen, tiles=None):
     planes = []
     for layer, (rate, top, rgb) in enumerate(layers):
         step = 1 << (16-rate)
-        rows = [bytes(map(nearest, row)) for row in rgb]
+        encode = tiles.__getitem__ if layer and tiles else nearest
+        rows = [bytes(map(encode, row)) for row in rgb]
         # Clamp the gradient above the scene, and all planes below it.
         # Include enough padding for both ends of the camera's range.
         if layer == 0:
@@ -155,8 +156,15 @@ def build_skies(lookup, palette, files, stages, info, slots):
             defaults.setdefault(sky_id(m, info[m]), z)
         heights = [band*step for band in range(first, last+1)]
         seen = {}
-        width, patches = _layers(files, name[3:], layers, nearest,
-                                 heights+list(defaults.values()), seen)
+        def compose(suffix, layers, shadow=None):
+            tiles = None
+            if name == "SKY4":
+                tiles = castle_tiles(lookup, shadow is not False)
+                tiles[None] = 255
+            return _layers(files, name[3:]+suffix, layers, nearest,
+                           heights+list(defaults.values()), seen, tiles)
+
+        width, patches = compose("", layers)
 
         def texture(number, z, patches):
             body = " ".join(f"Patch {key}, 0, {y+z//div}" for key, y, div in patches)
@@ -173,8 +181,7 @@ def build_skies(lookup, palette, files, stages, info, slots):
             flash = f",{next_id+bands}"
             for v, (brightness, shadow) in enumerate(FLASHES, 1):
                 variant = sky_layers(lookup, name, palette, fields, brightness, shadow)
-                _, lit = _layers(files, f"{name[3:]}F{v}", list(variant), nearest,
-                                 heights+list(defaults.values()), seen)
+                _, lit = compose(f"F{v}", variant, shadow)
                 for i, z in enumerate(heights):
                     texture(next_id+v*bands+i, z, lit)
         for m, sectors in outdoor.items():

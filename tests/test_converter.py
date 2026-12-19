@@ -14,7 +14,7 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
-from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, flat_rows, gradient, overlay, patch, player_frame, png,
+from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, castle_tiles, flat_rows, gradient, overlay, patch, player_frame, png,
                         png_size, sky_layers, sky_mix, sky_rows, title_glyph)
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
@@ -22,7 +22,7 @@ from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, cl
 from srb32x.demo import inputs, poses, robots
 from srb32x.musicdef import bpm, gd3, musicdef, ogg_seconds, onsets
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
-from srb32x.skies import _patch, _trim_layers
+from srb32x.skies import FLASHES, _indices, _patch, _trim_layers
 from srb32x.source import decompress, directory, group, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
 from srb32x.thumbnails import read_png, render, thumbnail
@@ -202,12 +202,14 @@ class CodecTests(unittest.TestCase):
         table = (bytes([0, 0, 1, 0, 0, 0, 0, 2, 0])
                  + struct.pack(">BBBhhhBB", 72, 0, 159, 243, 0, -538, 1, 1)
                  + struct.pack(">BBBhhhBBH", 88, 0, 120, 0, 1, 0, 2, 0, 31 << 10))
-        files = shaders({k: Lump(k, len(table), False, memoryview(table))
-                         for k in ("SKY21C1", "SKY22C1")})
+        tables = {k: table for k in ("SKY21C1", "SKY22C1", "SKY4C1")}
+        tables.update(PLAYPALS=bytes(768), SKY4P1=bytes(64))
+        files = shaders({k: Lump(k, len(v), False, memoryview(v)) for k, v in tables.items()})
         for stage, key in (("VERTEX", "X32V"), ("FRAGMENT", "X32F")):
             self.assertIn(f"GLSL {stage}\nSky = {key}\n".encode(), files["SHADERS"])
             self.assertTrue(files["Shaders/sh_"+key].startswith(b"#version 120"))
         fragment = files["Shaders/sh_X32F"]
+        self.assertIn(b"vec3 sky4(float y, float flash)", fragment)
         self.assertIn(b"vec3 sky21(float y)", fragment)
         self.assertIn(b"vec3 sky22(float y)", fragment)
         self.assertIn(b"floor((y-0.)/2.)*vec3(243.,0.,-538.)", fragment)
@@ -1401,6 +1403,47 @@ class DemoTests(unittest.TestCase):
             peak = max(max(pcm), -min(pcm))
             self.assertLess(peak, 10**(-0.5/20), key)  # half a decibel below full scale
 
+    def test_castle_sky(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        lookup = {l.name: l for l in lumps}
+        palette = lookup["PLAYPALS"].read()[:768]
+        nearest = _indices(palette)
+        castle = metadata(lumps)["MAP10"]
+        ramp = gradient(lookup["SKY4C1"].read())
+        self.assertEqual(len(set(ramp)), 66)
+        self.assertEqual(len(set(map(nearest, ramp))), 18)
+
+        def rgb5(index):
+            # Slot zero is white in the native game palette.
+            if index == 0:
+                return (31, 31, 31)
+            return tuple(v >> 3 for v in palette[3*index:3*index+3])
+
+        # Keep the vertex shader's probes valid at every lightning step.
+        for (flash, shadow), edge in zip(((0, None), *FLASHES), (466, 466, 471, 470, None)):
+            with self.subTest(flash=flash):
+                layers = sky_layers(lookup, "SKY4", palette, castle, flash, shadow)
+                (rate, top, rows), *planes = layers
+                self.assertEqual((rate, top), (7, 286))
+                if not flash:
+                    averages = {tuple(map(sum, zip(*row[:4]))) for row in rows}
+                    self.assertGreaterEqual(len(averages), 50)
+                column = [rgb5(nearest(row[2])) for row in rows]
+                self.assertEqual(column[0], (flash,)*3 if flash else (0, 0, 4))
+                self.assertEqual(next((y for y, c in enumerate(column, top)
+                                       if c != column[0]), None), edge)
+                tiles = castle_tiles(lookup, shadow is not False)
+                self.assertEqual(tiles.keys(), {c for _, _, plane in planes
+                                                for row in plane for c in row if c})
+                keys = {rgb5(index) for index in tiles.values()}
+                self.assertEqual(len(keys), 7)
+                self.assertTrue(keys.isdisjoint(rgb5(nearest(c)) for row in rows for c in row[:4]))
+                rate, offset, back = planes[0]
+                self.assertEqual((rate, next(y for y, row in enumerate(back, offset) if row[2])),
+                                 (9, 508))
+                self.assertEqual(rgb5(tiles[back[-1][2]]),
+                                 (0, 11, 11) if shadow is False else (0, 3, 6))
+
     def test_complete_demo(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         levels, character, warnings = build(lumps)
@@ -1458,7 +1501,7 @@ class DemoTests(unittest.TestCase):
                  re.findall(r"(MAP..)=[{]([0-9,-]+)[}]", files["Lua/skies.lua"].decode())}
         self.assertEqual(set(plans), {"MAPX4", "MAPX5", "MAPX7", "MAPY1", "MAPY3", "MAPY4", "MAPY5"})
         self.assertEqual(plans["MAPX4"][1:], plans["MAPY1"][1:])
-        # Only Castle Eggman has lightning. Special Stage 3 shares its sky.
+        # Only Castle Eggman has lightning. Special Stage 4 shares its sky.
         self.assertEqual(plans["MAPX7"][1:5], plans["MAPY3"][1:])
         self.assertEqual([len(plan) for plan in plans.values()].count(6), 1)
         defs, strips = {}, {}

@@ -1,13 +1,14 @@
-"""Generate the OpenGL sky shader from Techno Hill's two gradient tables."""
+"""Generate the OpenGL sky shader from the cartridge's color tables."""
 from pathlib import Path
 from struct import unpack_from
 
-from .art import gradient
+from .art import castle_tiles, gradient
 
 
 def ramp(number, data):
     """Emit the cartridge's fixed-point interpolation and scanline holds in GLSL."""
-    lines = [f"vec3 sky{number}(float y) {{", "vec3 c;"]
+    args = "float y, float flash" if number == 4 else "float y"
+    lines = [f"vec3 sky{number}({args}) {{", "vec3 c;"]
     start = 0
     for i in range(data[7]):
         r, g, b, dr, dg, db, steps, hold = unpack_from(">BBBhhhBB", data, 9+11*i)
@@ -17,14 +18,38 @@ def ramp(number, data):
                      f"+floor((y-{start}.)/{hold+1}.)*vec3({dr}.,{dg}.,{db}.);")
         start = stop
     tail = gradient(data)[-1]
-    lines.append("else return vec3(%d.,%d.,%d.)/255.;" % tuple(tail))
-    lines.append("return floor(floor(c/2048.)*255./31.+0.0001)/255.;")
+    if number == 4:
+        # Lightning brightens the five-bit channels before RGB expansion.
+        lines.append("else c=vec3(%d.,%d.,%d.)*2048.;" % tuple(v >> 3 for v in tail))
+        lines.append("c=floor(c/2048.);")
+        lines.append("c+=floor((31.-c)*flash/31.+0.0001);")
+        lines.append("return floor(c*255./31.+0.0001)/255.;")
+    else:
+        lines.append("else return vec3(%d.,%d.,%d.)/255.;" % tuple(tail))
+        lines.append("return floor(floor(c/2048.)*255./31.+0.0001)/255.;")
     lines.append("}")
     return "\n".join(lines)
 
 
+def castle(lookup):
+    """Decode the scenery palette before filling the remaining sky pixels."""
+    palette = lookup["PLAYPALS"].read()
+    lines = ["vec3 castle(vec3 rgb5, float y, float flash) {",
+             "if (flash == 0. || flash == 9. || flash == 19.) {"]
+    for shadow in (True, False):
+        if not shadow:
+            lines.append("} else {")
+        for rgb, index in castle_tiles(lookup, shadow).items():
+            key = tuple(v >> 3 for v in palette[3*index:3*index+3])
+            lines.append("if (all(equal(rgb5,vec3(%d.,%d.,%d.)))) " % key
+                         + "return vec3(%d.,%d.,%d.)/255.;" % tuple(rgb))
+    lines.extend(["}", "return sky4(max(0.,y-286.),flash);", "}"])
+    return "\n".join(lines)
+
+
 def shaders(lookup):
-    ramps = "\n".join(ramp(n, lookup[f"SKY{n}C1"].read()) for n in (21, 22))
+    ramps = "\n".join(ramp(n, lookup[f"SKY{n}C1"].read()) for n in (21, 22, 4))
+    ramps += "\n" + castle(lookup)
     here = Path(__file__).parent
     fragment = (here/"sky.frag").read_bytes().replace(b"// GENERATED_RAMPS", ramps.encode())
     return {

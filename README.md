@@ -75,9 +75,9 @@ For attract playback only, the converter supplements those inputs with player, c
 
 ## Automatic OpenGL sky colors
 
-The pack includes the sky shader. Techno Hill’s enhanced gradients activate automatically in OpenGL with **Shaders** and **Sky dome** on, **Nearest** filtering, and **Palette rendering** off. The pack leaves your preferences alone. Palette rendering affects the entire game.
+The pack includes the sky shader. The enhanced gradients in Techno Hill, Castle Eggman and Special Stages 2 and 4 activate automatically in OpenGL with **Shaders** and **Sky dome** on, **Nearest** filtering, and **Palette rendering** off. The pack leaves your preferences alone. Palette rendering affects the entire game.
 
-The shader recognizes the two Techno Hill skies, including the one reused in Special Stage 2. It reconstructs the gradient from the cartridge’s scanline tables and leaves the clouds and scenery in place. Software, palette rendering, disabled custom shaders and unrecognized or blended textures keep the standard sky. Other add-ons can replace the same sky shader.
+The shader reads the cartridge’s scanline colors for each sky. Castle Eggman’s sunset uses 66 colors across the full gradient, with seven more shades for the distant hills and trees. The shader also reproduces the changes in color during lightning strikes. When the effect is off, including in software and palette rendering, the sky uses ordered dithering to approximate those gradients. Other add-ons can replace the same sky shader.
 
 With custom shaders on, the same shader also keeps each converted sky’s top color overhead in the sky dome, where SRB2 would otherwise repeat the ground below the horizon. SRB2’s own skies keep its standard mapping.
 

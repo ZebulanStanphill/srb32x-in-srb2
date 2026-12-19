@@ -2,7 +2,7 @@
 uniform sampler2D tex;
 uniform vec4 poly_color;
 varying vec2 plan;
-// BGR555 ramp segments from the SKY21C1 and SKY22C1 tables.
+// BGR555 ramp segments and Castle Eggman's two Genesis palettes.
 // GENERATED_RAMPS
 void main() {
     vec2 uv = gl_TexCoord[0].st;
@@ -19,6 +19,8 @@ void main() {
     } else if (abs(plan.x-2.0) < 0.1) {
         bool front = p.b < 80.0 || (y >= 466.0 && rgb5.b == 18.0);
         if (!front) c.rgb = sky22(max(0.0,y-174.0));
+    } else if (plan.x > 2.5) {
+        c.rgb = castle(rgb5,y,floor(plan.x+0.5)-3.0);
     }
     gl_FragColor = c * gl_Color * poly_color;
 }

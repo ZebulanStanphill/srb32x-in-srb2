@@ -208,9 +208,22 @@ BAYER = (
     (0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5),
 )
 
+# SKY4P1 entries 17-23 are the seven visible scenery colors. Nearest
+# matching merges three shades of the castle. Give each a distinct game
+# color so the OpenGL shader can also recover the exact Genesis colors.
+CASTLE_TILES = {True: (139, 127, 175, 174, 138, 143, 126),
+                False: (143, 137, 173, 142, 136, 135, 122)}
+
+
+def castle_tiles(lookup, shadow):
+    words = iter_unpack(">H", lookup["SKY4P1"].read()[34:48])
+    divisor = 14 if shadow else 7
+    return {bytes(((word >> shift) & 7)*255//divisor for shift in (1, 5, 9)): index
+            for (word,), index in zip(words, CASTLE_TILES[shadow])}
+
 
 @lru_cache(maxsize=512)
-def sky_mix(target, palette):
+def sky_mix(target, palette, contrast=0.07):
     """Approximate a copper scanline with a low-contrast pair of game colors."""
     def distance(color):
         return sum((v-t)**2 for v, t in zip(color, target))
@@ -230,7 +243,7 @@ def sky_mix(target, palette):
             if not 0 < n < 16:
                 continue
             error = distance([a+d*n/16 for a, d in zip(first, vec)])
-            score = error + 0.07*length*n*(16-n)/256
+            score = error + contrast*length*n*(16-n)/256
             if score < best:
                 best, a, b, count = score, first, second, n
     if a > b:
@@ -263,9 +276,16 @@ def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
         copper = lumps[name+"C1"].read()
         base, = unpack_from(">H", copper, 4)
         ramp = []
-        for y, color in enumerate(gradient(copper, brightness), origin-base):
-            if name in ("SKY21", "SKY22"):
-                a, b, n = sky_mix(color, tuple(colors[1:]))
+        reserved = CASTLE_TILES[True] + CASTLE_TILES[False] if name == "SKY4" else ()
+        available = tuple(c for j, c in enumerate(colors) if j and j not in reserved)
+        # Stronger contrast penalties keep red speckles out of the dark blue sky.
+        contrast = 0.15 if name == "SKY4" else 0.07
+        scanlines = gradient(copper, brightness)
+        for y, color in enumerate(scanlines, origin-base):
+            # Leave the solid upper fill intact through lightning. The
+            # dome uses it for the cap and to identify the flash level.
+            if name in ("SKY21", "SKY22") or (name == "SKY4" and color != scanlines[0]):
+                a, b, n = sky_mix(color, available, contrast)
                 ramp.append([b if t < n else a for t in BAYER[y % 4]] * 256)
             else:
                 ramp.append([color]*1024)

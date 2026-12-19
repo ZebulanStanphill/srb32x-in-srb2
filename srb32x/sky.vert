@@ -1,5 +1,5 @@
 #version 120
-// SRB32X v0.2a, Techno Hill, 1024-square sky composites.
+// SRB32X v0.2a, 1024-line sky composites.
 // Probe the existing texture in the vertex shader to find the scroll offset.
 // Use the stock path if the sky does not match or the palette pass is on.
 uniform sampler2D tex;
@@ -18,6 +18,44 @@ bool sharpEdge(vec2 point, vec3 color) {
     vec2 uv = (point+0.5)/1024.0;
     return matches(texture2DLod(tex,uv,0.0).rgb*255.0,color)
         && matches(texture2DLod(tex,uv,1.0).rgb*255.0,color);
+}
+// Castle Eggman and Special Stage 4 share a 512-wide sky. The first
+// non-solid scanline in column 2 identifies the gradient's height.
+// Its scroll is floor(z/512), from -3 through +12 across both maps.
+vec2 castlePlan(vec3 top) {
+    vec3 bottom = sampleSky(4.5,960.0);
+    float flash;
+    float edge;
+    if (matches(bottom,vec3(7.,30.,48.))) {
+        if (matches(top,vec3(0.,0.,32.))) { flash=0.; edge=466.; }
+        else if (matches(top,vec3(79.))) { flash=9.; edge=466.; }
+        else if (matches(top,vec3(159.))) { flash=19.; edge=471.; }
+        else return vec2(0.);
+    } else if (matches(bottom,vec3(0.,95.,95.))) {
+        if (matches(top,vec3(255.))) {
+            // The brightest flash has no gradient. Check filtering at
+            // the silhouette, which starts at 508 + floor(z/128).
+            float lo = 496., hi = 557.;
+            for (int i=0; i<6; i++) {
+                float mid = floor((lo+hi)/2.);
+                if (matches(sampleSky(4.5,mid),top)) lo = mid+1.;
+                else hi = mid;
+            }
+            return sharpEdge(vec2(4.5,lo-0.375),bottom) ? vec2(34.,0.) : vec2(0.);
+        }
+        if (!matches(top,vec3(127.))) return vec2(0.);
+        flash=15.; edge=470.;
+    } else return vec2(0.);
+    for (int i=-3; i<=12; i++) {
+        float y = edge+float(i);
+        vec3 c = sampleSky(4.5,y);
+        if (!matches(c,top)) {
+            if (sharpEdge(vec2(4.5,y-0.375),c))
+                return vec2(3.+flash,float(i));
+            break;
+        }
+    }
+    return vec2(0.);
 }
 // The converted skies hold a solid fill above the art and another below
 // it in every column. No stock sky matches at all eight probe columns,
@@ -86,6 +124,8 @@ void main() {
             plan = vec2(2.0,0.0);
         else if (sharpEdge(vec2(0.375,175.0),blue))
             plan = vec2(2.0,-1.0);
+    } else if (x32) {
+        plan = castlePlan(start);
     }
 #endif
 }
