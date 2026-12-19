@@ -322,13 +322,15 @@ def render(gme, data, drums, codec, tempo, name=None):
     with tempfile.TemporaryDirectory() as directory:
         pwm = Path(directory)/"pwm.pcm"
         pwm.write_bytes(percussion(events, drums, ticks))
-        # The loudest decoded tracks, Techno Hill 2 and Castle Eggman, peak
-        # near -1.5 dBFS with this gain, which leaves room for codec
-        # overshoot without changing transient dynamics. The archive test
-        # decodes every track and fails half a decibel below full scale.
+        # Match SRB2's music loudness (~-14 to -11 LUFS) without altering the
+        # balance between tracks. A zero-latency lookahead limiter at -2.16 dBFS
+        # catches only isolated drum+FM transient spikes (under 0.1% of samples)
+        # while leaving enough headroom for Vorbis and Opus codec overshoot so
+        # every decoded track stays below the archive test's -0.5 dBFS ceiling.
         # Keep the FM bandwidth even when the second input is 22.05 kHz.
         mix = ("[1:a]aresample=44100[pwm];[0:a][pwm]"
-               "amix=inputs=2:duration=first:normalize=0,volume=-4dB")
+               "amix=inputs=2:duration=first:normalize=0,volume=1.5dB,"
+               "alimiter=limit=0.78:level=disabled:attack=5:release=50:latency=true")
         cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                "-f", "f32le", "-ar", "22050", "-ac", "2", "-i", str(pwm), "-filter_complex",
                mix, "-fflags", "+bitexact"]

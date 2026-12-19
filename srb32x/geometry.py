@@ -32,7 +32,7 @@ INACTIVE_LINES = {
 IDLE_TAG = 32767
 # Tags for 3D floors that need a wall texture per target (fof_sides).
 FOF_TAG = 32000
-FOF_LINES = {100, 105, 160, 170, 178, 179, 190}
+FOF_LINES = {100, 105, 120, 160, 170, 178, 179, 190}
 AMBUSH = 8
 FLOATING_ITEMS = {300, 312, 1706}  # ring, token, blue sphere
 HORIZONTAL_SPRINGS = {558, 559}
@@ -145,13 +145,14 @@ def fof_sides(vertices, lines, flags, sides, textures, sectors):
     own middle texture differs. P_SpawnSpecials gives each target one
     control sector, and each control sector the last line naming it
     (p_spec.c:1735-1809). R_WallEarlyPrep draws that line's middle texture
-    on the sides (r_phase1.c:381-400). For 160 and for 100 and 170 with
-    ML_BLOCKMONSTERS, it draws no sides at all. R_FakeFlat instead raises
-    the target's floor to the top of the 3D floor while the view is above
-    its middle, or lowers its ceiling to the bottom (r_phase1.c:695-740),
-    so the neighbors' lower or upper textures show. SRB2 draws one texture
-    on every side, so take the lower texture that covers the most length,
-    or the upper one where no lower texture shows."""
+    on the sides (r_phase1.c:381-400). For water (120), 160, and 100 and
+    170 with ML_BLOCKMONSTERS, it draws no sides at all. R_FakeFlat instead
+    raises the target's floor to the top of the 3D floor while the view is
+    above its middle, or lowers its ceiling to the bottom (r_phase1.c:695-
+    740), so the neighbors' lower or upper textures show. SRB2 draws one
+    texture on every side, so take the lower texture that covers the most
+    length, or the upper one where no lower texture shows (for non-water
+    3D floors; water fills down to the sector's floor)."""
     found, last = {}, {}
     for i, ((_, _, front, _), (bits, code, tag)) in enumerate(zip(lines, flags)):
         if code not in FOF_LINES or not tag:
@@ -159,12 +160,16 @@ def fof_sides(vertices, lines, flags, sides, textures, sectors):
         targets = [n for n, sec in enumerate(sectors) if sec[-1] == tag]
         if targets:
             control = sides[front][0]
-            last[control] = i
-            swap = code == 160 or code in (100, 170) and bits & 2
-            found[i] = (control, swap, targets)
-    raised = {t: sectors[c][:2] for c, swap, targets in found.values() if swap for t in targets}
+            if code != 120:
+                last[control] = i
+            swap = code in (120, 160) or code in (100, 170) and bits & 2
+            found[i] = (control, code, swap, targets)
+    raised = {t: sectors[c][:2] for c, code, swap, targets in found.values()
+              if swap and code != 120 for t in targets}
+    water_top = {t: sectors[c][1] for c, code, _, targets in found.values()
+                 if code == 120 for t in targets}
     choice = {}
-    for i, (control, swap, targets) in found.items():
+    for i, (control, code, swap, targets) in found.items():
         own = textures[sides[lines[i][2]][1]][1]
         wanted = {}
         for target in targets:
@@ -173,28 +178,38 @@ def fof_sides(vertices, lines, flags, sides, textures, sectors):
                 continue
             bottom, top = sectors[control][:2]
             lower, upper = {}, {}
-            for a, b, front, back in lines:
-                if back == 65535 or sides[front][0] == sides[back][0]:
-                    continue
-                if target == sides[front][0]:
-                    near = back
-                elif target == sides[back][0]:
-                    near = front
-                else:
-                    continue
-                sector = sides[near][0]
-                floor, ceiling = sectors[sector][:2]
-                if sector in raised:
-                    floor, ceiling = raised[sector][1], raised[sector][0]
-                length = math.dist(vertices[a], vertices[b])
-                high, _, low = textures[sides[near][1]]
-                if top > floor:
-                    lower[low] = lower.get(low, 0) + length
-                if bottom < ceiling:
-                    upper[high] = upper.get(high, 0) + length
+            if code != 120 or top > sectors[target][0]:
+                for a, b, front, back in lines:
+                    if back == 65535 or sides[front][0] == sides[back][0]:
+                        continue
+                    if target == sides[front][0]:
+                        near = back
+                    elif target == sides[back][0]:
+                        near = front
+                    else:
+                        continue
+                    sector = sides[near][0]
+                    floor, ceiling = sectors[sector][:2]
+                    if code == 120:
+                        if sector in water_top:
+                            floor = max(floor, water_top[sector])
+                    elif sector in raised:
+                        floor, ceiling = raised[sector][1], raised[sector][0]
+                    length = math.dist(vertices[a], vertices[b])
+                    high, _, low = textures[sides[near][1]]
+                    if top > floor:
+                        lower[low] = lower.get(low, 0) + length
+                    if code != 120 and bottom < ceiling:
+                        upper[high] = upper.get(high, 0) + length
             shown = lower or upper
             # Dictionaries keep the first line's texture first among equals.
-            wanted[target] = max(shown, key=shown.get) if shown else own
+            wanted[target] = max(shown, key=shown.get) if shown else (None if code == 120 else own)
+        # Water targets with no exposed sides draw nothing and should not force
+        # a multi-target FOF to split when another target has a single texture.
+        if code == 120:
+            exposed = {tex for tex in wanted.values() if tex is not None}
+            fallback = next(iter(exposed)) if len(exposed) == 1 else own
+            wanted = {t: fallback if tex is None else tex for t, tex in wanted.items()}
         if any(tex != own for tex in wanted.values()):
             choice[i] = wanted
     return choice
@@ -365,20 +380,22 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             code = 0
         if code == 60:
             claimed.update(n for n, sec in enumerate(sectors) if sec[-1] == tag)
-        if code == 60 and bits & 16 and platforms is not None:
-            # EV_DoFloor selects the nearest higher/lower neighbors of the
-            # control sector, falling back to the control floor itself.
+        if code == 60 and platforms is not None:
+            # EV_DoFloor always selects the nearest higher/lower neighbors of
+            # the control sector, falling back to the control floor itself.
+            # ML_DONTPEGBOTTOM chooses floor-only vs moving floor and ceiling.
             control, _, low_y, xy = sides[front]
             delay = signed12((xy >> 12) << 8 | low_y)
             heights = [sectors[n][0] for n in adjacent[control]]
             dx, dy = sorted(abs(x-y) for x, y in zip(vertices[a], vertices[b]))
+            both = int(not (bits & 16))
             for target, sector in enumerate(sectors):
                 if sector[-1] != tag:
                     continue
                 low = max((h for h in heights if h < sector[0]), default=sectors[control][0])
                 high = min((h for h in heights if h > sector[0]), default=sectors[control][0])
                 platforms.append(f"{{{target},{low},{high},{2*dy+dx},{delay},"
-                                 f"{int(bool(bits & 64))}}}")
+                                 f"{int(bool(bits & 64))},{both}}}")
                 scripted.add(target)
             code = 0
         if code == 120:

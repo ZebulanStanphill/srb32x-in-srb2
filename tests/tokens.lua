@@ -1,7 +1,7 @@
 -- Load after the pack. The main configuration makes MAPY0-Y5 the special
 -- stages on every map, so tokens and special-stage exits must also work
 -- on SRB2's own maps (g_game.c:4101-4122). Starts on SRB2's MAP01:
---   MAP01 (token)               -> MAPY0, cleared -> MAP02, the act after
+--   MAP01 (two tokens)          -> MAPY0 -> MAPY1, cleared -> MAP02, the act after
 --   MAP02 (six emeralds, token) -> MAP03, not the missing MAPY6
 --   MAP03 (seven, token)        -> MAP04
 --   MAP04: map MAPY1, a stage with no act before it, cleared -> MAPX1
@@ -14,8 +14,8 @@ local function check(ok,label)
 end
 
 local route = {}
-local expected = {"MAP01","MAPY0","MAP02","MAP03","MAP04","MAPY1","MAPX1"}
-local setup = {MAP01={0,1}, MAP02={63,1}, MAP03={127,1}}
+local expected = {"MAP01","MAPY0","MAPY1","MAP02","MAP03","MAP04","MAPY1","MAPX1"}
+local setup = {MAP01={0,2}, MAP02={63,1}, MAP03={127,1}}
 local done = false
 
 addHook("MapLoad",function()
@@ -43,8 +43,8 @@ addHook("ThinkFrame",function()
             emeralds,token = unpack(s)
         elseif t == 6 then
             -- The pack clears surplus tokens once the six demo emeralds are held.
-            local kept = (emeralds & 63) != 63
-            check((token == 1) == kept,"token "..token.." emeralds "..emeralds)
+            local want = (emeralds & 63) != 63 and s[2] or 0
+            check(token == want,"token "..token.." expected "..want.." emeralds "..emeralds)
         elseif t == 10 then
             G_ExitLevel()
         end

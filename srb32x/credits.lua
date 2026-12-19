@@ -79,7 +79,9 @@ end,"game")
 local function special(map) return x32level.which(map) == "stage" end
 local origin, cleared
 addHook("IntermissionThinker",function()
-    if not special(gamemap) then cleared = gamemap end
+    -- Carry the cleared act forward across chained special stages when more
+    -- than one token was collected in the same act.
+    cleared = special(gamemap) and origin or gamemap
 end)
 addHook("MapLoad",function()
     if special(gamemap) then origin = cleared

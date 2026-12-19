@@ -1275,9 +1275,12 @@ class DemoTests(unittest.TestCase):
         # Uppers, lowers and FOF sides of texture 0, as at Techno Hill 1 line 4008.
         lines, sides, _ = converted["MAP04"]
         self.assertEqual(sides[lines[4008][5]][2], b"XW000")
-        # Height-swapping 3D floors show the near walls of their target.
+        # Height-swapping 3D floors (including water 120) show the near walls of their target.
         for name, line, texture in (("MAP02", 906, b"XW003"), ("MAP60", 68, b"XW026"),
-                                    ("MAP05", 5394, b"XW110"), ("MAP10", 2577, b"XW000")):
+                                    ("MAP05", 5394, b"XW110"), ("MAP10", 2577, b"XW000"),
+                                    ("MAP01", 158, b"XW019"), ("MAP01", 449, b"XW019"),
+                                    ("MAP02", 480, b"XW019"), ("MAP02", 1586, b"XW019"),
+                                    ("MAP04", 4191, b"XW091"), ("MAP10", 998, b"XW019")):
             lines, sides, _ = converted[name]
             self.assertEqual(sides[lines[line][5]][2], texture, f"{name} line {line}")
         # A line whose targets show different walls becomes one 3D floor per
@@ -1568,6 +1571,12 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(files["Lua/world.lua"].split(b"local wallscrollers", 1)[0].count(b"]={"), 23)
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
+        for key, size, grab in (("Skins/32X/LIFEA0.png", (16, 16), (8, 12)),
+                                ("Skins/32X/SIGNA0.png", (55, 48), (28, 44))):
+            raw = files[key]
+            self.assertEqual(struct.unpack_from(">II", raw, 16), size, key)
+            pos = raw.index(b"grAb")
+            self.assertEqual(struct.unpack_from(">ii", raw, pos+4), grab, key)
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
         for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
             self.assertIn(f"Graphics/{key}.png", files)
@@ -1753,6 +1762,8 @@ class DemoTests(unittest.TestCase):
         # Belts carry twice the control line's dx/dy per cartridge tick.
         self.assertIn(b"MAPX4={[58]={4,0},[72]={0,4},", files["Lua/world.lua"])
         self.assertIn(b"[20]={0,8},", files["Lua/world.lua"])
+        # Special Stage 6 lifts move both planes from their control sectors.
+        self.assertIn(b"MAPY5={{20,944,944,32,0,0,1},{19,112,304,16,0,0,1}}", files["Lua/lifts.lua"])
         # Crusher: 64-unit line, 8 units up and 2 down, floor+1 to start.
         self.assertIn(b"{36,61,524288,131072,1217,1664}", files["Lua/lifts.lua"])
         # Continuous mover: 16-unit line, 4 units at most, no delay.

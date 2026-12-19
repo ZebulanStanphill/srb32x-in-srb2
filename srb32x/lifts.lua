@@ -32,17 +32,26 @@ local function place(sec, key, h)
     if sec[key] != h then sec[key] = h end
 end
 
+-- Returns the new height and whether it reached the destination.
+local function movePlane(here, speed, dest, direction)
+    if direction < 0 and here-speed < dest or direction > 0 and here+speed > dest then
+        return dest, true
+    end
+    return here+direction*speed, false
+end
+
 -- Type 60 takes its endpoints from neighbors of a separate control
--- sector. The cartridge can move the floor without moving the ceiling.
+-- sector, moving either the floor alone (floorContinuous) or both
+-- planes together at fixed separation (bothContinuous).
 local function stepLift(lift)
     if lift.delay then lift.delay = $-1 return end
     local here = lift.h
     local dest = lift.up and lift.high or lift.low
-    local left = abs(dest-here)
-    local edge = min(abs(here-lift.start),left)
-    local speed = FixedMul(lift.speed,min(F,edge/25+F/4))
-    lift.h = here + (lift.up and 1 or -1)*min(left,speed)
-    if left < speed then
+    local edge = min(abs(here-lift.start),abs(dest-here))
+    local speed = max(1,FixedMul(lift.speed,min(F,edge/25+F/4)))
+    local arrived
+    lift.h, arrived = movePlane(here,speed,dest,lift.up and 1 or -1)
+    if arrived then
         lift.start, lift.up = dest,not lift.up
     end
 end
@@ -52,10 +61,11 @@ local last = -1
 addHook("MapLoad",function()
     lifts, last = {}, -1
     for _,spec in ipairs(platforms[G_BuildMapName(gamemap)] or {}) do
-        local id,low,high,speed,delay,up = unpack(spec)
+        local id,low,high,speed,delay,up,both = unpack(spec)
         local sec = sectors[id]
+        local diff = both != 0 and sec.ceilingheight-sec.floorheight or nil
         lifts[#lifts+1] = start({sector=sec, low=low*F, high=high*F, speed=speed*F/8,
-            delay=delay, up=up, start=sec.floorheight}, sec.floorheight, stepLift)
+            delay=delay, up=up, diff=diff, start=sec.floorheight}, sec.floorheight, stepLift)
     end
 end)
 -- Clients joining from a net save skip MapLoad.
@@ -71,7 +81,18 @@ addHook("ThinkFrame",function()
     if not lifts[1] then return end
     local n, r = clock()
     for _,lift in ipairs(lifts) do
-        place(lift.sector,"floorheight",advance(lift,stepLift,n,r))
+        local h = advance(lift,stepLift,n,r)
+        if lift.diff != nil then
+            if h > lift.sector.floorheight then
+                place(lift.sector,"ceilingheight",h+lift.diff)
+                place(lift.sector,"floorheight",h)
+            else
+                place(lift.sector,"floorheight",h)
+                place(lift.sector,"ceilingheight",h+lift.diff)
+            end
+        else
+            place(lift.sector,"floorheight",h)
+        end
     end
 end)
 
@@ -79,13 +100,6 @@ end)
 -- would run the same arithmetic at 35 Hz. These follow p_floor.c
 -- T_MoveFloor and p_ceilng.c T_MoveCeiling once per cartridge tick.
 local plane = {[0]="floorheight","ceilingheight"}
--- Returns the new height and whether it reached the destination.
-local function movePlane(here, speed, dest, direction)
-    if direction < 0 and here-speed < dest or direction > 0 and here+speed > dest then
-        return dest, true
-    end
-    return here+direction*speed, false
-end
 local function stepMover(m)
     if m.up then
         local done

@@ -61,7 +61,7 @@ def cases():
     walls = ["X1"]*7 + ["X4"] + ["X1"]*2 + ["X4"] + ["X1"]*3
     yield "walls", [(m, 115) for m in walls], [f"walls {skin} " for skin in (
         ["sonic"]*3 + ["tails"] + ["knuckles"]*4 + ["amy"] + ["fang"]*2 + ["sonic32x"]*3)] + ["walls failures = 0"]
-    yield "lifts", [("X2", 475), ("X4", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215)] + ["lift jump "]
+    yield "lifts", [("X2", 475), ("X4", 475), ("Y5", 475)], [f"lift {i} " for i in (10, 12, 22, 86, 214, 215, 2)] + ["lift jump "]
     yield "drop", [("X5", 120)], ["drop ticks 30 "]
     yield "scrollers", [("X6", 150), ("X7", 150)], [
         "scrollers MAPX6 moves ", "scrollers MAPX7 moves "]

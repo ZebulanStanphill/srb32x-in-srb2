@@ -1,11 +1,13 @@
--- MAPX2 then MAPX4, +wait 475 each. The Techno Hill lifts start
+-- MAPX2, MAPX4, then MAPY5, +wait 475 each. The Techno Hill lifts start
 -- outside their repeating range and pass through it on the first trip.
+-- Special Stage 6 moves both planes together from its control sector.
 -- A lift must not rest for a single tic between two moves: it runs on
 -- the cartridge's 30 Hz clock but moves on every SRB2 tic (lifts.lua).
 local F = FRACUNIT
 local ranges = {
     MAPX2 = {[86]={48,560}, [22]={1728,2048}, [10]={2464,2656}, [12]={2656,2848}},
-    MAPX4 = {[214]={2688,2816}, [215]={2560,2688}}
+    MAPX4 = {[214]={2688,2816}, [215]={2560,2688}},
+    MAPY5 = {[2]={112,304,true}}
 }
 local expected,found,jump,lastz
 addHook("MapChange",function() expected,found,jump,lastz = nil,nil,nil,nil end)
@@ -24,7 +26,7 @@ addHook("MapLoad",function()
     if not expected then return end
     for sec in sectors.iterate do
         if expected[sec.tag] then
-            found[sec.tag] = {sec=sec,roof=sec.ceilingheight}
+            found[sec.tag] = {sec=sec,roof=sec.ceilingheight,diff=sec.ceilingheight-sec.floorheight}
         end
     end
     for tag in pairs(expected) do
@@ -54,7 +56,11 @@ addHook("PostThinkFrame",function()
         lastz = z
     end
     for tag,r in pairs(found) do
-        if r.roof != r.sec.ceilingheight then print("32X FAIL moving roof") end
+        if expected[tag][3] then
+            if r.sec.ceilingheight-r.sec.floorheight != r.diff then print("32X FAIL lift gap "..tag) end
+        elseif r.roof != r.sec.ceilingheight then
+            print("32X FAIL moving roof")
+        end
         if expected == ranges.MAPX4 and leveltime < 160 then continue end
         local z = r.sec.floorheight
         if r.z != nil then

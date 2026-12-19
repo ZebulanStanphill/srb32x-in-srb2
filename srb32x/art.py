@@ -466,13 +466,48 @@ def sprites(lumps, files, palette, patches):
     icon = [face[p:p+16] for p in range(16, 272, 16)]
     files["Skins/32X/XTRAA0.png"] = png(icon, palette, (0, 0), True, zoom=2)
     files["Skins/32X/XTRAB0.png"] = files["Graphics/X32CHAR.png"]
-    files["Skins/32X/LIFEA0.png"] = png(icon, palette, (8, 8), True)
+    # Extract 32X Sonic's transparent 16x16 face from the cartridge's rising
+    # 1-up icon (TV1UC0), stripping its alternating scanline background, at
+    # SRB2's stock LIFEA0 origin (8, 12) so it fits vanilla 1-up monitors.
+    tv1c, _ = patch(*patches["TV1UC0"])
+    scan = (tv1c[4][4], tv1c[5][4])
+    life = [bytearray(0 if tv1c[4+y][4+x] == scan[y & 1] else tv1c[4+y][4+x] for x in range(16))
+            for y in range(16)]
+    files["Skins/32X/LIFEA0.png"] = png(life, palette, (8, 12), True)
     # The cartridge has no continues. SRB2 draws XTRA frame C for each one in
     # the special-stage tally and on the Continue screen, and falls back to
     # its own star without it. Use the life face, bottom-aligned like the
     # stock icons: v_video.c V_DrawContinueIcon draws it at its offsets.
     files["Skins/32X/XTRAC0.png"] = png(icon, palette, (8, 13), True)
-    files["Skins/32X/SIGNA0.png"] = png(icon, palette, (8, 8), True, zoom=2)
+    # Extract 32X Sonic's signpost portrait from the cartridge's finished
+    # signpost (SIGND0) by stripping the frame shared with SIGNA0 and the
+    # board's solid-row background, shifted by the 29-unit height of SRB2's
+    # signpost overlay (p_enemy.c A_SignPlayer) to match stock SIGNA0.
+    signd, (sx, sy) = patch(*patches["SIGND0"])
+    signa, _ = patch(*patches["SIGNA0"])
+    bg = [[y == 0 or y >= 49 or x <= 6 or x >= 69 for x in range(len(signd[0]))]
+          for y in range(len(signd))]
+    for y in range(1, 8):
+        for x in range(7, 69):
+            if signd[y][x] == signa[y][x]:
+                bg[y][x] = True
+    for y in range(8, 46):
+        fill = signd[y][7]
+        for x in range(7, 69):
+            if signd[y][x] == fill:
+                bg[y][x] = True
+    for y in range(46, 49):
+        for start, step in ((7, 1), (68, -1)):
+            x = start
+            while 7 <= x <= 68 and signd[y][x] == signa[y][x]:
+                bg[y][x] = True
+                x += step
+    xs = [x for y in range(1, 49) for x in range(7, 69) if not bg[y][x] and signd[y][x]]
+    ys = [y for y in range(1, 49) for x in range(7, 69) if not bg[y][x] and signd[y][x]]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    sign_face = [bytearray(0 if bg[y][x] else signd[y][x] for x in range(x0, x1+1))
+                 for y in range(y0, y1+1)]
+    files["Skins/32X/SIGNA0.png"] = png(sign_face, palette, (sx-x0, sy-29-y0), True)
 
 
 def shared_sprites(files):
