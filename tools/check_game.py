@@ -69,7 +69,7 @@ def cases():
     yield "lightning", [("X7", 1400)], ["lightning "]
     yield "secrets", [("X1", 30), ("X2", 52), ("XC", 12), ("X1", 235)], ["secrets failures = 0"]
     yield "credits", [("XC", 15)], ["emerald masks passed"]
-    yield "creditskip", [("XC", 3000)], ["creditskip passed"]
+    yield "creditskip", [("XC", 3300)], ["creditskip passed"]
     yield "route", [("X6", 4000)], ["route failures = 0"]
     yield "tokens", [("01", 4000)], ["tokens failures = 0"]
     yield "title", [("XC", 15)], ["title animation passed"]

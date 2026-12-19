@@ -9,10 +9,11 @@ end
 -- vblanks for each pass, but F_Drawer redraws and decompresses the whole
 -- card every frame, so the busier cards hold each count for longer. These
 -- are the 60 Hz frames each card lasts in PicoDrive: 20 to 30 counts a
--- second, about 82 seconds in all.
-local frames = {482,723,567,723,604,603,731,482}
+-- second. The added port credit uses the opening card's duration and
+-- precedes the final emerald card.
+local frames = {482,723,567,723,604,603,731,482,482}
 local starts, total = {}, 0
-for page=1,8 do
+for page=1,#frames do
     starts[page] = total
     total = $+frames[page]
 end
@@ -21,14 +22,14 @@ end
 -- last card.
 local function position()
     local frame = leveltime*60/TICRATE
-    for page=1,8 do
+    for page=1,#frames do
         local elapsed = frame-starts[page]
         if elapsed < frames[page] then
             local counts = page == 1 and 240 or 241
             return page, counts-1-elapsed*counts/frames[page]
         end
     end
-    return 8, -1
+    return #frames, -1
 end
 
 addHook("PlayerThink",function(p)
@@ -47,8 +48,10 @@ hud.add(function(v)
     local page, timer = position()
     v.drawFill(0,0,320,200,31)
     local gems = emeralds & 63
-    v.draw(0,0,v.cachePatch("X32CR"..(page == 8 and gems == 63 and 9 or page)))
-    if page == 8 then
+    local results = page == #frames
+    local card = results and gems == 63 and page+1 or page
+    v.draw(0,0,v.cachePatch("X32CR"..card))
+    if results then
         for i=0,5 do
             local light = 0
             if gems & (1<<i) then light = 1+(timer&1) end

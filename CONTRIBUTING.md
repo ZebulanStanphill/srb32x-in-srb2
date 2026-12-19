@@ -49,7 +49,7 @@ Each `srb32x/routes/MAPxx.csv` row contains the source tic, player x/y/z and yaw
 
 ## Measuring the credit cards
 
-`tools/cardtimes.c` links against the same PicoDrive core and takes the raw ROM path. It enters the title cheat (Up, Down, Down, Down, Up) while the logo fades in, opens **About** and presses Mode and C, which v0.2a answers with the credits. It reads F_Ticker’s `cardTimer` and `curCard` from SDRAM 0x87e4 and 0x87e6 after every frame and prints the 60 Hz frames each card lasts. The button timing suits this core. `frames` in [credits.lua](srb32x/credits.lua) and `measured` in [the credits test](tests/credits.lua) hold the results.
+`tools/cardtimes.c` links against the same PicoDrive core and takes the raw ROM path. It enters the title cheat (Up, Down, Down, Down, Up) while the logo fades in, opens **About** and presses Mode and C, which v0.2a answers with the credits. It reads F_Ticker’s `cardTimer` and `curCard` from SDRAM 0x87e4 and 0x87e6 after every frame and prints the 60 Hz frames each card lasts. The button timing suits this core. `frames` in [credits.lua](srb32x/credits.lua) and `durations` in [the credits test](tests/credits.lua) hold the results. The additional port credit on page 8 uses the opening card’s duration.
 
 ## Conversion details
 
@@ -164,7 +164,7 @@ To jump directly to a map while testing, enable cheats in a disposable session a
 
 ### Credits
 
-The credits test checks every tic of the eight cards against the [measured card lengths](#measuring-the-credit-cards): each card’s first and last tic, the order and length of every fade step, the black hold after the last card, all 64 emerald combinations, both flash frames and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
+The credits test checks all nine pages using the [measured card lengths](#measuring-the-credit-cards). It verifies each card’s first and last tic, the order and length of every fade step, the black hold after the last card, all 64 emerald combinations, both flash frames and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
 
 ```sh
 cat tests/credits.lua srb32x/credits.lua > build/testcredits.lua
@@ -231,7 +231,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `capsule` | after | Greenflower 3 with a Tails bot: the bot held on the raised button for 40 tics must not press it. The player’s press lowers the button, makes both exit and reaches the intermission |
 | `starposts` | after | Touching Greenflower 1’s second starpost: the first post flashes at once, the second spins for 23 cartridge ticks and then flashes, and the third stays idle. After a death, both passed posts flash from the first tic |
 | `bosscamera` | after | Greenflower 3 with only the level pack, then `addfile` of the character pack during the act, as a client that joins skips MapLoad. 32X Sonic stands facing away from the frozen Eggmobile, and the Automatic camera must turn to within 20° of it |
-| `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 2,868, after their 4,915 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
+| `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 3,149, after their 5,397 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
 | `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
 | `soundtest` | after | The Sound Test through SRB2’s own menus in four sessions: a new game that skips to Techno Hill 3 and clears it, which unlocks the Sound Test, then Up and Enter from its first entry, which wraps to the last, until every 32X entry has played and then SRB2’s last. Each must start the song the pack’s `MUSICDEF` names, in order, except Castle Eggman 1, which stays locked until a second new game skips to that act and clears it, and the session after that plays it too. The pack’s entries must name none of SRB2’s. Opening the Sound Test stops the title song, which the case expects |
 | `records` | after | Record Attack through SRB2’s own menus in four sessions: hidden at first, so the item below Start Game is the Tutorial; unlocked by a new game that skips to Greenflower 3 and clears it; then Record Attack runs of MAPX1 with 32X Sonic and stock Sonic, each recording its replay |

@@ -77,7 +77,16 @@ def cards(lookup, files, palette):
         text(144, 112, links)
         save(i)
 
-    for i, heading in enumerate(("TRY AGAIN", "GOT THEM ALL"), 8):
+    # The port credit comes after the staff and before the emerald results.
+    page = blank()
+    text(160, 60, "SRB32X", True, True)
+    text(160, 82, "PORTED TO SRB2 BY", True, True)
+    text(160, 116, "Zebulan Stanphill", True, tint=yellow)
+    text(160, 140, "(via many prompts to", True)
+    text(160, 152, "Claude, Codex, and Gemini)", True)
+    save(8)
+
+    for i, heading in enumerate(("TRY AGAIN", "GOT THEM ALL"), 9):
         page = blank()
         text(160, 32, heading, True, True)
         text(160, 124, "THANKS FOR PLAYING!", True, tint=yellow)
