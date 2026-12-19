@@ -26,20 +26,18 @@ SPECIAL = [f"Y{i}" for i in range(6)]
 # Case name suffixes that change the loaded packs. Other cases load the
 # level pack and the character pack in the --order given.
 VARIANTS = {
-    # The character pack alone, on the same tests moved to SRB2's own
-    # Greenflower 1, which starts at the same spot as MAPX1.
+    # The character pack alone on SRB2's own maps.
     "vanilla": "character",
     # The level pack alone, with stock characters.
     "levels": "levels",
     # Both packs, the character pack first.
     "reversed": "reversed",
 }
-# 32X Sonic's tests that only need the open ground around the MAPX1 start,
-# with the objects they spawn there: stock enemies, monitors, rings, springs
-# and grab chains. The others use the converted maps' water, layout or
-# world objects.
+# MAP01 starts on the same open ground as MAPX1. These tests spawn their
+# own enemies, monitors, rings, springs and grab chains there. The launch
+# case uses Arid Canyon 1 with either loadout.
 VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "shields",
-           "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "chaincap", "chaincap-stock")
+           "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "launch", "chaincap", "chaincap-stock")
 REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airborne", "camera-auto", "springs",
             "bosses", "progress")
 
@@ -131,6 +129,7 @@ def cases():
             f"respawn {skin} failures = 0"]
     yield "splash", [("X1", 200)], ["splash checked "]
     yield "springlock", [("X1", 140)], ["springlock failures = 0"]
+    yield "launch", [("13", 300)], ["launch failures = 0"]
     yield "springs", [("X7", 120)], ["springs failures = 0"]
     yield "momentum", [("X1", 150)], ["momentum failures = 0"]
     yield "progress", [("X1", 2300)], ["progress failures = 0"]
@@ -293,7 +292,7 @@ def run(args, name, maps, markers, home, env, log_name):
         files.append(driver)
     # These scripts set p.cmd before the packs' own PreThinkFrame hooks.
     if kind in ("skies", "pedal", "spheres", "damage", "death", "lives", "shields", "dash", "airborne",
-                "progress", "springlock", "springs", "chain", "handling", "rebound", "splash", "creditskip",
+                "progress", "springlock", "launch", "springs", "chain", "handling", "rebound", "splash", "creditskip",
                 "walls"):
         files = files[len(loaded):][::-1] + loaded
     stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"

@@ -707,6 +707,17 @@ local function steer(p, mo, x, y)
     local ground = P_IsObjectOnGround(mo)
     local cmd = p.cmd
     local top = (rolling and 80 or 30)*FRACUNIT
+    -- Converted spring routes rely on the cartridge's immediate brake.
+    -- Elsewhere, carry excess momentum in the air and shed one unit per
+    -- ground step. Take the limit before input so thrust can't raise it.
+    local carry = false
+    if not rolling and speed > top then
+        local level = rawget(_G,"x32level")
+        if not level or not (level.act() or level.stage()) then
+            carry = true
+            top = ground and max(top, speed-FRACUNIT) or speed
+        end
+    end
     local locked = inputLocked(mo)
     local gas = not locked and (cmd.buttons & BT_CUSTOM1)
     if (cmd.forwardmove or cmd.sidemove) and not locked then
@@ -747,6 +758,12 @@ local function steer(p, mo, x, y)
         return thrust(x, y, R_PointToAngle2(0, 0, x, y), -drag)
     end
     if speed > top then
+        if carry then
+            -- Rescale in the same distance metric. Subtracting the
+            -- excess as thrust would keep braking diagonal launches.
+            local ratio = FixedDiv(top, speed)
+            return FixedMul(x, ratio), FixedMul(y, ratio)
+        end
         return thrust(x, y, R_PointToAngle2(0, 0, x, y), top-speed)
     end
     return x, y

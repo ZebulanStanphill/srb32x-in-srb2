@@ -77,6 +77,12 @@ addHook("ThinkFrame",function()
             contact = t
         end
     end
+    if contact and t == contact+5 then
+        -- The converted acts still brake a red diagonal spring on the
+        -- next cartridge step. Castle Eggman's relay depends on this.
+        local speed = P_AproxDistance(mo.momx,mo.momy)*TICRATE/HZ
+        check(abs(speed-30*F) < F/16,"campaign spring cap "..speed)
+    end
     if t == 100 then
         for _,spring in ipairs(floating) do
             check(spring.z == 1584*F,"diagonal spring at x "..spring.x/F.." fell to "..spring.z/F)

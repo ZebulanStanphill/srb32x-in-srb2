@@ -372,16 +372,17 @@ local function animation(kind, name, period, seq, selectFrame)
         end,kind)
         return
     end
-    local function draw(mo)
-        local t = leveltime*30/TICRATE
+    local function frameAt(t,mo)
         local frame = 0
         if selectFrame then
             frame = selectFrame(mo,t)
         elseif seq then
             frame = seq[(t/period)%#seq+1]
         end
-        mo.sprite = art
-        mo.frame = frame < 0 and ((-frame)|FF_HORIZONTALFLIP) or frame
+        return frame < 0 and ((-frame)|FF_HORIZONTALFLIP) or frame
+    end
+    local function draw(mo)
+        mo.sprite,mo.frame = art,frameAt(leveltime*30/TICRATE,mo)
     end
     local late = (mobjinfo[kind].flags & MF_SPRING) or kind == MT_STARPOST or kind == MT_GFZDEBRIS
     local function update(mo)
@@ -392,7 +393,13 @@ local function animation(kind, name, period, seq, selectFrame)
         if late then afterThink[mo] = draw else draw(mo) end
     end
     addHook("MobjSpawn",update,kind)
-    addHook("MobjThinker",update,kind)
+    -- All rings share one animation clock. separate.lua already visits
+    -- them before drawing. Spheres have just one frame, set at spawn.
+    if kind == MT_RING then
+        level.ringFrame = frameAt
+    elseif kind != MT_BLUESPHERE and kind != MT_FLINGRING then
+        addHook("MobjThinker",update,kind)
+    end
 end
 
 local ring = {0,1,2,3,4,5,6,-5,-4,-3,-2,-1}

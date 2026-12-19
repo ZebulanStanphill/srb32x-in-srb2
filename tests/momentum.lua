@@ -129,10 +129,23 @@ local function game(mo)
     return mo.x,mo.y,mo.z
 end
 local seen,flying = {},0
+local placed
+addHook("MapLoad",function()
+    for mt in mapthings.iterate do
+        if mt.type == 300 and mt.mobj then placed = mt.mobj break end
+    end
+end)
 addHook("PostThinkFrame",function()
     if gamemap != spstage_start or leveltime < 3 or leveltime > 140 then return end
     -- The thinkers that just ran saw leveltime-1.
     local t = leveltime-1
+    -- Rings spilled mid-cycle must immediately match the placed rings.
+    if t >= 8 and t < 8+TICRATE then
+        for _,r in ipairs(rings) do
+            check(placed and placed.valid and r.mo.valid and r.mo.sprite == SPR_XING
+                and r.mo.frame == placed.frame,"spilled ring out of sync")
+        end
+    end
     local ran = t*HZ/TICRATE != (t-1)*HZ/TICRATE
     local back = ran and TICRATE-HZ*(t-1)%TICRATE or 0
     local list = {}

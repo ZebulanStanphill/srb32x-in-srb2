@@ -46,11 +46,20 @@ level.restore = restore
 addHook("MapChange",function() rescan,swapped = true,{} end)
 addHook("NetVars",function() rescan = true end)
 
+local ring = SPR_XING
 addHook("PostThinkFrame",function()
     if gamestate != GS_LEVEL or not converted() then return end
+    -- Match the clock before SRB2 advanced leveltime. A picked-up ring
+    -- has already changed to its sparkle sprite by this point.
+    local frame = level.ringFrame((leveltime-1)*30/TICRATE)
     for mo in mobjs.iterate() do
-        local copy = private[mo.sprite]
-        if copy and frames[mo.sprite][mo.frame & FF_FRAMEMASK] then
+        local sprite = mo.sprite
+        if sprite == ring then
+            mo.frame = frame
+            continue
+        end
+        local copy = private[sprite]
+        if copy and frames[sprite][mo.frame & FF_FRAMEMASK] then
             mo.sprite = copy
             swapped[#swapped+1] = mo
         end
