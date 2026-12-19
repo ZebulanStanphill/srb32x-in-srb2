@@ -79,11 +79,12 @@ def cards(lookup, files, palette):
 
     # The port credit comes after the staff and before the emerald results.
     page = blank()
-    text(160, 60, "SRB32X", True, True)
-    text(160, 82, "PORTED TO SRB2 BY", True, True)
-    text(160, 116, "Zebulan Stanphill", True, tint=yellow)
-    text(160, 140, "(via many prompts to", True)
-    text(160, 152, "Claude, Codex, and Gemini)", True)
+    text(160, 50, "SRB32X", True, True)
+    text(160, 72, "PORTED TO SRB2 BY", True, True)
+    text(160, 106, "Zebulan Stanphill", True, tint=yellow)
+    text(160, 130, "(via many prompts to", True)
+    text(160, 142, "Claude, Codex, and Gemini)", True)
+    text(160, 166, "https://zebulan.com", True)
     save(8)
 
     for i, heading in enumerate(("TRY AGAIN", "GOT THEM ALL"), 9):
