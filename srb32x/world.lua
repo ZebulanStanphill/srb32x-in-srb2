@@ -633,11 +633,11 @@ hud.add(function(v)
         titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
         idleStart = intro
     end
+    if age < intro then v.drawFill() end
+    v.draw(40,8,v.cachePatch("X32TITLE"))
     if age < intro then
         -- I_DrawMenuFire measures the two palette ramps in 60 Hz VBlanks.
         local elapsed = age*60/TICRATE
-        v.drawFill()
-        v.draw(40,8,v.cachePatch("X32TITLE"))
         v.draw(40,8,v.cachePatch("X32RING"))
         if elapsed < 20 then v.fadeScreen(31,10-2*(elapsed/4))
         elseif elapsed >= 74 then v.fadeScreen(0,2*((elapsed-70)/4)) end

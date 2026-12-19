@@ -118,6 +118,15 @@ end
 
 local function verify()
     print("32X levelselect "..phase.." walk "..table.concat(seen," "))
+    -- M_PrepareLevelPlatter prints ACT n only for a matching title
+    -- and heading. The first three rows contain the seven campaign acts.
+    for row,heading in ipairs({"32X GREENFLOWER","32X TECHNO HILL","32X CASTLE EGGMAN"}) do
+        for act,name in ipairs(ROWS[row]) do
+            local info = mapheaderinfo[number(name)]
+            check(info.lvlttl == info.selectheading and info.lvlttl:upper() == heading
+                and info.actnum == act and info.levelflags & LF_NOZONE,"act label "..name)
+        end
+    end
     local n = #ROWS
     check(seen[1] != "locked" and seen[#seen] == seen[1],"no wrap after "..n.." rows")
     -- The rotation that puts the walk's first row in place.

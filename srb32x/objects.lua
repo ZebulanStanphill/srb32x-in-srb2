@@ -245,10 +245,13 @@ for _,kind in ipairs({MT_RING,MT_FLINGRING,MT_TOKEN,MT_BLUESPHERE}) do
         if campaign() then pickups[mo] = true end
     end,kind)
 end
+-- A scripted pickup can happen later in PostThinkFrame (demo.lua).
+local function drawPickup(mo)
+    if mo.valid and mo.health <= 0 then draw(mo) else pickups[mo] = nil end
+end
+x32level.drawPickup = drawPickup
 addHook("PostThinkFrame",function()
-    for mo in pairs(pickups) do
-        if mo.valid and mo.health <= 0 then draw(mo) else pickups[mo] = nil end
-    end
+    for mo in pairs(pickups) do drawPickup(mo) end
     for i,mo in ipairs(pending) do
         if mo.valid then draw(mo) end
         pending[i] = nil

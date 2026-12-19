@@ -269,6 +269,28 @@ local steps = {
             return true
         end
     end,
+    -- Same target, but cancel just before contact. The hit still kills
+    -- the Crawla and keeps horizontal momentum at the cost of the lock.
+    function(p,mo,t)
+        if t == base then
+            reset(p)
+            s.target = ahead(mo,MT_BLUECRAWLA,160*F)
+            at(t+1,BT_JUMP,t+6) at(t+10,BT_JUMP)
+            touched = nil
+        elseif touched then
+            check(s.cancel and touched.thing == s.target and not s.target.health,"cancelled hit")
+            check(hspeed(mo) > 10*F and near(hspeed(mo),hspeed(touched),F/64),
+                "cancelled hit lost momentum")
+            curled(true,"cancelled hit")
+            return true
+        elseif p.homing and not s.cancel and P_AproxDistance(mo.x-s.target.x,mo.y-s.target.y) < 60*F then
+            s.cancel = t
+            at(t,BT_SPIN,t+2)
+        elseif t > base+28 then
+            check(false,"cancelled hit missed")
+            return true
+        end
+    end,
     -- Spin cancels a lock without refunding the air move.
     function(p,mo,t)
         if t == base then

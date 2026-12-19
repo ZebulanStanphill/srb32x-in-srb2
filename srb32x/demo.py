@@ -142,6 +142,25 @@ def replay(slot, wad, frames, track):
     return b"\xf0SRB2Replay\x0f"+pack("<BBH", 202, 15, 17)+md5(data).digest()+data
 
 
+def action_sounds(track, frames):
+    """Player sounds at 35 Hz, independent of the host's floor contacts."""
+    for tic in range(1, len(track)):
+        prev, row = track[tic-1], track[tic]
+        pressed = frames[tic*30//35] & ~frames[(tic-1)*30//35]
+        if row[10] and not prev[10]:
+            yield tic, "sfx_thok"
+        elif pressed & 32 and prev[9] < 21 and 21 <= row[9] <= 25:
+            yield tic, "sfx_spin"
+        elif pressed & 16:
+            # The jump button also attempts homing in midair. A jump
+            # from a roll in Techno Hill rises without changing pose.
+            if prev[9] < 21 or row[2] > prev[2]:
+                yield tic, "sfx_jump"
+            # A capture can show the lock one sample after the press.
+            elif not any(p[10] for p in track[tic:tic+3]):
+                yield tic, "sfx_ngskid"
+
+
 def replays(lookup, files, slots):
     result = {}
     routes, touches, paths = [], [], []
@@ -153,7 +172,10 @@ def replays(lookup, files, slots):
         slot = slots[name]
         track = list(poses(name, len(frames)))
         result[f"DEMO_{i:03}"] = replay(slot, files[f"Maps/MAP{slot}.wad"], frames, track)
-        rows = ",\n".join("{" + ",".join(map(str, pose)) + "}" for pose in track)
+        sounds = dict(action_sounds(track, frames))
+        rows = ",\n".join("{" + ",".join(map(str, pose))
+                          + (","+sounds[t] if t in sounds else "") + "}"
+                          for t, pose in enumerate(track))
         routes.append(f"MAP{slot}={{\n{rows}\n}}")
         rows = ",\n".join("{" + ",".join(map(str, e)) + "}" for e in events(name, len(frames)))
         touches.append(f"MAP{slot}={{\n{rows}\n}}")

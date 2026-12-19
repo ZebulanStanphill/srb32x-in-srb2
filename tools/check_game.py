@@ -298,7 +298,7 @@ def run(args, name, maps, markers, home, env, log_name):
     stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
-    if kind not in ("music", "titlemusic", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
+    if kind not in ("music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
                     "dash", "actorcycles", "foes"):
         cmd += ["-nosound"]
     if kind == "titlemusic":

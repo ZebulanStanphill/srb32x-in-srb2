@@ -41,10 +41,11 @@ DemoIdleTime = 630
 TitleMap = XT
 TitleScrollXSpeed = 26
 TitlePicsMode = User
-TitlePicsName = X32TITLE
+TitlePicsName = X32IN
 TitlePicsScale = 1
-TitlePicsX = 40
-TitlePicsY = 8
+TitlePicsX = 0
+TitlePicsY = 0
+TitlePicsTics = 1
 SPStage_Start = X1
 SStage_Start = Y0
 SMPStage_Start = Y0
@@ -123,12 +124,12 @@ PicName = X32CHAR
 DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_BLUE
 TagOutlineColor = SKINCOLOR_YELLOW
-PlayerText = ^432X Sonic^0 jumps higher than the others, and his homing attack can chain through enemies without ever touching the ground.
+PlayerText = ^432X Sonic^0 jumps higher and can chain homing attacks in midair.
 
 ^4Ability:^0 Homing Attack
-Double jump near an enemy, monitor or spring to dash straight into it. Destroying a target lets him home in again.
+Double jump near an enemy, monitor or spring. Press and hold Spin just before impact to keep more speed. This cancels lock-on until you land.
 
-^4Tip:^0 Hold Custom 1 to drive forward with the gas pedal. Hold spin while standing still to charge a spindash.
+^4Tip:^0 Hold Custom 1 to drive forward. Hold Spin while standing still to charge a spindash.
 #
 """
 
@@ -186,8 +187,12 @@ def header(name, fields):
         # In Record Attack SRB2 treats no map as a special stage
         # (g_game.c:3712), so only the acts are listed. SRB2's own zones
         # have the same names, and the menus group maps by heading.
-        values.update(Act=int(fields["act"]), SaveGame="true", RecordAttack="true",
-                      SelectHeading=f"32X {title}",
+        # M_PrepareLevelPlatter labels a tile ACT n only if LevelName
+        # matches SelectHeading exactly. LevelName sets both, whereas an
+        # explicit SelectHeading is uppercased by deh_soc.c. NoZone keeps
+        # SRB2 from adding another word to the heading.
+        values.update(LevelName=f"32X {title}", NoZone="true",
+                      Act=int(fields["act"]), SaveGame="true", RecordAttack="true",
                       FlickyList="MT_FLICKY_01,MT_FLICKY_02,MT_FLICKY_03,MT_FLICKY_12")
     if name in COURSE and not next_map:
         # g_game.c G_RunGame: Techno Hill 3 and Castle Eggman 1 have no next

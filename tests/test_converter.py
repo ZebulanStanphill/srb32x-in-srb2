@@ -869,6 +869,8 @@ map "MAP60" "Special Stage 1"
         # The layout of SRB2's own descriptions (characters.pk3 SOC/Characters.txt).
         text = soc.split("PlayerText = ")[1].split("\n#\n")[0]
         self.assertTrue(text.startswith("^432X Sonic^0 jumps higher"))
+        self.assertIn("Spin just before impact to keep more speed", text)
+        self.assertIn("cancels lock-on until you land", text)
         self.assertEqual([p.split("\n")[0][:11] for p in text.split("\n\n")],
                          ["^432X Sonic", "^4Ability:^", "^4Tip:^0 Ho"])
 
@@ -1527,6 +1529,11 @@ class DemoTests(unittest.TestCase):
         gameplay, title = files["Lua/world.lua"].split(b"-- The 32X title")
         self.assertNotIn(b"fadeScreen", gameplay)
         self.assertIn(b"v.fadeScreen(0,10-2*(t/3))", title)
+        self.assertIn(b"TitlePicsName = X32IN\n", levels["SOC/32X.soc"])
+        self.assertIn("Graphics/X32IN01.png", files)
+        for i in range(2, 13):
+            self.assertEqual(files[f"Graphics/X32IN{i:02}.png"], files["Graphics/X32IN01.png"])
+        self.assertNotEqual(files["Graphics/X32IN13.png"], files["Graphics/X32IN01.png"])
         self.assertIn("Graphics/X32RING.png", files)
         self.assertIn(b'v.draw(40,8,v.cachePatch("X32RING"))', title)
         self.assertIn(b"DemoDelayTime = 53", levels["SOC/32X.soc"])
@@ -1664,7 +1671,7 @@ class DemoTests(unittest.TestCase):
         self.assertIn("name = sonic32x", skin)
         # Techno Hill 3 ends in the credits unless credits.lua finds all six emeralds.
         self.assertIn("NextLevel = XC", soc.split("Level X6\n")[1].split("\n\n")[0])
-        self.assertIn("LevelName = Castle Eggman", soc)
+        self.assertIn("LevelName = 32X Castle Eggman", soc)
         castle = soc.split("Level X7\n")[1].split("\n\n")[0]
         self.assertIn("NextLevel = XC", castle)
         # world.lua runs the cartridge lightning. SRB2's storm adds rain.
@@ -1675,7 +1682,7 @@ class DemoTests(unittest.TestCase):
         # Marathon skips the cards, and the title map is hidden.
         self.assertEqual(soc.count("RecordAttack = true"), 7)
         self.assertEqual(soc.count("MarathonNext = Credits"), 2)
-        self.assertIn("SelectHeading = 32X Greenflower", soc.split("Level X1\n")[1].split("\n\n")[0])
+        self.assertIn("LevelName = 32X Greenflower", soc.split("Level X1\n")[1].split("\n\n")[0])
         self.assertIn("Hidden = true", soc.split("Level XT\n")[1].split("\n\n")[0])
         # The pack's own unlocks replace SRB2's: Record Attack after
         # Greenflower 3, after the main configuration names the game data.
@@ -1692,16 +1699,17 @@ class DemoTests(unittest.TestCase):
                          {f"X{i}" for i in range(1, 8)} | {f"Y{i}" for i in range(6)})
         self.assertIn("LevelSelect = 0\n", headers["XT"])
         self.assertIn("LevelSelect = 0\n", headers["XC"])
-        # Each act keeps its zone's own heading, and the six special
-        # stages share one, after the name that would set it.
-        selects = {k: re.findall(r"^SelectHeading = (.*)$", v, re.M) for k, v in headers.items()}
-        self.assertEqual(selects, {**{f"X{i}": ["32X Greenflower"] for i in range(1, 4)},
-                                   **{f"X{i}": ["32X Techno Hill"] for i in range(4, 7)},
-                                   "X7": ["32X Castle Eggman"], "XT": [], "XC": [],
-                                   **{f"Y{i}": ["32X Special Stages"] for i in range(6)}})
-        for k in selects:
-            if selects[k]:
-                self.assertLess(headers[k].index("LevelName = "), headers[k].index("SelectHeading = "))
+        # An explicit SelectHeading would be uppercased independently
+        # of LevelName and make the menu repeat the zone on each tile.
+        for i, zone in enumerate(["Greenflower"]*3 + ["Techno Hill"]*3 + ["Castle Eggman"], 1):
+            block = headers[f"X{i}"]
+            self.assertIn(f"LevelName = 32X {zone}\n", block)
+            self.assertIn(f"Act = {(i-1)%3+1}\n", block)
+            self.assertIn("NoZone = true", block)
+            self.assertNotIn("SelectHeading", block)
+        for i in range(6):
+            block = headers[f"Y{i}"]
+            self.assertLess(block.index("LevelName = "), block.index("SelectHeading = 32X Special Stages"))
         # Castle Eggman and each special stage stay locked until visited,
         # by silent unlockables outside the Extras menu and its checklist.
         locks = {k: re.search(r"^Unlockable = (\d+)$", v, re.M) for k, v in headers.items()}

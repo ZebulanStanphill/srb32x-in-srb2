@@ -15,6 +15,15 @@ local expected = {
     MAPX4={kills=1,rings=15,spheres=0,score=100},
     MAPY1={kills=0,rings=20,spheres=35,score=0},
 }
+-- Button edges and spring launches in the three 30 Hz recordings, in
+-- playback tics. Techno Hill's last jump starts from a roll.
+local cues = {
+    MAPX1={jump={184,315,406,562,800,956},miss={199,1034},
+        thok={216,250,432,579,607,653,992,1043},spring={670}},
+    MAPX4={jump={60,367,487,555,620,738},spin={709,898},thok={396},spring={280,402,899}},
+    MAPY1={jump={598,643,989},spring={692}}
+}
+local sounds
 local index,last,track,skin = 0,-1,nil,nil
 local list,matched,stats,robotsAlive = nil,{},nil,{}
 local function fail(why) print("32X FAIL "..order[index].." "..why) end
@@ -94,6 +103,15 @@ addHook("PostThinkFrame",function()
         track,last = routes[name],-1
         list,matched = events[name],{}
         stats = {kills=0,rings=0,spheres=0,score=0}
+        sounds = {}
+        if displayplayer.mo.skin == "sonic32x" then
+            local slots = skins["sonic32x"].soundsid
+            local ids = {jump=slots[SKSJUMP],spin=slots[SKSSPIN],thok=slots[SKSTHOK],
+                miss=sfx_x32ngs,spring=sfx_x32b1}
+            for action,times in pairs(cues[name]) do
+                for _,time in ipairs(times) do sounds[time] = ids[action] end
+            end
+        end
     end
     local t = leveltime
     assert(t == last+1 or t == last,"skipped replay tick")
@@ -101,6 +119,7 @@ addHook("PostThinkFrame",function()
     local r,p = track[t+1],displayplayer
     local m,F = p.mo,FRACUNIT
     skin = m.skin
+    if sounds[t] and not S_IdPlaying(sounds[t]) then fail("missing sound at "..t) end
     local frame = poses[1]
     for _,v in ipairs(poses) do if r[10] >= v[1] then frame = v end end
     -- Without the character pack, SRB2's default character plays the
@@ -123,13 +142,30 @@ addHook("PostThinkFrame",function()
     stats.spheres = spheres
     -- Every live robot follows a recorded path: each path's position for
     -- this tic holds a robot of its type, facing the recorded way.
-    local at = {}
+    local at,fresh = {},0
+    local now = (t-1)*30/TICRATE
     robotsAlive = {}
     for mo in mobjs.iterate() do
+        if skin == "sonic32x" and mo.type == MT_GHOST and mo.sprite == SPR_PLAY then
+            local g = mo.x32ghost
+            if not g or mo.frame & FF_TRANSMASK or now-g.start >= 5 then
+                fail("wrong homing trail at "..t)
+            elseif g.start == now and now != (t-2)*30/TICRATE then
+                fresh = $+1
+                local prev = track[t]
+                if mo.x != prev[1]*F or mo.y != prev[2]*F or mo.z != prev[3]*F then
+                    fail("misplaced afterimage at "..t)
+                end
+            end
+        end
         if mo.flags & MF_ENEMY and mo.health > 0 then
             at[mo.type.." "..mo.x.." "..mo.y.." "..mo.z.." "..mo.angle] = true
             robotsAlive[mo] = {mo.x,mo.y}
         end
+    end
+    if skin == "sonic32x" and t > 1 then
+        local want = now != (t-2)*30/TICRATE and track[t][11] or 0
+        if fresh != want then fail("afterimage count at "..t) end
     end
     for _,robot in ipairs(robots[name]) do
         local path,row = robot[2],1

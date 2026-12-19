@@ -61,6 +61,7 @@ local function checkTitle(draw)
         local small = 0
         for t=0,359 do
             tick(t)
+            assert(patches.X32TITLE and not patches.X32RING and not patches.black)
             if t%3 then small = $+1 end
             assert(patches["M_HAND"..((small/2)%5+1)])
             assert(patches["TAILWAG"..((small/2)%6+1)])

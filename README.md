@@ -17,7 +17,7 @@ Load `build/SL_SRB32X.pk3` and `build/CL_SRB32X-Sonic.pk3` through **Addons** in
 
 Load the character pack alone to play 32X Sonic in SRB2’s own levels, other add-ons or netgames. Load the level pack alone to play the campaign with SRB2’s characters. See [the two add-ons](FEATURES.md#the-two-add-ons) for what needs both.
 
-Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available.
+Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available. Press **Spin** just before a homing attack hits to carry more speed through the enemy. This cancels lock-on until you land.
 
 Hold **Custom 1** to use 32X Sonic’s gas pedal. Turn the camera to steer in Automatic mode, or mix in directional input for tighter turns. While rolling, the pedal lets you coast without adding speed. You can bind **Custom 1** to any key or button in SRB2’s controls.
 

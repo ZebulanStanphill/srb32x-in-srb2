@@ -26,6 +26,8 @@ The packs share no freeslots. Each holds the sounds its own scripts name, so the
 
 ### Campaign and special stages
 
+Level Select groups the seven acts under **32X Greenflower**, **32X Techno Hill** and **32X Castle Eggman**. Each tile shows just its act number, such as **Act 1**. The in-game title cards keep the original zone names.
+
 All 14 maps from the demo are included. Seven are campaign acts, six are special stages and one is the title backdrop, which stays out of the Create Server list. The converter also builds a hidden credits map.
 
 | Cartridge | Add-on | Content |
@@ -81,7 +83,7 @@ Losing a life [tosses him up at 14 units per tick](https://github.com/SSNTails/d
 
 #### Homing
 
-A lock lasts up to [119 cartridge ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1110), just under four seconds, and SRB2’s lock-on marker stays hidden. A missed lock leaves the air move available. Press **Spin** to cancel an active lock. Breaking a monitor or defeating a single-hit enemy lets 32X Sonic home in again.
+A lock lasts up to [119 cartridge ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1110), just under four seconds, and SRB2’s lock-on marker stays hidden. A missed lock leaves the air move available. Breaking a monitor or defeating a single-hit enemy while locked on [halves horizontal momentum and lets Sonic home in again](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1507-L1524). Press **Spin** just before impact to keep more speed through the hit. That press [cancels the lock](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1558-L1605), so he has to land before homing again. Holding **Spin** from before the attack does not trigger a cancel.
 
 Hitting either Eggman boss or a Facestabber sends him back in a damaging curl. He keeps his 31-unit rolling height and has to land before homing again, even on the final hit. As on the cartridge, an Egg Guard behind its shield and the shield itself, even shattered, are [targets](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L920-L991). SRB2 targets only the shield. Like the cartridge’s [blockmap search](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L993-L1039), these extra targets count only within 512 units, so a guard across the map never steals a lock on a nearby spring. Either side of a shield cancels the lock and [reverses half his vertical speed](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L349-L384). The back of a shattered shield shatters it again, relaunching it for another 15 ticks.
 
@@ -238,11 +240,11 @@ The cartridge’s level-title font has only letters, `!` and `"`. The title card
 
 #### Title
 
-The winged ring and orange 32X logo fade in on black. The title song starts after the loading wipe. Its percussion hit at 1.517 seconds cues the white flash that reveals the characters and rotating landscape. With music disabled, the title keeps time on its own. The five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The gestures keep time even when the renderer skips frames. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
+The transition from the opening movie stays black until the winged ring and orange 32X logo fade in. The title song starts after the loading wipe. Its percussion hit at 1.517 seconds cues the white flash that reveals the characters and rotating landscape. With music disabled, the title keeps time on its own. The five-step white flash, animated hand, tails, fist and blinks use the 20 Hz title clock. The gestures keep time even when the renderer skips frames. The 32X logo cycles through 64 color steps. A fade to black leads into attract playback.
 
 #### Demos
 
-With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2. Robots follow their recorded paths. Sonic destroys the cartridge's six Greenflower Crawlas for 800 points and the Techno Hill Spring Shell, collects the same rings and spheres at the same moments and leaves homing afterimages. Without the [character pack](#the-two-add-ons), SRB2’s Sonic takes his place on the same route.
+With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2. Robots follow their recorded paths. Sonic destroys the cartridge's six Greenflower Crawlas for 800 points and the Techno Hill Spring Shell, collects the same rings and spheres at the same moments and leaves solid homing afterimages at 30 Hz. The recordings cue 32X Sonic’s jump, roll and homing sounds. Spring launches play their sound even if SRB2 misses the contact. Without the [character pack](#the-two-add-ons), SRB2’s Sonic takes his place on the same route.
 
 #### Audio
 

@@ -32,6 +32,7 @@ end
 -- SRB2 routes jump, roll, dash, pain etc. through S_SKIN. These events
 -- have no skin slot. Only redirect sounds emitted by 32X Sonic himself.
 freeslot("sfx_x32ngs","sfx_x32wdj","sfx_x32dwn","sfx_x323b","sfx_x3235","sfx_x3243")
+sonic.missSound = sfx_x32ngs
 local playerSounds = {
     [sfx_ngskid]=sfx_x32ngs, [sfx_wdjump]=sfx_x32wdj, [sfx_dwnind]=sfx_x32dwn,
     [sfx_drown]=sfx_x323b, [sfx_shldls]=sfx_x3235, [sfx_s3k43]=sfx_x3243
@@ -201,8 +202,9 @@ end
 -- A title replay ends inside P_Ticker, which then finishes the tic with
 -- the level torn down (g_demo.c G_StopDemo), so check the game state first.
 local function canSpring(spring, mo)
+    if gamestate != GS_LEVEL then return false end
     local p = mo.player
-    return gamestate == GS_LEVEL and p and mo.skin == "sonic32x" and spring.health and mo.health
+    return p and mo.skin == "sonic32x" and spring.health and mo.health
         and not p.spectator and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
         and not (p.pflags & PF_STASIS)
         and not (mo.eflags & (MFE_SPRUNG|MFE_VERTICALFLIP|MFE_GOOWATER))
@@ -1195,17 +1197,12 @@ local ghosts = {}
 addHook("MapChange",function() ghosts = {} end)
 -- A player joining a netgame needs the list to remove the same ghosts.
 addHook("NetVars",function(net) ghosts = net(ghosts) end)
-frame("PlayerThink",function(p)
+-- A replay calls this before SRB2 changes the captured pose or position.
+function sonic.afterimage(p,pose)
     local mo = p.mo
-    if not (mo and mo.valid and mo.skin == "sonic32x" and mo.health) or p.spectator
-    or mo.sprite != SPR_PLAY or not step() then return end
-    if not (p.homing > 0 or mo.x32lock or (p.powers[pw_sneakers]
-    and p.speed*TICRATE/HZ > 20*FRACUNIT)) then return end
+    if mo.sprite != SPR_PLAY or not step() then return end
     local ghost = P_SpawnMobj(mo.x,mo.y,mo.z,MT_GHOST)
     if not (ghost and ghost.valid) then return end
-    -- A state change earlier in this tic may have reset the frame. Take
-    -- the pose shown since the last tic.
-    local pose = mo.x32pose
     ghost.skin, ghost.color = mo.skin, mo.color
     ghost.sprite, ghost.sprite2 = SPR_PLAY, pose and pose.sprite or mo.sprite2
     ghost.frame = pose and pose.frame or mo.frame & FF_FRAMEMASK
@@ -1215,6 +1212,16 @@ frame("PlayerThink",function(p)
     ghost.x32ghost = {start=leveltime*HZ/TICRATE, frame=ghost.frame,
         tics=ghostTics[ghost.sprite2], length=lengths[ghost.sprite2] or 1}
     ghosts[#ghosts+1] = ghost
+end
+frame("PlayerThink",function(p)
+    local mo = p.mo
+    if not (mo and mo.valid and mo.skin == "sonic32x" and mo.health) or p.spectator
+    or mo.x32replay then return end
+    if p.homing > 0 or mo.x32lock or (p.powers[pw_sneakers]
+    and p.speed*TICRATE/HZ > 20*FRACUNIT) then
+        -- A state change earlier in this tic may have reset the frame.
+        sonic.afterimage(p,mo.x32pose)
+    end
 end)
 frame("PostThinkFrame",function()
     -- PlayerThink runs before leveltime advances.

@@ -219,6 +219,13 @@ local function cardState(ticker,endtime,zigwidth)
 end
 addHook("MapChange",function() card = nil end)
 
+-- The menu groups acts by their 32X-prefixed names. Keep the cartridge
+-- names and separate Zone line on the in-game cards.
+local function cardTitle(info)
+    if info.x32map == "act" then return info.lvlttl:sub(5),"Zone" end
+    return info.lvlttl,""
+end
+
 hud.add(function(v,p,ticker,endtime)
     if not disabled or not active() then return end
     local info = mapheaderinfo[gamemap]
@@ -229,7 +236,8 @@ hud.add(function(v,p,ticker,endtime)
     local c = cardState(ticker,endtime-TICRATE,zigzag.width)
     if not c then return end
     ticker = c.ticker
-    local lvlttl,subttl,actnum = info.lvlttl,info.subttl,info.actnum
+    local lvlttl,zone = cardTitle(info)
+    local subttl,actnum = info.subttl,info.actnum
     local ttlscroll = floordiv(c.scroll,F)
     local colornum = consoleplayer and consoleplayer.skincolor
     if not colornum or colornum == 0 then colornum = CV_FindVar("color").value end
@@ -258,7 +266,7 @@ hud.add(function(v,p,ticker,endtime)
         drawAct(v,numx+ttlscroll,104,V_PERPLAYER,actnum)
     end
     drawTitle(v,lvlttlx-ttlscroll,80,V_PERPLAYER,lvlttl)
-    if not has(info.levelflags,LF_NOZONE) then drawTitle(v,zonex+ttlscroll,104,V_PERPLAYER,"Zone") end
+    if zone != "" then drawTitle(v,zonex+ttlscroll,104,V_PERPLAYER,zone) end
     v.drawString(160-ttlscroll,135,subttl,V_PERPLAYER|V_ALLOWLOWERCASE,"center")
 end,"titlecard")
 
@@ -582,8 +590,7 @@ local function startIntermission(failed)
         i.tics = p.realtime
         i.actnum = info.actnum
         if failed then
-            i.passed1 = info.lvlttl
-            i.passed2 = has(info.levelflags,LF_NOZONE) and "" or "Zone"
+            i.passed1,i.passed2 = cardTitle(info)
         elseif #realname(p) > 13 then
             i.passed1,i.passed2 = "you got",info.actnum != 0 and "through act" or "through the act"
         elseif #realname(p) > 8 then
@@ -639,7 +646,7 @@ local function place(v,i)
     else
         i.x1,i.x2 = (320-w(i.passed1))/2,(320-w(i.passed2))/2
     end
-    if i.failed and not has(info.levelflags,LF_NOZONE) then
+    if i.failed and i.passed2 != "" then
         i.x2 = i.x1+w(i.passed1)-w(i.passed2)
     end
 end

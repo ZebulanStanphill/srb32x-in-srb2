@@ -682,6 +682,14 @@ def interface(lookup, files, palette, slots):
     for key in [k for k in files if k[9:-4] in HUD_GRAPHICS]:
         files[f"Graphics/{HUD_GRAPHICS[key[9:-4]]}.png"] = files.pop(key)
 
+    # F_TitleScreenDrawer advances native title pictures on every draw,
+    # including the wipe and interpolated frames before Lua's first HUD
+    # tick. Cover that interval even at 360 fps. The last (clear) picture
+    # stays behind the HUD, which reveals the landscape after 53 tics.
+    black = png([bytes(1024)]*512, bytes(768), (352, 156))
+    for i in range(1, 13):
+        files[f"Graphics/X32IN{i:02}.png"] = black
+    files["Graphics/X32IN13.png"] = png([bytes(1)], bytes(768), transparent=True)
     title = graphic("M_TITLE")
     files["Graphics/X32TITLE.png"] = png(title, palette, transparent=True)
     # The intro overlays TITLE on M_TITLE to cover the characters and

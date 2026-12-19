@@ -1,4 +1,5 @@
--- The converter prepends the recorded player and view positions at 35 Hz,
+-- The converter prepends the recorded player and view positions at 35 Hz
+-- with pose, homing flag and optional action sound in fields 10-12,
 -- the objects each recording destroys or collects, with the 35 Hz tic
 -- that first shows the result: {tic, type, x, y, z, points}, and each
 -- robot's path: {type, {tic, x, y, z, angle, ...}} with a row per move.
@@ -53,6 +54,8 @@ local function replayEvents(p,mo,list)
                 scripted = true
                 P_TouchSpecialThing(target,mo,false)
                 scripted = false
+                -- The normal pickup pass has already run this tic.
+                x32level.drawPickup(target)
             end
         end
     end
@@ -108,7 +111,7 @@ addHook("PostThinkFrame",function()
     p.drawangle = row[4]<<16
     -- Without the character pack, SRB2 plays the recordings with its
     -- default character. It follows the same route in its own frames.
-    local own = mo.skin == "sonic32x"
+    local own = mo.skin == "sonic32x" and rawget(_G,"x32sonic")
     for i=#animations,1,-1 do
         local anim = animations[i]
         if row[10] >= anim[1] then
@@ -127,11 +130,18 @@ addHook("PostThinkFrame",function()
             break
         end
     end
-    -- p_user.c leaves an afterimage on every tick of a homing attack, and
-    -- the attack starts with the thok sound.
-    if row[11] == 1 then
-        if leveltime > 0 and track[leveltime][11] != 1 then S_StartSound(mo,sfx_thok) end
-        P_SpawnGhostMobj(mo)
+    if own then
+        local sound = row[12]
+        if sound then S_StartSound(mo,sound == sfx_ngskid and own.missSound or sound) end
+        -- A spring can pass between two samples without a host contact.
+        -- Keep a real contact's sound when it already fired.
+        if row[10] == 31 and track[leveltime][10] != 31 then
+            local spring = mobjinfo[MT_YELLOWSPRING].painsound
+            if not S_IdPlaying(spring) then S_StartSound(mo,spring) end
+        end
+    else
+        if row[12] == sfx_thok then S_StartSound(mo,sfx_thok) end
+        if row[11] == 1 then P_SpawnGhostMobj(mo) end
     end
     if not driven.bound then bind(robots[G_BuildMapName(gamemap)]) end
     drive()
@@ -141,17 +151,23 @@ addHook("PostThinkFrame",function()
     camera.momx,camera.momy,camera.momz = 0,0,0
 end)
 
--- The recording's own second jumps start the homing attacks above. Keep the
--- host from starting one of its own toward a differently placed target.
+-- Replay the captured actions once, even where SRB2 would jump a tic
+-- later, miss the floor or home toward a differently placed target.
 addHook("PreThinkFrame",function()
-    if not watching() then return end
+    local track = watching()
+    if not track then return end
     local p = displayplayer
     if not (p.mo and p.mo.valid) then return end
     -- The recordings never skid or splash (no MT_DUST or MT_SPLISH spawn in
     -- the capture), and the host's motion would trigger both: player.lua
     -- skips them for a replay.
     p.mo.x32replay = true
-    if not P_IsObjectOnGround(p.mo) then
+    local sonic = p.mo.skin == "sonic32x" and rawget(_G,"x32sonic")
+    if sonic then
+        p.cmd.buttons = $ & ~(BT_JUMP|BT_SPIN)
+        local row = track[leveltime+1]
+        if row and row[11] == 1 then sonic.afterimage(p) end
+    elseif not P_IsObjectOnGround(p.mo) then
         p.cmd.buttons = $ & ~BT_JUMP
     end
 end)
