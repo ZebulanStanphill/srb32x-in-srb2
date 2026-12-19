@@ -124,6 +124,41 @@ void main() {
             plan = vec2(2.0,0.0);
         else if (sharpEdge(vec2(0.375,175.0),blue))
             plan = vec2(2.0,-1.0);
+    } else if (x32 && matches(start,vec3(21.,83.,134.))) {
+        // Greenflower, the title and Special Stage 1 each have a fixed
+        // horizon. The first dithered row is 116 lines into the ramp.
+        vec3 blue = vec3(24.,111.,182.);
+        for (int i=0; i<3; i++) {
+            float base = i == 0 ? 236. : (i == 1 ? 241. : 266.);
+            if (matches(sampleSky(0.,base+115.),start)
+                && sharpEdge(vec2(0.,base+115.625),blue)) {
+                plan = vec2(-1.,base);
+                break;
+            }
+        }
+    } else if (x32 && matches(start,vec3(206.,250.,255.))
+               && matches(sampleSky(0.,960.),vec3(121.,24.,0.))) {
+        // Special Stage 5 uses three solid fills. Check filtering on
+        // the first cloud in column 7 of its half-width panorama.
+        for (int i=-2; i<=6; i++) {
+            float y = 332.+float(i);
+            if (!matches(sampleSky(14.5,y),start)) {
+                if (sharpEdge(vec2(14.5,y-0.375),vec3(166.,241.,255.)))
+                    plan = vec2(-5.,0.);
+                break;
+            }
+        }
+    } else if (x32 && matches(start,vec3(33.,34.,78.))
+               && matches(sampleSky(0.,960.),vec3(71.,0.,0.))) {
+        // Special Stage 6's back plane scrolls twice as fast as the ramp.
+        for (int i=0; i<=20; i++) {
+            float y = 263.+float(i);
+            if (!matches(sampleSky(0.,y),start)) {
+                if (sharpEdge(vec2(0.,y-0.375),vec3(135.,79.,135.)))
+                    plan = vec2(-6.,302.+floor(float(i)/2.));
+                break;
+            }
+        }
     } else if (x32) {
         plan = castlePlan(start);
     }

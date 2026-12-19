@@ -7,6 +7,7 @@ local slots = {{SKSJUMP,sfx_jump},{SKSSPIN,sfx_spin},{SKSSPNDSH,sfx_spndsh},
                {SKSSKID,sfx_skid},{SKSGASP,sfx_gasp},{SKSTHOK,sfx_thok},{SKSZOOM,sfx_zoom}}
 -- The level pack is absent in the -vanilla run on MAP01.
 local level = rawget(_G,"x32level")
+local second
 local failed = 0
 local function check(ok,label)
     if not ok then
@@ -50,12 +51,24 @@ addHook("ThinkFrame",function()
         -- plays the cartridge's private copy by the end of the tic, and
         -- objects name the copies (separate.lua).
         S_StartSound(mo,sfx_itemup)
+        if level then
+            -- The replacement pass may stop only after it has handled
+            -- every origin, including two playing the same effect.
+            second = P_SpawnMobj(mo.x,mo.y,mo.z,MT_THOK)
+            S_StartSound(mo,sfx_pop)
+            S_StartSound(second,sfx_pop)
+        end
         check(not (level and (mobjinfo[MT_YELLOWSPRING].painsound != sfx_x32b1
             or mobjinfo[MT_RING].deathsound != sfx_x3233 or mobjinfo[MT_EXTRALARGEBUBBLE].deathsound != sfx_gasp)),
             "object sounds on a 32X map")
     elseif t == 7 then
         check(not (level and (not S_SoundPlaying(mo,sfx_x3233) or S_SoundPlaying(mo,sfx_itemup))),
             "ring sound routing")
+        if level then
+            check(second.valid and S_SoundPlaying(mo,sfx_x323d) and S_SoundPlaying(second,sfx_x323d)
+                and not S_SoundPlaying(mo,sfx_pop) and not S_SoundPlaying(second,sfx_pop),
+                "simultaneous sound routing")
+        end
         local x,y,z = water()
         P_SetOrigin(mo,x,y,z)
     elseif t == 12 then

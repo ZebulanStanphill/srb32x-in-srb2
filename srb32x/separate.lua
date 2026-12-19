@@ -46,15 +46,17 @@ level.restore = restore
 addHook("MapChange",function() rescan,swapped = true,{} end)
 addHook("NetVars",function() rescan = true end)
 
-local ring = SPR_XING
+local animation = {}
 addHook("PostThinkFrame",function()
     if gamestate != GS_LEVEL or not converted() then return end
     -- Match the clock before SRB2 advanced leveltime. A picked-up ring
     -- has already changed to its sparkle sprite by this point.
-    local frame = level.ringFrame((leveltime-1)*30/TICRATE)
+    local t = (leveltime-1)*30/TICRATE
+    for sprite,frameAt in pairs(level.animations) do animation[sprite] = frameAt(t) end
     for mo in mobjs.iterate() do
         local sprite = mo.sprite
-        if sprite == ring then
+        local frame = animation[sprite]
+        if frame != nil then
             mo.frame = frame
             continue
         end
@@ -149,28 +151,42 @@ addHook("PreThinkFrame",function() switch() end)
 addHook("AddonLoaded",function() if switched then unswitch() end end)
 
 local unfound = {}
-local function replace(origin,playing)
-    for _,id in ipairs(playing) do
-        -- S_StopSoundByID stops one channel at a time.
-        for _=1,8 do
-            if not S_SoundPlaying(origin,id) then break end
-            S_StopSoundByID(origin,id)
-            S_StartSound(origin,copies[id])
-        end
+-- S_StopSoundByID stops one channel at a time. Stop searching the map
+-- as soon as the last channel for this sound has been replaced.
+local function finished(origin,id)
+    if not S_SoundPlaying(origin,id) then return false end
+    for i=1,8 do
+        S_StopSoundByID(origin,id)
+        S_StartSound(origin,copies[id])
+        if not S_SoundPlaying(origin,id) then break end
     end
+    return not S_IdPlaying(id)
 end
 addHook("PostThinkFrame",function()
     if gamestate != GS_LEVEL or not converted() then return end
-    local playing = {}
+    local playing
     for id in pairs(copies) do
         if not S_IdPlaying(id) then unfound[id] = nil
-        elseif not unfound[id] then playing[#playing+1] = id end
+        elseif not unfound[id] then
+            if not playing then playing = {} end
+            playing[#playing+1] = id
+        end
     end
-    if not playing[1] then return end
-    for mo in mobjs.iterate() do replace(mo,playing) end
+    if not playing then return end
+    for mo in mobjs.iterate() do
+        local i = 1
+        while i <= #playing do
+            if finished(mo,playing[i]) then
+                table.remove(playing,i)
+                if not playing[1] then return end
+            else i = $+1 end
+        end
+    end
     for _,id in ipairs(playing) do
         if S_IdPlaying(id) then
-            for sec in sectors.iterate do replace(sec,{id}) end
+            for sec in sectors.iterate do
+                if finished(sec,id) then break end
+            end
             -- No origin: leave it, and stop looking until it ends.
             if S_IdPlaying(id) then unfound[id] = true end
         end

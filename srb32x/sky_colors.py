@@ -2,7 +2,7 @@
 from pathlib import Path
 from struct import unpack_from
 
-from .art import castle_tiles, gradient
+from .art import castle_tiles, gradient, sky_tiles
 
 
 def ramp(number, data):
@@ -31,6 +31,24 @@ def ramp(number, data):
     return "\n".join(lines)
 
 
+def decode(palette, tiles):
+    """Map a 5-bit texture sample back to its cartridge color."""
+    for rgb, index in tiles.items():
+        if index == 0:
+            index = 252  # White in PLAYPALS.
+        key = tuple(v >> 3 for v in palette[3*index:3*index+3])
+        yield ("if (all(equal(rgb5,vec3(%d.,%d.,%d.)))) " % key
+               + "return vec3(%d.,%d.,%d.)/255.;" % tuple(rgb))
+
+
+def scenery(lookup, number):
+    tiles = sky_tiles(lookup, "SKY"+str(number))
+    lines = [f"vec3 tiles{number}(vec3 rgb5, vec3 background) {{"]
+    lines.extend(decode(lookup["PLAYPALS"].read(), tiles))
+    lines.extend(["return background;", "}"])
+    return "\n".join(lines)
+
+
 def castle(lookup):
     """Decode the scenery palette before filling the remaining sky pixels."""
     palette = lookup["PLAYPALS"].read()
@@ -39,17 +57,15 @@ def castle(lookup):
     for shadow in (True, False):
         if not shadow:
             lines.append("} else {")
-        for rgb, index in castle_tiles(lookup, shadow).items():
-            key = tuple(v >> 3 for v in palette[3*index:3*index+3])
-            lines.append("if (all(equal(rgb5,vec3(%d.,%d.,%d.)))) " % key
-                         + "return vec3(%d.,%d.,%d.)/255.;" % tuple(rgb))
+        lines.extend(decode(palette, castle_tiles(lookup, shadow)))
     lines.extend(["}", "return sky4(max(0.,y-286.),flash);", "}"])
     return "\n".join(lines)
 
 
 def shaders(lookup):
-    ramps = "\n".join(ramp(n, lookup[f"SKY{n}C1"].read()) for n in (21, 22, 4))
+    ramps = "\n".join(ramp(n, lookup[f"SKY{n}C1"].read()) for n in (1, 21, 22, 4, 6))
     ramps += "\n" + castle(lookup)
+    ramps += "\n" + "\n".join(scenery(lookup, n) for n in (1, 5, 6))
     here = Path(__file__).parent
     fragment = (here/"sky.frag").read_bytes().replace(b"// GENERATED_RAMPS", ramps.encode())
     return {

@@ -361,6 +361,7 @@ end)
 
 -- Frame tables use cartridge ticks. Negative frame numbers are mirrored.
 -- Keep the engine's item pickups, checkpoint triggers and spring sounds.
+level.animations = {}
 local function animation(kind, name, period, seq, selectFrame)
     local sprite = "SPR_"..name
     if kind != MT_FLINGRING then freeslot(sprite) end
@@ -393,12 +394,13 @@ local function animation(kind, name, period, seq, selectFrame)
         if late then afterThink[mo] = draw else draw(mo) end
     end
     addHook("MobjSpawn",update,kind)
-    -- All rings share one animation clock. separate.lua already visits
-    -- them before drawing. Spheres have just one frame, set at spawn.
-    if kind == MT_RING then
-        level.ringFrame = frameAt
-    elseif kind != MT_BLUESPHERE and kind != MT_FLINGRING then
+    -- Springs, posts and debris depend on the object's final state.
+    -- Rings and scenery share a clock by sprite, so separate.lua can
+    -- animate them in its existing pass. Static art needs only spawn.
+    if late then
         addHook("MobjThinker",update,kind)
+    elseif seq or selectFrame then
+        level.animations[art] = frameAt
     end
 end
 
@@ -457,12 +459,13 @@ end
 -- go straight to the flashing state, both the earlier ones the touch
 -- skips and every passed post after a respawn (cartridge p_inter.c:17-29
 -- and p_setup.c:520-521, SRB2 p_inter.c:96-118 and p_setup.c:7755).
+local spinning,flashing = {1,2,3,4,5,6,-5,-4,-3,-2,-1,0},{7,8,9,8}
 animation(MT_STARPOST,"XTPT",nil,nil,function(mo,t)
     if mo.state == mo.info.spawnstate then return 0 end
     if not mo.x32post then mo.x32post = mo.state == mo.info.seestate and t-23 or t end
     local age = t-mo.x32post
-    if age < 23 then return ({1,2,3,4,5,6,-5,-4,-3,-2,-1,0})[age%12+1] end
-    return ({7,8,9,8})[(age-23)%4+1]
+    if age < 23 then return spinning[age%12+1] end
+    return flashing[(age-23)%4+1]
 end)
 
 -- Use the original two-tick static and four-tick monitor display.

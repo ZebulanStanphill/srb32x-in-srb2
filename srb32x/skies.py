@@ -5,7 +5,7 @@ import re
 from statistics import median
 from struct import iter_unpack, pack
 
-from .art import castle_tiles, sky_layers, sky_rows
+from .art import castle_tiles, sky_layers, sky_rows, sky_tiles
 from .geometry import records
 from .sky_colors import shaders
 
@@ -36,7 +36,7 @@ def _patch(rows):
     return bytes(directory + pixels)
 
 
-def _indices(palette):
+def _indices(palette, overrides=None):
     # The cartridge cycles white, pale pink and the transparent key between
     # slots 0, 252 and 255. Undo that permutation for SRB2's native patches.
     colors = list(iter_unpack("BBB", palette))
@@ -46,6 +46,8 @@ def _indices(palette):
     def nearest(rgb):
         if rgb is None:
             return 255
+        if overrides and rgb in overrides:
+            return overrides[rgb]
         return min(range(255), key=lambda i: sum((v-c)**2 for v, c in zip(colors[i], rgb)))
     return nearest
 
@@ -138,9 +140,12 @@ def build_skies(lookup, palette, files, stages, info, slots):
     next_id = 32000
     for (name, _), maps in groups.items():
         fields = info[maps[0]]
+        overrides = sky_tiles(lookup, name)
+        encode = _indices(palette, overrides) if overrides else nearest
+
         md = lookup.get(name+"MD")
         if not md or not any(md.read()[16:20]):
-            rows = [bytes(map(nearest, row)) for row in sky_rows(lookup, name, palette, fields)]
+            rows = [bytes(map(encode, row)) for row in sky_rows(lookup, name, palette, fields)]
             textures.append(_fixed_texture(files, fixed, sky_id(maps[0], fields), rows))
             continue
         outdoor = {m: [s for s in records(stages[m], "SECTORS", "<hh5Bx") if s[3] == 255]
@@ -156,12 +161,13 @@ def build_skies(lookup, palette, files, stages, info, slots):
             defaults.setdefault(sky_id(m, info[m]), z)
         heights = [band*step for band in range(first, last+1)]
         seen = {}
+
         def compose(suffix, layers, shadow=None):
             tiles = None
             if name == "SKY4":
                 tiles = castle_tiles(lookup, shadow is not False)
                 tiles[None] = 255
-            return _layers(files, name[3:]+suffix, layers, nearest,
+            return _layers(files, name[3:]+suffix, layers, encode,
                            heights+list(defaults.values()), seen, tiles)
 
         width, patches = compose("", layers)

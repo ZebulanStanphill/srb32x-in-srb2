@@ -15,7 +15,7 @@ import zlib
 
 from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
 from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, castle_tiles, flat_rows, gradient, overlay, patch, player_frame, png,
-                        png_size, sky_layers, sky_mix, sky_rows, title_glyph)
+                        png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
@@ -202,8 +202,9 @@ class CodecTests(unittest.TestCase):
         table = (bytes([0, 0, 1, 0, 0, 0, 0, 2, 0])
                  + struct.pack(">BBBhhhBB", 72, 0, 159, 243, 0, -538, 1, 1)
                  + struct.pack(">BBBhhhBBH", 88, 0, 120, 0, 1, 0, 2, 0, 31 << 10))
-        tables = {k: table for k in ("SKY21C1", "SKY22C1", "SKY4C1")}
-        tables.update(PLAYPALS=bytes(768), SKY4P1=bytes(64))
+        tables = {k: table for k in ("SKY1C1", "SKY21C1", "SKY22C1", "SKY4C1", "SKY5C1", "SKY6C1")}
+        tables.update({f"SKY{i}P1": bytes(64) for i in (1, 4, 5, 6)})
+        tables["PLAYPALS"] = bytes(768)
         files = shaders({k: Lump(k, len(v), False, memoryview(v)) for k, v in tables.items()})
         for stage, key in (("VERTEX", "X32V"), ("FRAGMENT", "X32F")):
             self.assertIn(f"GLSL {stage}\nSky = {key}\n".encode(), files["SHADERS"])
@@ -1403,6 +1404,51 @@ class DemoTests(unittest.TestCase):
             peak = max(max(pcm), -min(pcm))
             self.assertLess(peak, 10**(-0.5/20), key)  # half a decibel below full scale
 
+    def test_greenflower_and_special_skies(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        lookup = {l.name: l for l in lumps}
+        info = metadata(lumps)
+        palette = lookup["PLAYPALS"].read()[:768]
+
+        def key(index):
+            # The shader has to distinguish colors even in RGB5_A1.
+            if index == 0:
+                index = 252
+            return tuple(v >> 3 for v in palette[3*index:3*index+3])
+
+        for m, top, count in (("MAP01", 236, 35), ("MAP30", 241, 35), ("MAP60", 266, 35),
+                              ("MAP64", 250, 3), ("MAP65", 302, 43)):
+            with self.subTest(map=m):
+                name = info[m]["sky"].upper()
+                tiles = sky_tiles(lookup, name)
+                encode = _indices(palette, tiles)
+                keys = {key(i) for i in tiles.values()}
+                self.assertEqual(len(keys), len(tiles))
+                self.assertEqual(len(set(gradient(lookup[name+"C1"].read()))), count)
+                (_, origin, rows), (rate, start, back), *front = sky_layers(
+                    lookup, name, palette, info[m])
+                self.assertEqual(origin, top)
+                averages = {tuple(map(sum, zip(*row[:4]))) for row in rows}
+                self.assertGreaterEqual(len(averages), count-1)
+                if name == "SKY1":
+                    self.assertEqual(encode(rows[0][0]), 137)
+                    self.assertEqual(encode(rows[115][0]), 137)
+                    self.assertEqual(encode(rows[116][0]), 136)
+                    self.assertEqual(next(y for y, row in enumerate(back, start) if any(row)), top+232)
+                    rows = rows[232:284]
+                    self.assertTrue(all(c[2] > 200 for row in rows for c in row[:4]))
+                else:
+                    x, y, first, last = (7, 332, 128, 63) if name == "SKY5" else (0, 263, 175, 46)
+                    self.assertEqual(encode(rows[0][0]), first)
+                    self.assertEqual(encode(front[-1][2][-1][0]), last)
+                    self.assertEqual(next(j for j, row in enumerate(back, start) if row[x]), y)
+                    self.assertEqual((rate, encode(back[y-start][x])),
+                                     (9, 129) if name == "SKY5" else (10, 195))
+                if name == "SKY5":
+                    self.assertEqual({encode(row[0]) for row in rows}, {128, 130, 132})
+                else:
+                    self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:4]))
+
     def test_castle_sky(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         lookup = {l.name: l for l in lumps}
@@ -1565,9 +1611,11 @@ class DemoTests(unittest.TestCase):
                 fixed[number][y] = key
                 y += struct.unpack_from("<H", files["Patches/"+key], 2)[0]
             self.assertEqual(y, 1024)
-        self.assertEqual(fixed[3201][360], fixed[3230][365])
-        self.assertEqual(fixed[3201][360], fixed[3260][390])
-        self.assertNotEqual(fixed[3201][520], fixed[3230][525])
+        # The first dithered line is now the first color change in SKY1C1.
+        # The same 160-line patch starts there at all three horizons.
+        self.assertEqual(fixed[3201][352], fixed[3230][357])
+        self.assertEqual(fixed[3201][352], fixed[3260][382])
+        self.assertNotEqual(fixed[3201][512], fixed[3230][517])
         self.assertNotIn("PLAYPAL", files)
         gameplay, title = files["Lua/world.lua"].split(b"-- The 32X title")
         self.assertNotIn(b"fadeScreen", gameplay)

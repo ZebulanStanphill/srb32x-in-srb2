@@ -208,6 +208,33 @@ BAYER = (
     (0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5),
 )
 
+# Map the visible Genesis palette slots to distinct SRB2 colors. In
+# Greenflower only the clouds overlap the blue gradient's palette.
+SKY_TILES = {
+    "SKY1": {2: 132, 3: 131, 4: 129, 5: 120, 6: 128, 7: 0},
+    "SKY5": {1: 134, 2: 131, 3: 133, 4: 148, 5: 147, 6: 170, 7: 146, 8: 129,
+             9: 144, 17: 214, 18: 34, 19: 212, 20: 221, 21: 218},
+    "SKY6": {1: 46, 2: 44, 3: 42, 4: 40, 5: 37, 6: 35, 7: 54, 8: 53, 9: 195,
+             10: 202, 11: 51, 12: 73, 22: 50},
+}
+
+
+def sky_tiles(lookup, name):
+    """Return the cartridge colors the sky shader can recover by index."""
+    if name not in SKY_TILES:
+        return {}
+    palette = lookup[name+"P1"].read()
+    tiles = {}
+    for slot, index in SKY_TILES[name].items():
+        word, = unpack_from(">H", palette, 2*slot)
+        tiles[bytes(((word >> shift) & 7)*255//7 for shift in (1, 5, 9))] = index
+    if name == "SKY5":
+        # Three solid fills, each with its own index apart from the tiles.
+        colors = dict.fromkeys(gradient(lookup["SKY5C1"].read()))
+        tiles.update(zip(colors, (128, 130, 132)))
+    return tiles
+
+
 # SKY4P1 entries 17-23 are the seven visible scenery colors. Nearest
 # matching merges three shades of the castle. Give each a distinct game
 # color so the OpenGL shader can also recover the exact Genesis colors.
@@ -276,16 +303,29 @@ def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
         copper = lumps[name+"C1"].read()
         base, = unpack_from(">H", copper, 4)
         ramp = []
-        reserved = CASTLE_TILES[True] + CASTLE_TILES[False] if name == "SKY4" else ()
-        available = tuple(c for j, c in enumerate(colors) if j and j not in reserved)
-        # Stronger contrast penalties keep red speckles out of the dark blue sky.
-        contrast = 0.15 if name == "SKY4" else 0.07
+        reserved = set(SKY_TILES.get(name, {}).values())
+        if 0 in reserved:
+            reserved.add(252)  # White moves from 252 to 0 in the native palette.
+        if name == "SKY4":
+            reserved.update(CASTLE_TILES[True], CASTLE_TILES[False])
+        available = tuple(colors[1:])
+        backdrop = tuple(c for j, c in enumerate(colors) if j and j not in reserved)
+        if name == "SKY1":
+            # sky.frag keeps the darker hills and water below the clouds.
+            backdrop = tuple(c for c in backdrop if c[2] > 200)
+        # Prefer closer colors on the blue skies to avoid bright speckles.
+        techno = name in ("SKY21", "SKY22")
+        contrast = 0.07 if techno else 0.15
         scanlines = gradient(copper, brightness)
-        for y, color in enumerate(scanlines, origin-base):
+        for line, color in enumerate(scanlines):
             # Leave the solid upper fill intact through lightning. The
             # dome uses it for the cap and to identify the flash level.
-            if name in ("SKY21", "SKY22") or (name == "SKY4" and color != scanlines[0]):
-                a, b, n = sky_mix(color, available, contrast)
+            if techno or (name in ("SKY1", "SKY4", "SKY6") and color != scanlines[0]):
+                # Greenflower's clouds begin at scanline 232. Align the
+                # pattern to the art across its three horizon heights.
+                y = line if name == "SKY1" else origin-base+line
+                choices = available if name == "SKY1" and line < 232 else backdrop
+                a, b, n = sky_mix(color, choices, contrast)
                 ramp.append([b if t < n else a for t in BAYER[y % 4]] * 256)
             else:
                 ramp.append([color]*1024)

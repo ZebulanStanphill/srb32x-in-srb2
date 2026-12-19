@@ -2,7 +2,7 @@
 uniform sampler2D tex;
 uniform vec4 poly_color;
 varying vec2 plan;
-// BGR555 ramp segments and Castle Eggman's two Genesis palettes.
+// BGR555 ramp segments and Genesis scenery palettes.
 // GENERATED_RAMPS
 void main() {
     vec2 uv = gl_TexCoord[0].st;
@@ -19,6 +19,15 @@ void main() {
     } else if (abs(plan.x-2.0) < 0.1) {
         bool front = p.b < 80.0 || (y >= 466.0 && rgb5.b == 18.0);
         if (!front) c.rgb = sky22(max(0.0,y-174.0));
+    } else if (abs(plan.x+1.) < 0.1) {
+        // Greenflower's clouds start at 232. The hills and bitmap
+        // below them have no blue channel above 200.
+        if (y < 232.) c.rgb = sky1(max(0.,y));
+        else if (y < 284. && p.b > 200.) c.rgb = tiles1(rgb5,sky1(y));
+    } else if (abs(plan.x+5.) < 0.1) {
+        c.rgb = tiles5(rgb5,c.rgb);
+    } else if (abs(plan.x+6.) < 0.1) {
+        c.rgb = tiles6(rgb5,sky6(max(0.,y)));
     } else if (plan.x > 2.5) {
         c.rgb = castle(rgb5,y,floor(plan.x+0.5)-3.0);
     }
