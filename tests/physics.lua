@@ -547,6 +547,12 @@ addHook("PostThinkFrame",function()
     local t = leveltime-1
     local ran = t*30/TICRATE != (t-1)*30/TICRATE
     for mo in mobjs.iterate() do
+        if mo.type == MT_EGGSHIELD and mo.state != S_EGGSHIELDBREAK then
+            if mo.target and mo.target.valid then
+                check(mo.z == mo.target.z,"unbroken shield z "..mo.z.." off guard z "..mo.target.z)
+            end
+            continue
+        end
         if not SMOOTH[mo.type] then continue end
         local x,y,z = mo.x,mo.y,mo.z
         local g = mo.x32shown

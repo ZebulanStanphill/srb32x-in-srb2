@@ -16,7 +16,7 @@ end
 
 -- press[t] is read by the tic that starts at leveltime t. Its results
 -- show in PostThinkFrame at leveltime t+1.
-local press,forward = {},{}
+local press,forward,turn = {},{},{}
 local function at(t,buttons,last)
     for i = t,last or t do press[i] = buttons end
 end
@@ -24,7 +24,7 @@ addHook("PreThinkFrame",function()
     local p = consoleplayer
     if not p or not p.mo or gamemap != spstage_start then return end
     local cmd = p.cmd
-    cmd.sidemove,cmd.angleturn = 0,16384
+    cmd.sidemove,cmd.angleturn = 0,turn[leveltime] or 16384
     cmd.forwardmove = forward[leveltime] or 0
     cmd.buttons = press[leveltime] or 0
 end)
@@ -39,7 +39,7 @@ local function roof()
     return R_PointInSubsector(X,Y).sector
 end
 
-local step,base,mark,ceiling,crawla,last,spot,dist = 1,10
+local step,base,mark,ceiling,crawla,last,spot,dist,spring,peak = 1,10
 local steps = {
     -- Run, jump, hold Spin from the air through the landing. SRB2 would
     -- land rolling; the cartridge lands uncurled, ends the score chain and
@@ -188,6 +188,43 @@ local steps = {
             end
         end
     end,
+    -- In a 2D section, springs fall back to SRB2's native 35 Hz launch
+    -- instead of shrinking momz by 30/35 and dropping 30 Hz gravity.
+    function(p,mo,t)
+        if t == base then
+            reset(p)
+            mo.flags2 = $|MF2_TWOD
+            spring = P_SpawnMobj(X,Y,0,MT_YELLOWSPRING)
+            peak = 0
+        elseif t > base then
+            peak = max(peak,mo.z)
+            if t == base+45 then
+                if spring and spring.valid then P_RemoveMobj(spring) end
+                mo.flags2 = $ & ~MF2_TWOD
+                check(peak >= 420*F and peak <= 432*F,"2D spring peak "..peak/F)
+                return true
+            end
+        end
+    end,
+    -- Charging a spindash in Manual mode (no PF_ANALOGMODE) aims directly
+    -- with the mouse/turn angle (cmd.angleturn) and launches along it.
+    function(p,mo,t)
+        if t == base then
+            reset(p)
+            p.pflags = $ & ~PF_ANALOGMODE
+            at(t,BT_SPIN,t+15)
+            for i = t,t+5 do turn[i] = 16384 end
+            for i = t+6,t+20 do turn[i] = 8192 end
+        elseif t == base+10 then
+            check(p.pflags & PF_STARTDASH,"manual charge did not start")
+            check(mo.angle == (8192<<16),"manual charge angle "..mo.angle)
+        elseif t == base+18 then
+            local heading = R_PointToAngle2(0,0,mo.momx,mo.momy)
+            check(p.pflags & PF_SPINNING and abs(heading-(8192<<16)) < ANG1,"manual dash heading "..heading)
+            p.pflags = $|PF_ANALOGMODE
+            return true
+        end
+    end,
 }
 
 addHook("PostThinkFrame",function()
@@ -197,7 +234,7 @@ addHook("PostThinkFrame",function()
     if not f then return end
     if f(p,p.mo,leveltime) then
         -- Drop the rest of this step's input.
-        for i = leveltime,leveltime+200 do press[i],forward[i] = nil,nil end
+        for i = leveltime,leveltime+200 do press[i],forward[i],turn[i] = nil,nil,nil end
         step,base = $+1,leveltime+2
         if not steps[step] then print("32X airborne failures = "..failures) end
     end

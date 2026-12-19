@@ -23,9 +23,10 @@
 local LIMIT = 256*FRACUNIT
 local begun, steps, followers, shown = {}, {}, {}, {}
 
-local function move(mo, x, y, z)
+local function move(mo, x, y, z, noclip)
     local flags = mo.flags
-    if not (flags & MF_NOCLIPTHING) then mo.flags = flags|MF_NOCLIPTHING end
+    local mask = noclip and (MF_NOCLIP|MF_NOCLIPTHING) or MF_NOCLIPTHING
+    if (flags & mask) != mask then mo.flags = flags|mask end
     P_MoveOrigin(mo, x, y, z)
     if mo.valid and mo.flags != flags then mo.flags = flags end
 end
@@ -46,8 +47,8 @@ rawset(_G, "x32follow", function(mo, owner)
     if mo.valid and owner and owner.valid then followers[#followers+1] = {mo, owner} end
 end)
 
-local function show(mo, x, y, z)
-    shown[#shown+1] = {mo, x, y, z, mo.x, mo.y, mo.z}
+local function show(mo, x, y, z, noclip)
+    shown[#shown+1] = {mo, x, y, z, mo.x, mo.y, mo.z, noclip}
     mo.x32shown = {x, y, z}
 end
 
@@ -62,11 +63,16 @@ addHook("PostThinkFrame", function()
         local dx, dy, dz = x-s[2], y-s[3], z-s[4]
         if dx == 0 and dy == 0 and dz == 0
         or abs(dx) > LIMIT or abs(dy) > LIMIT or abs(dz) > LIMIT then continue end
-        local ground, back = s[5] and z <= mo.floorz, s[6]
+        local ground = s[5] and z <= mo.floorz and dz != 0
+            and mo.flags & (MF_NOGRAVITY|MF_FLOAT|MF_NOCLIP) == 0
+        local back = s[6]
         move(mo, x-dx*back/TICRATE, y-dy*back/TICRATE, z-dz*back/TICRATE)
         if not mo.valid then continue end
         -- Keep walkers on the floor under them when they cross a step.
-        if ground and mo.z != mo.floorz then move(mo, mo.x, mo.y, mo.floorz) end
+        if ground and mo.z != mo.floorz
+        and mo.floorz >= min(z, s[4]) and mo.floorz <= max(z, s[4]) then
+            move(mo, mo.x, mo.y, mo.floorz)
+        end
         if not mo.valid then continue end
         offsets[mo] = {mo.x-x, mo.y-y, mo.z-z}
         show(mo, x, y, z)
@@ -76,10 +82,10 @@ addHook("PostThinkFrame", function()
         local mo, o = f[1], f[2].valid and offsets[f[2]]
         if not (o and mo.valid) or offsets[mo] then continue end
         local x, y, z = mo.x, mo.y, mo.z
-        move(mo, x+o[1], y+o[2], z+o[3])
+        move(mo, x+o[1], y+o[2], z+o[3], true)
         if mo.valid then
             offsets[mo] = o
-            show(mo, x, y, z)
+            show(mo, x, y, z, true)
         end
     end
 end)
@@ -92,7 +98,7 @@ local function restore()
         local mo = e[1]
         if not mo.valid then continue end
         mo.x32shown = nil
-        if mo.x == e[5] and mo.y == e[6] and mo.z == e[7] then move(mo, e[2], e[3], e[4]) end
+        if mo.x == e[5] and mo.y == e[6] and mo.z == e[7] then move(mo, e[2], e[3], e[4], e[8]) end
     end
 end
 rawset(_G, "x32restore", restore)

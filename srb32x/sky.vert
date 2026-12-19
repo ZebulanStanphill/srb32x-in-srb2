@@ -42,20 +42,29 @@ bool filled() {
     return true;
 }
 void main() {
-    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+    bool x32 = filled();
+    // r_opengl.c RenderSkyDome scales Y by sky->height/200 (5.12x for 1024px
+    // skies), pushing the upper/lower rings and cap fans (y_world up to 45876)
+    // past FAR_CLIPPING_PLANE (32768). HWR_DrawSkyBackground leaves the dome
+    // at the origin, so scaling xyz uniformly keeps every projected direction
+    // identical while pulling the entire dome inside the far plane.
+    vec4 pos = x32 ? vec4(gl_Vertex.xyz * 0.25, gl_Vertex.w) : gl_Vertex;
+    gl_Position = gl_ModelViewProjectionMatrix * pos;
     gl_FrontColor = gl_Color;
     // hw_main.c HWR_SkyDomeVertex maps each hemisphere to one texture
     // height, so the rings above 72 degrees wrap to the bottom fill, and
     // the cap fans have no coordinates. Hold the top and bottom rows past
     // the second ring (object y 5300 and -4700) instead.
     vec4 t = gl_MultiTexCoord0;
-    if (abs(gl_Vertex.y) > 4000.0 && filled()) {
+    if (abs(gl_Vertex.y) > 4000.0 && x32) {
         t.t = gl_Vertex.y > 0.0 ? 1.0+0.5/1024.0 : 2.0-0.5/1024.0;
-        if (!(abs(t.s) < 1.0e6))
+        // Zero uninitialized u on the cap fans (|y-300| == 7071.07) or any
+        // non-finite u, while preserving strip u so dithered skies stay clean.
+        if (abs(abs(gl_Vertex.y - 300.0) - 7071.0678) < 0.02 || !(abs(t.s) < 1.0e6))
             t.s = 0.0;
     }
     gl_TexCoord[0] = t;
-    gl_ClipVertex = gl_ModelViewMatrix * gl_Vertex;
+    gl_ClipVertex = gl_ModelViewMatrix * pos;
     plan = vec2(0.0);
 #ifndef SRB2_PALETTE_RENDERING
     vec3 start = sampleSky(1.0,176.0);

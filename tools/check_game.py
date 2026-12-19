@@ -121,7 +121,7 @@ def cases():
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
     yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
-    yield "airborne", [("X1", 400)], ["airborne failures = 0"]
+    yield "airborne", [("X1", 475)], ["airborne failures = 0"]
     yield "pickups", [("X1", 120)], ["pickups lockout "]
     yield "chaincap", [("X1", 40)], ["chaincap sonic32x paid 13800 failures = 0"]
     yield "chaincap-stock", [("X1", 40)], ["chaincap sonic paid 31800 failures = 0"]

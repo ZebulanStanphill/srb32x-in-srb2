@@ -25,9 +25,8 @@ local walls = {
     MAPX2 = {lines = {{906,"XW003"}}},
     MAPY0 = {lines = {{68,"XW026"}}},
     MAPX5 = {lines = {{5394,"XW110"}}},
-    MAPX7 = {lines = {{2577,"XW000"}}, targets = {{131,"XW133"},{526,"XW122"}}},
-    MAPX4 = {lines = {{4008,"XW000"}},
-             targets = {{69,"XW110"},{98,"XW000"},{139,"XW042"},{468,"XW110"},{502,"XW000"}}},
+    MAPX7 = {lines = {{185,"XW077"},{2577,"XW077"},{4566,"XW122"}}},
+    MAPX4 = {lines = {{4008,"XW000"},{135,"XW110"},{3664,"XW110"}}},
 }
 local function texture(num) return num != 0 and R_TextureNameForNum(num) or "-" end
 local function wavy(pic)

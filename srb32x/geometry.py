@@ -193,20 +193,30 @@ def fof_sides(vertices, lines, flags, sides, textures, sectors):
                     if code == 120:
                         if sector in water_top:
                             floor = max(floor, water_top[sector])
-                    elif sector in raised:
-                        floor, ceiling = raised[sector][1], raised[sector][0]
+                        low_ok = floor < top and ceiling > max(bottom, sectors[target][0])
+                        high_ok = False
+                    else:
+                        if sector in raised:
+                            fl_above, ce_below = raised[sector][1], raised[sector][0]
+                        elif sector in water_top:
+                            fl_above = max(floor, water_top[sector])
+                            ce_below = min(ceiling, water_top[sector])
+                        else:
+                            fl_above, ce_below = floor, ceiling
+                        low_ok = fl_above < top < ceiling
+                        high_ok = floor < bottom < ce_below
                     length = math.dist(vertices[a], vertices[b])
                     high, _, low = textures[sides[near][1]]
-                    if top > floor:
+                    if low_ok:
                         lower[low] = lower.get(low, 0) + length
-                    if code != 120 and bottom < ceiling:
+                    if high_ok:
                         upper[high] = upper.get(high, 0) + length
             shown = lower or upper
-            # Dictionaries keep the first line's texture first among equals.
-            wanted[target] = max(shown, key=shown.get) if shown else (None if code == 120 else own)
-        # Water targets with no exposed sides draw nothing and should not force
-        # a multi-target FOF to split when another target has a single texture.
-        if code == 120:
+            wanted[target] = (max(shown, key=lambda tex: (shown[tex], upper.get(tex, 0), tex == own))
+                              if shown else None)
+        # Unexposed targets draw nothing and should not force a multi-target
+        # FOF to split when another target has a single exposed texture.
+        if swap:
             exposed = {tex for tex in wanted.values() if tex is not None}
             fallback = next(iter(exposed)) if len(exposed) == 1 else own
             wanted = {t: fallback if tex is None else tex for t, tex in wanted.items()}

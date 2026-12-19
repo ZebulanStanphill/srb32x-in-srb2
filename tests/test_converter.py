@@ -1277,24 +1277,14 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(sides[lines[4008][5]][2], b"XW000")
         # Height-swapping 3D floors (including water 120) show the near walls of their target.
         for name, line, texture in (("MAP02", 906, b"XW003"), ("MAP60", 68, b"XW026"),
-                                    ("MAP05", 5394, b"XW110"), ("MAP10", 2577, b"XW000"),
+                                    ("MAP04", 135, b"XW110"), ("MAP04", 3664, b"XW110"),
+                                    ("MAP05", 5394, b"XW110"), ("MAP10", 185, b"XW077"),
+                                    ("MAP10", 2577, b"XW077"), ("MAP10", 4566, b"XW122"),
                                     ("MAP01", 158, b"XW019"), ("MAP01", 449, b"XW019"),
                                     ("MAP02", 480, b"XW019"), ("MAP02", 1586, b"XW019"),
                                     ("MAP04", 4191, b"XW091"), ("MAP10", 998, b"XW019")):
             lines, sides, _ = converted[name]
             self.assertEqual(sides[lines[line][5]][2], texture, f"{name} line {line}")
-        # A line whose targets show different walls becomes one 3D floor per
-        # wall, and an extra tag on each target from line 97.
-        for name, line, expected in (
-                ("MAP04", 3664, {139: b"XW042", 500: b"XW042", 468: b"XW110", 502: b"XW000", 539: b"XW000"}),
-                ("MAP04", 135, {69: b"XW110", 98: b"XW000"}), ("MAP10", 4566, {131: b"XW133", 526: b"XW122"})):
-            lines, sides, _ = converted[name]
-            self.assertEqual(lines[line][3], 0)
-            control = sides[lines[line][5]][3]
-            fofs = {l[4]: sides[l[5]][2] for l in lines if l[4] >= 32000 and l[3] != 97
-                    and sides[l[5]][3] == control}
-            tagged = {sides[l[5]][3]: fofs[l[4]] for l in lines if l[3] == 97 and l[4] in fofs}
-            self.assertEqual(tagged, expected, f"{name} line {line}")
         # Water ripples where its surface is a wavy flat (r_main.c IsWavyFlat).
         lines, sides, _ = converted["MAP05"]
         cart_sectors = records(stages["MAP05"], "SECTORS", "<hh5Bx")

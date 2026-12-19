@@ -1313,7 +1313,7 @@ local function enemy(kind, sprite, think, delay, speed, frames, period)
         if contact then pending[#pending+1] = mo end
         if not boss and not mo.x32 and mo.health > 0 then mo.sprite,mo.frame = art,0 end
         if pause() then return true end
-        x32step(mo)
+        if kind != MT_EGGSHIELD or mo.state == S_EGGSHIELDBREAK then x32step(mo) end
         mo.x32thought = leveltime
         if kind == MT_EGGMOBILE then
             -- P_Boss1Thinker ends the dash on its last tick before any
@@ -1383,7 +1383,10 @@ enemy(MT_TURRET, "XRET", turret,90)
 enemy(MT_ROBOHOOD, "XRCH", hood,30)
 enemy(MT_FACESTABBER, "XBFS", stabber,1)
 enemy(MT_EGGGUARD, "XPSH", guard,3)
-enemy(MT_EGGSHIELD, "XSHI", function(mo) A_EggShield(mo) end,0)
+enemy(MT_EGGSHIELD, "XSHI", function(mo)
+    A_EggShield(mo)
+    if mo.valid and mo.target then x32follow(mo, mo.target) end
+end,0)
 enemy(MT_EGGMOBILE, "XGGM", mobile,0)
 enemy(MT_EGGMOBILE2, "XGGN", slimer,8)
 

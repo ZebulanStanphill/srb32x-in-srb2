@@ -201,11 +201,14 @@ end
 -- A title replay ends inside P_Ticker, which then finishes the tic with
 -- the level torn down (g_demo.c G_StopDemo), so check the game state first.
 local function canSpring(spring, mo)
-    return gamestate == GS_LEVEL and mo.player and mo.skin == "sonic32x" and spring.health and mo.health
-        and not mo.player.spectator and not mo.player.powers[pw_carry]
-        and not (mo.eflags & (MFE_SPRUNG|MFE_VERTICALFLIP))
+    local p = mo.player
+    return gamestate == GS_LEVEL and p and mo.skin == "sonic32x" and spring.health and mo.health
+        and not p.spectator and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
+        and not (p.pflags & PF_STASIS)
+        and not (mo.eflags & (MFE_SPRUNG|MFE_VERTICALFLIP|MFE_GOOWATER))
         and not (spring.eflags & MFE_VERTICALFLIP)
-        and mo.scale == FRACUNIT and spring.scale == FRACUNIT
+        and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD) and not twodlevel
+        and mo.scale == FRACUNIT and spring.scale == FRACUNIT and not P_PlayerInPain(p)
 end
 
 -- Reuse collision placement and sound, but sample both launch axes
@@ -1055,21 +1058,26 @@ frame("PlayerThink", function(p)
         p.dashspeed = charge*FRACUNIT*HZ/TICRATE
         -- SRB2 revs at its own sixths of the dash range. Silence those.
         p.mindash = p.maxdash
-        if mo.x32dash == nil then
+        local rev = mo.x32charge > 1 and ticks != (mo.x32charge - 2)*HZ/TICRATE
+        if not (p.pflags & PF_ANALOGMODE) then
+            -- In Manual mode, the mouse/turn angle aims the spindash directly.
+            mo.x32dash = p.cmd.angleturn << 16
+        elseif mo.x32dash == nil then
             -- The default cartridge option faces the camera, then Left and
             -- Right turn the charge 2.8125 degrees per tick. Forward does not.
             mo.x32dash = p.cmd.angleturn << 16
-        elseif ticks != (mo.x32charge - 2)*HZ/TICRATE then
+        elseif rev then
             mo.x32dash = $ - p.cmd.sidemove*((1<<25)/50)
-            if 6*charge/60 != 6*min(60,ticks)/60 then S_StartSound(mo,sfx_spndsh) end
         end
+        if rev and 6*charge/60 != 6*min(60,ticks)/60 then S_StartSound(mo,sfx_spndsh) end
         mo.angle, p.drawangle = mo.x32dash, mo.x32dash
         if not mo.x32replay then dashDust(p,mo) end
     elseif mo.x32charge then
         -- Keep SRB2's launch impulse on the release tick, along the charge.
-        if mo.x32dash != nil and not (p.cmd.buttons & BT_SPIN) and p.pflags & PF_SPINNING then
-            P_InstaThrust(mo, mo.x32dash, p.speed)
-            mo.angle, p.drawangle = mo.x32dash, mo.x32dash
+        local aim = not (p.pflags & PF_ANALOGMODE) and (p.cmd.angleturn << 16) or mo.x32dash
+        if aim != nil and not (p.cmd.buttons & BT_SPIN) and p.pflags & PF_SPINNING then
+            P_InstaThrust(mo, aim, p.speed)
+            mo.angle, p.drawangle = aim, aim
         end
         mo.x32charge, mo.x32dash = nil, nil
         mo.friction = FRACUNIT
