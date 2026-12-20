@@ -48,6 +48,19 @@ local function reset(p)
     p.mo.momx,p.mo.momy,p.mo.momz = 0,0,0
 end
 local steps = {
+    -- Exactly five starts neither a charge nor a roll (p_user.c:743,785).
+    function(p,mo,t)
+        if t == base then
+            reset(p)
+            mo.momx = ROLL
+            want = {low=ROLL-1,high=ROLL+1,hold=1}
+        else
+            check(want.pressed and not (p.pflags & (PF_SPINNING|PF_STARTDASH)),
+                "Spin at exactly five "..p.speed)
+            want = nil
+            return true
+        end
+    end,
     -- Spin between 5 cartridge units and SRB2's own 5 units per tic rolls.
     function(p,mo,t)
         if t == base then
@@ -56,8 +69,10 @@ local steps = {
         elseif want.pressed and t == want.pressed+1 then
             check(p.pflags & PF_SPINNING and not (p.pflags & PF_STARTDASH)
                 and mo.state == S_PLAY_ROLL and mo.height == 31*F,"roll just above five cartridge units")
+            p.scoreadd = 3
             mark = t
         elseif mark and not (p.pflags & PF_SPINNING) then
+            check(not p.scoreadd,"chain survived unroll")
             -- Roll friction of 1/4 per tick soon drops below 5, then
             -- P_DoSpinDash unrolls and stops dead.
             check(t-mark >= 1 and t-mark <= 5 and not mo.momx and not mo.momy,"unroll to a stop "..(t-mark))

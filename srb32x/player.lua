@@ -524,8 +524,11 @@ addHook("SpinSpecial",function(p)
     if not mo or mo.skin != "sonic32x" or p.speed < rollSpeed or p.speed > 5*FRACUNIT
     or p.pflags & (PF_SPINDOWN|PF_SPINNING|PF_JUMPED)
     or mo.momz or not P_IsObjectOnGround(mo) or mo.standingslope or not active(p,mo) then return end
-    roll(p,mo)
+    -- P_DoSpinDash uses strict comparisons on both sides of five.
     p.pflags = $|PF_SPINDOWN
+    if p.speed == rollSpeed then return true end
+    P_ResetScore(p)
+    roll(p,mo)
     S_StartSound(mo,sfx_spin)
     return true
 end)
@@ -1111,6 +1114,7 @@ frame("PlayerThink", function(p)
                 return
             elseif mo.x32move and mo.x32move.rolling and not (p.pflags & PF_SPINNING) then
                 if p.speed < rollSpeed then
+                    P_ResetScore(p)
                     mo.momx,mo.momy = p.cmomx,p.cmomy
                     mo.x32move = nil
                     return
