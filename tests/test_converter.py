@@ -1078,7 +1078,8 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(set(uses), set(blank))
 
     def check_cartridge_walls(self, slot, source, m):
-        """Every texture a cartridge sidedef names survives into SRB2."""
+        """Preserve cartridge wall textures except where sky masks the whole side."""
+        sectors = list(struct.iter_unpack("<hh8s8s6x", m["SECTORS"]))
         cart_sides = records(source, "SIDEDEFS", "<HBBH")
         cart_textures = records(source, "SIDETEX", "BBB")
         lines = list(struct.iter_unpack("<7H", m["LINEDEFS"]))
@@ -1092,11 +1093,18 @@ class DemoTests(unittest.TestCase):
         checked, blank = 0, {}
         codes = [code for _, code, _ in struct.iter_unpack(">HBB", source["LDFLAGS"].read())]
         for i, (_, _, *cart) in enumerate(records(source, "LINEDEFS", ">4H")):
-            for cart_side, side in zip(cart, lines[i][5:]):
+            for face, (cart_side, side) in enumerate(zip(cart, lines[i][5:])):
                 if cart_side == 65535:
                     continue
                 top, mid, bottom = cart_textures[cart_sides[cart_side][1]]
                 got = [name.rstrip(b"\0") for name in names[side]]
+                if cart[1-face] != 65535:
+                    far = sectors[cart_sides[cart[1-face]][0]]
+                    sky = b"F_SKY1\0\0"
+                    near = sectors[cart_sides[cart_side][0]]
+                    if far[0] == far[1] and far[2] == far[3] == sky and near[3] != sky:
+                        self.assertEqual(got, [b"-"] * 3)
+                        continue
                 # A 3D floor's middle is the wall the cartridge shows on its
                 # sides (test_level_geometry).
                 walls = ((top, got[0]), (bottom, got[1])) + (() if codes[i] in FOF_LINES else ((mid, got[2]),))
@@ -1912,10 +1920,16 @@ class DemoTests(unittest.TestCase):
                         self.assertEqual((lines[line][3], side, lines[line][6]), (41, 0, 65535))
                 for index in windows:
                     low, high = struct.unpack_from("<hh", m["SECTORS"], index*26)
-                    self.assertLess(low, high)
+                    self.assertEqual(low, high)
                 for line in lines:
                     if line[6] != 65535 and any(sides[i][0] in windows for i in line[5:]):
                         self.assertTrue(line[2] & 1)
+                        near, far = line[5:]
+                        if sides[near][0] in windows:
+                            near, far = far, near
+                        floor, ceiling = struct.unpack_from("<hh", m["SECTORS"], sides[near][0]*26)
+                        plane, = struct.unpack_from("<h", m["SECTORS"], sides[far][0]*26)
+                        self.assertTrue(floor < plane < ceiling)
             if slot == "X5":
                 self.assertFalse(any(line[3] == 100 for line in lines))
                 self.assertEqual(sum(line[3] == 101 for line in lines), 63)

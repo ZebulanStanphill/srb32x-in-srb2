@@ -283,8 +283,11 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             adjacent[a].add(b)
             adjacent[b].add(a)
     # R_WallEarlyPrep draws only sky through a closed sky sector and drops the
-    # near side's textures, whatever they are. SRB2 needs a real opening.
-    # Keep the original boundary solid, even for windows that meet the floor.
+    # near side's textures. Keep the sector closed so chase cameras cannot
+    # enter it and OpenGL's sky walls above and below the horizon meet in
+    # the depth buffer. Otherwise distant sprites show through the gap.
+    # CheckClip still traverses a textureless closed door when its plane
+    # lies strictly inside the room's vertical span. Include every step.
     windows = {}
     for _, _, front, back in lines:
         if back == 65535:
@@ -297,9 +300,17 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                 continue
             windows.setdefault(sky, set()).add(near)
     for sky, neighbors in windows.items():
-        floor = min(sectors[n][0] for n in neighbors)
-        ceiling = max(sectors[n][1] for n in neighbors)
-        sectors[sky] = (floor, ceiling, *sectors[sky][2:])
+        floor = max(sectors[n][0] for n in neighbors)
+        ceiling = min(sectors[n][1] for n in neighbors)
+        plane = (floor + ceiling) // 2
+        if floor < plane < ceiling:
+            sectors[sky] = (plane, plane, *sectors[sky][2:])
+        else:
+            # Castle Eggman shares one sky across three disjoint storeys.
+            # Retain the full span so all three can see the horizon.
+            low = min(sectors[n][0] for n in neighbors)
+            high = max(sectors[n][1] for n in neighbors)
+            sectors[sky] = (low, high, *sectors[sky][2:])
 
     # P_SpawnSpecials gives these sectors' tagged targets a 3D floor. Its
     # top is the control sector's ceiling, drawn with the floor offsets.
@@ -324,11 +335,14 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                 # that side's seg its own one-sided horizon line.
                 side = int(sides[back][0] in windows)
                 windowsides[i, side] = (b, a) if side else (a, b)
-                # It drops the near side's middle texture too.
+                # A closed sky must have no upper or lower wall either.
+                # Copy the room side since another wall may share it.
                 near = front if side else back
+                sky = sides[back if side else front][0]
                 top, mid, bottom = textures[sides[near][1]]
-                if mid:
-                    actions[len(sides)] = (walls[top], walls[bottom], b"-")
+                closed = sectors[sky][0] == sectors[sky][1]
+                if closed or mid:
+                    actions[len(sides)] = (b"-", b"-", b"-") if closed else (walls[top], walls[bottom], b"-")
                     if side:
                         front = len(sides)
                     else:
