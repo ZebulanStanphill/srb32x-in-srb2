@@ -90,6 +90,26 @@ steps = {
             end
         elseif t == base+100 then check(false,"Whirlwind landing") return true end
     end,
+    -- A descending jump still qualifies. Walking off a ledge does not.
+    function(p,mo,t)
+        if t == base then
+            reset(p)
+            P_SetOrigin(mo,X,Y,96*F)
+            mo.momz = -F
+            at(t+1,BT_SPIN)
+        elseif t == base+1 then
+            check(mo.momz < 0 and not (p.pflags & PF_THOKKED),"Whirlwind from a ledge")
+            reset(p)
+            at(base+3,BT_JUMP,base+7)
+            at(base+24,BT_SPIN)
+        elseif t == base+23 then
+            check(mo.momz < 0 and p.pflags & PF_JUMPED,"descending jump setup")
+        elseif t == base+24 then
+            check(mo.momz > 9*F and p.pflags & PF_THOKKED and not (p.pflags & PF_JUMPED)
+                and mo.height == 48*F,"Whirlwind during descent")
+            return true
+        end
+    end,
     -- Force: stop horizontally, keep falling, once per jump.
     function(p,mo,t)
         if earn(p,MT_FORCE_BOX,SH_FORCE) then return true end
