@@ -36,10 +36,31 @@ end)
 addHook("PostThinkFrame",function()
     if not expected or not consoleplayer or not consoleplayer.mo then return end
     local mo = consoleplayer.mo
+    -- The picnic lift passes through a stationary stack. From above,
+    -- Software can draw a buried ring over the floor unless it is hidden.
+    if found[22] then
+        local sec = found[22].sec
+        local total,hidden = 0,0
+        for ring in sec.thinglist() do
+            if ring.type != MT_RING then continue end
+            total = $+1
+            local buried = ring.z+ring.height <= sec.floorheight
+            if ring.flags2 & MF2_DONTDRAW then hidden = $+1 end
+            if buried != ((ring.flags2 & MF2_DONTDRAW) != 0) then
+                print("32X FAIL lift ring visibility "..leveltime.." "..ring.z/F)
+            end
+        end
+        if total != 5 or (leveltime == 211 and hidden != 5) or (leveltime == 421 and hidden) then
+            print("32X FAIL lift stack "..leveltime.." "..total.." rings, "..hidden.." hidden")
+        end
+    end
     if found[86] then
         local platform = found[86].sec
         if leveltime == 4 then P_SetOrigin(mo,5040*F,6144*F,platform.floorheight) end
         if leveltime == 270 and abs(mo.z-platform.floorheight) > 3*F then print("32X FAIL lift rider") end
+        if leveltime == 270 and consoleplayer.rings != 5 then
+            print("32X FAIL lift pickups "..consoleplayer.rings)
+        end
         local z = platform.floorheight
         if leveltime > 100 and not jump and lastz and z > lastz and P_IsObjectOnGround(mo)
         and abs(mo.z-z) <= F and mo.skin == "sonic32x" then

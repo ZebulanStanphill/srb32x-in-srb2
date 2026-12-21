@@ -55,7 +55,7 @@ local function stepLift(lift)
         lift.start, lift.up = dest,not lift.up
     end
 end
-local lifts, mover = {}, {}
+local lifts, mover, covered = {}, {}, {}
 -- The last tic that moved the planes, or -1 once a level has loaded them.
 local last = -1
 addHook("MapLoad",function()
@@ -69,11 +69,11 @@ addHook("MapLoad",function()
     end
 end)
 -- Clients joining from a net save skip MapLoad.
-addHook("NetVars",function(net) lifts = net(lifts) end)
+addHook("NetVars",function(net) lifts, covered = net(lifts), net(covered) end)
 -- P_SetupLevel runs two tics of thinkers before MapLoad, so forget the
 -- old level's sectors. Title demos load levels without MapChange, but
 -- every level restarts leveltime.
-addHook("MapChange",function() lifts, mover = {}, {} end)
+addHook("MapChange",function() lifts, mover, covered = {}, {}, {} end)
 
 addHook("ThinkFrame",function()
     if leveltime <= last then lifts, mover = {}, {} end
@@ -92,6 +92,29 @@ addHook("ThinkFrame",function()
             end
         else
             place(lift.sector,"floorheight",h)
+        end
+    end
+end)
+
+-- SRB2's stationary rings ignore moving floors. In Software a ring
+-- behind the lift top can still be drawn over it when seen from above.
+-- Hide only buried pickups, and undo our own flags before simulation.
+addHook("PreThinkFrame",function()
+    for i,ring in ipairs(covered) do
+        if ring.valid then ring.flags2 = $ & ~MF2_DONTDRAW end
+        covered[i] = nil
+    end
+end)
+addHook("PostThinkFrame",function()
+    if not x32level.act(2) then return end
+    for _,lift in ipairs(lifts) do
+        local sec = lift.sector
+        for ring in sec.thinglist() do
+            if ring.type == MT_RING and ring.health and not (ring.flags2 & MF2_DONTDRAW)
+            and ring.z+ring.height <= sec.floorheight then
+                ring.flags2 = $|MF2_DONTDRAW
+                covered[#covered+1] = ring
+            end
         end
     end
 end)
