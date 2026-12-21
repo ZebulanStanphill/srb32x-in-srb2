@@ -1,4 +1,4 @@
-"""Build a deterministic SRB2 2.2 add-on from a local SRB32X v0.2a archive."""
+"""Build SRB2 2.2 add-ons from a local SRB32X v0.2a archive or just the standalone Elemental stomp."""
 import argparse
 import os
 from pathlib import Path
@@ -20,8 +20,9 @@ from .source import load, maps, metadata
 HERE = Path(__file__).parent
 DEFAULT_MUSIC_CODEC = "vorbis"
 # SRB2's add-on prefixes: C for a character, S for single-player levels
-# and L for Lua. Load both for the campaign, or the character on any map.
+# and L for Lua. The Elemental stomp has no dependencies on the other packs.
 CHARACTER_PACK = "CL_SRB32X-Sonic.pk3"
+ELEMENTAL_PACK = "L_SRB32X-Elemental.pk3"
 LEVEL_PACKS = {"vorbis": "SL_SRB32X.pk3", "opus": "SL_SRB32X-Opus.pk3"}
 # Lua files in load order. The level pack's 32X.lua runs the character
 # pack's frame hooks where the single pack ran them (campaign.lua).
@@ -354,12 +355,20 @@ def _write_zip(files, output):
             z.writestr(zipfile.ZipInfo(path), data, compress_type=method)
 
 
+def write_elemental(output):
+    path = output / ELEMENTAL_PACK
+    write_pk3({"Lua/elemental.lua": (HERE/"elemental.lua").read_bytes()}, path)
+    print(f"Built {path} (standalone Elemental stomp)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="v0.2a ZIP, 32X ROM or big-endian WAD")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("source", nargs="?", type=Path, help="v0.2a ZIP, 32X ROM or big-endian WAD")
+    inputs.add_argument("--elemental-only", action="store_true",
+                        help=f"build only {ELEMENTAL_PACK} without a ROM or audio tools")
     parser.add_argument("-o", "--output", type=Path, default=Path("build"), metavar="DIR",
-                        help=f"directory for {CHARACTER_PACK} and {LEVEL_PACKS['vorbis']}, "
-                             f"or {LEVEL_PACKS['opus']} with Opus music (default: %(default)s)")
+                        help="directory for the generated add-ons (default: %(default)s)")
     parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
                         help="music encoding (default: %(default)s for cross-platform playback)")
     parser.add_argument("--engine", type=Path,
@@ -368,10 +377,13 @@ def main():
                         help="directory with srb2.pk3 (default: the executable's, or Resources in a macOS app)")
     parser.add_argument("--inspect", action="store_true", help="list maps without writing files")
     args = parser.parse_args()
+    if args.elemental_only and (args.inspect or args.engine or args.engine_data):
+        parser.error("--inspect, --engine and --engine-data require a source archive")
     if not args.inspect:
         if args.output.suffix.lower() == ".pk3":
-            parser.error(f"-o names a directory: the converter writes {CHARACTER_PACK} "
-                         f"and {LEVEL_PACKS[args.music_codec]} there")
+            names = ELEMENTAL_PACK if args.elemental_only else (
+                f"{CHARACTER_PACK}, {LEVEL_PACKS[args.music_codec]} and {ELEMENTAL_PACK}")
+            parser.error(f"-o names a directory: the converter writes {names} there")
         if args.output.exists() and not args.output.is_dir():
             parser.error(f"{args.output} is not a directory")
         if args.engine:
@@ -381,6 +393,9 @@ def main():
             except ValueError as exc:
                 parser.error(f"--engine: {exc}")
     try:
+        if args.elemental_only:
+            write_elemental(args.output)
+            return
         lumps = load(args.source)
         if args.inspect:
             for name, fields in metadata(lumps).items():
@@ -400,6 +415,7 @@ def main():
                 files.update(thumbnails.render(args.engine, draft, palette, SLOTS, args.engine_data))
         write_pk3(character, character_path)
         write_pk3(files, levels_path)
+        write_elemental(args.output)
         for warning in sorted(warnings):
             print(warning, file=sys.stderr)
         print(f"Built {character_path} ({len(character)} files, 32X Sonic)")

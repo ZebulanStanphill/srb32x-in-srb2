@@ -13,7 +13,7 @@ from unittest import mock
 import zipfile
 import zlib
 
-from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
+from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
 from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, castle_tiles, flat_rows, gradient, overlay, patch, player_frame, png,
                         png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
 from srb32x.art import chunk as png_chunk
@@ -894,8 +894,18 @@ map "MAP60" "Special Stage 1"
         result = subprocess.run([sys.executable, "-m", "srb32x", "missing.zip", "-o", "build/SCL_SRB32X.pk3"],
                                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
-        self.assertIn(f"-o names a directory: the converter writes {CHARACTER_PACK} and "
-                      f"{LEVEL_PACKS['vorbis']}", result.stderr)
+        self.assertIn(f"-o names a directory: the converter writes {CHARACTER_PACK}, "
+                      f"{LEVEL_PACKS['vorbis']} and {ELEMENTAL_PACK}", result.stderr)
+
+    def test_elemental_without_rom_or_audio_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = converter("--elemental-only", "-o", folder)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            pack = Path(folder)/ELEMENTAL_PACK
+            self.assertEqual(list(Path(folder).iterdir()), [pack])
+            with zipfile.ZipFile(pack) as archive:
+                self.assertEqual(archive.namelist(), ["Lua/elemental.lua"])
+                self.assertEqual(archive.read("Lua/elemental.lua"), (ROOT/"srb32x/elemental.lua").read_bytes())
 
     def test_load_archives(self):
         """load() reads a raw image or the one ROM in a ZIP and rejects the rest."""
@@ -1153,7 +1163,7 @@ class DemoTests(unittest.TestCase):
                 output, _ = proc.communicate()
                 self.assertEqual(proc.returncode, 0, output.decode(errors="replace"))
             names = sorted(p.name for p in outputs[0].iterdir())
-            self.assertEqual(names, [CHARACTER_PACK, LEVEL_PACKS["vorbis"]])
+            self.assertEqual(names, [CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS["vorbis"]])
             self.assertEqual(names, sorted(p.name for p in outputs[1].iterdir()))
             for name in names:
                 first, second = ((out/name).read_bytes() for out in outputs)

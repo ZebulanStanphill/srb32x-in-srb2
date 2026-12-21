@@ -2,7 +2,7 @@
 
 # SRB32X in SRB2
 
-Convert a local copy of the **SRB32X v0.2a demo** into two SRB2 2.2 add-ons: a level pack with the campaign and a character pack with 32X Sonic, who also plays on other maps. The converter reads the ROM directly, including the hidden Castle Eggman map. It needs no map editor, external node builder, or network connection.
+Convert a local copy of the **SRB32X v0.2a demo** into a campaign and a playable 32X Sonic for SRB2 2.2. Each comes in its own add-on, so you can also play as 32X Sonic on other maps. An optional third add-on gives SRB2’s characters the 32X Elemental Shield stomp. The converter reads the ROM directly, including the hidden Castle Eggman map. It needs no map editor, external node builder, or network connection.
 
 See the [feature list](FEATURES.md) for the ported gameplay, maps, art and sound, [intentional changes](FEATURES.md#intentional-changes), [omissions](FEATURES.md#intentional-omissions) and [known gaps](FEATURES.md#known-gaps-and-verification).
 
@@ -14,8 +14,11 @@ Load `build/SL_SRB32X.pk3` and `build/CL_SRB32X-Sonic.pk3` through **Addons** in
 | --- | --- |
 | `SL_SRB32X.pk3` | The converted maps, textures, enemies, music, title screen, title demos, credits and Greenflower secrets |
 | `CL_SRB32X-Sonic.pk3` | 32X Sonic: his sprites, sounds, physics, abilities, camera and the way he interacts with rings, springs, monitors, water and enemies |
+| `L_SRB32X-Elemental.pk3` | Optional standalone Elemental Shield stomp for characters using SRB2’s shield abilities |
 
-Load the character pack alone to play 32X Sonic in SRB2’s own levels, other add-ons or netgames. Load the level pack alone to play the campaign with SRB2’s characters. See [the two add-ons](FEATURES.md#the-two-add-ons) for what needs both.
+Load the character pack alone to play 32X Sonic in SRB2’s own levels, other add-ons or netgames. Load the level pack alone to play the campaign with SRB2’s characters. See [the core add-ons](FEATURES.md#the-core-add-ons) for what needs both.
+
+To use just the **Elemental Shield stomp**, load `L_SRB32X-Elemental.pk3` by itself. Jump with the shield and press **Spin**. You stop when you land on the floor and bounce back up at full impact speed when you break a monitor or hit an enemy. Release and press Spin again to stomp during the rebound. Normal rolling still leaves a fire trail. This add-on also works alongside the core packs. 32X Sonic already has the move.
 
 Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available. Press **Spin** just before a homing attack hits to carry more speed through the enemy. This cancels lock-on until you land.
 
@@ -29,7 +32,7 @@ In Castle Eggman, fall onto a swinging chain or home in on its grab end. Sonic c
 
 The level pack sets its own campaign start, special-stage range, title screen, and save data (`srb32x.dat`). SRB2’s own levels keep their own graphics, sounds and music. Only the 1-up **Sound** setting’s effect and the Game Over slide replace SRB2’s everywhere ([Shared resources](FEATURES.md#shared-resources)). The character pack replaces nothing.
 
-Earlier versions of the converter wrote one combined `SCL_SRB32X.pk3`. It now writes only the two packs. Delete an old combined pack, or don’t load it with the new ones, because it defines the same skin.
+Earlier versions of the converter wrote one combined `SCL_SRB32X.pk3`. Delete an old combined pack, or don’t load it with the new ones, because it defines the same skin.
 
 | Cartridge | SRB2 | Destination |
 | --- | --- | --- |
@@ -46,9 +49,11 @@ Both [Greenflower secrets](FEATURES.md#greenflower-secrets) work. Revisit Act 1 
 
 ## Rebuild
 
-Use Python 3.10+, FFmpeg with `libvorbis` and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
+To build just the standalone stomp, run `python3 -m srb32x --elemental-only` from the repository root with Python 3.10 or newer. This writes `build/L_SRB32X-Elemental.pk3` without a ROM, audio tools or game installation.
 
-The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Every conversion needs both, since FFmpeg also decodes the sound effects, and the converter checks for them before it starts. Only `--inspect` works without them. Playing the add-ons only requires SRB2.
+The full build writes all three add-ons. Use Python 3.10+, FFmpeg with `libvorbis` and [Game Music Emu](https://github.com/libgme/game-music-emu) with VGM support. No pip packages are required. Run from the repository root.
+
+The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`. Use a shared library built for the architecture of your Python interpreter. Every conversion needs both, since FFmpeg also decodes the sound effects, and the converter checks for them before it starts. Inspection with `--inspect` also works without audio tools. Playing the add-ons only requires SRB2.
 
 ```sh
 python3 -m srb32x --inspect SRB32X_v0.2a.zip
@@ -65,7 +70,7 @@ python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2 --music-codec opus
 
 That writes `build/SL_SRB32X-Opus.pk3` with the same `build/CL_SRB32X-Sonic.pk3`. The character pack has no music, so it is the same with either codec.
 
-The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/directory` to write both packs somewhere other than `build`. Existing packs there will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout.
+The input can also be a raw `.32x` or `.bin` image or the original big-endian WAD. Use `-o path/to/directory` to write the packs somewhere other than `build`. Existing packs there will be replaced. Inspection only reads the directory and map metadata. Conversion requires the complete v0.2a layout.
 
 ## Title demos
 

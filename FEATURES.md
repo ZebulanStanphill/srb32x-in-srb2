@@ -6,7 +6,7 @@ This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. See th
 
 ## Ported features
 
-### The two add-ons
+### The core add-ons
 
 The converter writes a level pack, `SL_SRB32X.pk3` (`SL_SRB32X-Opus.pk3` with Opus music), and a character pack, `CL_SRB32X-Sonic.pk3`. With both loaded, in either order, the campaign plays as described here. The character pack also works alone on any map: SRB2’s own levels, other add-ons and netgames, with SRB2’s objects. The level pack works alone with SRB2’s characters.
 
@@ -23,6 +23,12 @@ The converter writes a level pack, `SL_SRB32X.pk3` (`SL_SRB32X-Opus.pk3` with Op
 | Title demos | The level pack. Without the character pack, SRB2’s Sonic follows the recorded route in his own animation frames and with SRB2’s own splashes and bubbles, and SRB2 logs that the `sonic32x` skin is missing. |
 
 The packs share no freeslots. Each holds the sounds its own scripts name, so the one sound both use, `DSX32B6`, appears in both. Earlier versions wrote one combined pack, `SCL_SRB32X.pk3`. Don’t load it with these, since it defines the same character.
+
+### Optional standalone Elemental Shield stomp
+
+`L_SRB32X-Elemental.pk3` works on its own or alongside either core pack. For characters using SRB2’s shield abilities, pressing Spin during a jump with the Elemental Shield stops horizontal movement and sends the player straight down. Landing on the floor ends the stomp without a hop or burst of fire. An enemy or monitor hit from above reverses the full descent speed. A fresh Spin after a rebound starts another stomp without restoring the character’s air move.
+
+The add-on keeps SRB2’s gravity, shield sounds and fire trail while rolling. On the converted maps the shield shows the cartridge’s downward frame during a stomp. Elsewhere it keeps its native animation. Other shields and characters that disable SRB2’s shield abilities, including 32X Sonic, keep their own behavior.
 
 ### Campaign and special stages
 
@@ -248,7 +254,7 @@ The transition from the opening movie stays black until the winged ring and oran
 
 #### Demos
 
-With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2. Robots follow their recorded paths. Sonic destroys the cartridge's six Greenflower Crawlas for 800 points and the Techno Hill Spring Shell, collects the same rings and spheres at the same moments and leaves solid homing afterimages at 30 Hz. The recordings cue 32X Sonic’s jump, roll and homing sounds. Spring launches play their sound even if SRB2 misses the contact. Without the [character pack](#the-two-add-ons), SRB2’s Sonic takes his place on the same route.
+With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2. Robots follow their recorded paths. Sonic destroys the cartridge's six Greenflower Crawlas for 800 points and the Techno Hill Spring Shell, collects the same rings and spheres at the same moments and leaves solid homing afterimages at 30 Hz. The recordings cue 32X Sonic’s jump, roll and homing sounds. Spring launches play their sound even if SRB2 misses the contact. Without the [character pack](#the-core-add-ons), SRB2’s Sonic takes his place on the same route.
 
 #### Audio
 
