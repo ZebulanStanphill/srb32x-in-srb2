@@ -18,7 +18,7 @@ Load `build/SL_SRB32X.pk3` and `build/CL_SRB32X-Sonic.pk3` through **Addons** in
 
 Load the character pack alone to play 32X Sonic in SRB2’s own levels, other add-ons or netgames. Load the level pack alone to play the campaign with SRB2’s characters. See [the core add-ons](FEATURES.md#the-core-add-ons) for what needs both.
 
-To use just the **Elemental Shield stomp**, load `L_SRB32X-Elemental.pk3` by itself. Jump with the shield and press **Spin**. You stop when you land on the floor and bounce back up at full impact speed when you break a monitor or hit an enemy. Release and press Spin again to stomp during the rebound. Normal rolling still leaves a fire trail. This add-on also works alongside the core packs. 32X Sonic already has the move.
+To use just the **Elemental Shield stomp**, load `L_SRB32X-Elemental.pk3` by itself. Jump with the shield and press **Spin**. Landing on dry ground stops you and sends out a ring of fire. Hitting an enemy or monitor bounces you back up at full impact speed without releasing fire. Release and press Spin again to stomp during the rebound. Normal rolling still leaves a fire trail. This add-on also works alongside the core packs. 32X Sonic already has the move.
 
 Start a new single-player game and select **32X Sonic**. Hold Spin while stopped to charge, release it to launch, or press Spin while moving to roll. Jump again near an enemy, monitor, or spring to home in. A missed lock leaves the air move available. Press **Spin** just before a homing attack hits to carry more speed through the enemy. This cancels lock-on until you land.
 

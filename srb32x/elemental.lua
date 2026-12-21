@@ -21,13 +21,32 @@ addHook("PlayerThink",function(p)
         mo.x32elemental = DIVING
         p.pflags = $ & ~(PF_SHIELDABILITY|PF_STARTJUMP|PF_NOJUMPDAMAGE)
     end
-    if mo.x32elemental != DIVING then return end
-    if mo.momz*P_MobjFlip(mo) <= 0 then
+    if mo.x32elemental == DIVING then
         mo.momx,mo.momy,p.rmomx,p.rmomy = 0,0,0,0
-    else
-        mo.x32elemental = REBOUND
-        -- Amy and Fang attack during the dive only.
-        if p.charflags & SF_NOJUMPDAMAGE then p.pflags = $|PF_NOJUMPDAMAGE end
+    end
+end)
+
+-- Resolve the stomp after movement, on the impact tic. Keep SRB2's
+-- P_PlayerHitFloor effects without its upward kick.
+addHook("ThinkFrame",function()
+    for p in players.iterate do
+        local mo = p.mo
+        if not mo or not mo.valid or mo.x32elemental != DIVING then continue end
+        if not mo.health or p.powers[pw_carry] or not elemental(p) then
+            mo.x32elemental = nil
+        elseif mo.momz*P_MobjFlip(mo) > 0 then
+            mo.x32elemental = REBOUND
+            -- Amy and Fang attack during the dive only.
+            if p.charflags & SF_NOJUMPDAMAGE then p.pflags = $|PF_NOJUMPDAMAGE end
+        elseif mo.eflags & MFE_JUSTHITFLOOR then
+            mo.x32elemental = nil
+            if mo.eflags & (MFE_UNDERWATER|MFE_TOUCHWATER) then
+                S_StartSound(mo,sfx_s3k4c)
+            else
+                S_StartSound(mo,sfx_s3k47)
+                P_ElementalFire(p,true)
+            end
+        end
     end
 end)
 
@@ -35,8 +54,7 @@ end)
 -- Spin after a rebound can start another stomp in the same jump.
 addHook("JumpSpinSpecial",function(p)
     local mo = p.mo
-    if not mo.x32elemental or p.pflags & PF_SPINDOWN or not elemental(p) then return end
-    if mo.x32elemental == DIVING and mo.momz*P_MobjFlip(mo) <= 0 then return end
+    if mo.x32elemental != REBOUND or p.pflags & PF_SPINDOWN or not elemental(p) then return end
     p.pflags = ($ & ~PF_SPINNING)|PF_SHIELDABILITY|PF_THOKKED
     p.secondjump = 0
     P_SetObjectMomZ(mo,-24*FRACUNIT,false)

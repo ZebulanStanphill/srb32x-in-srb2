@@ -52,6 +52,10 @@ addHook("PreThinkFrame",function()
         cmd.buttons = BT_SPIN
     end
     if t >= 150 and t <= 162 and run == 1 then cmd.buttons = BT_SPIN end
+    if run == 2 and gamemap != 1 then
+        if t >= 152 and t < 158 then cmd.buttons = BT_JUMP end
+        if t == 158 then cmd.buttons = BT_SPIN end
+    end
     if t == 67 then enemy = target(p.mo,MT_BLUECRAWLA) end
     if t == 83 then box = target(p.mo,MT_RING_BOX) end
 end)
@@ -76,9 +80,19 @@ addHook("PostThinkFrame",function()
         check(pose,"stomp animation")
     elseif t > 26 and t <= 44 then
         if P_IsObjectOnGround(mo) then landed = true end
-        if landed then check(not mo.momz and P_IsObjectOnGround(mo),"floor bounce") end
-        if t == 44 then check(landed and not fires,"floor landing without fire") end
+        if landed then
+            check(not mo.momz and P_IsObjectOnGround(mo),"floor bounce")
+            check(fires == 8,"expected one ring of eight flames, got "..fires)
+        else
+            check(not fires,"fire before landing")
+        end
+        if t == 44 then check(landed,"never landed") end
     elseif t == 50 then
+        -- Clear the lingering fire before placing a Crawla under the player.
+        for flame in mobjs.iterate() do
+            if flame.type == MT_SPINFIRE and flame.target == mo then P_RemoveMobj(flame) end
+        end
+        fires = 0
         reset(p,SH_ELEMENTAL)
     elseif enemy and not hit and impact then
         hit = true
@@ -96,6 +110,7 @@ addHook("PostThinkFrame",function()
         check(before <= -24*F and abs(mo.momz+before) <= F/2,"monitor reversal "..before.." -> "..mo.momz)
     elseif t == 120 then
         check(popped,"monitor survived")
+        check(not fires,"fire on enemy or monitor rebound")
         reset(p,SH_BUBBLEWRAP)
     elseif t == 138 then
         check(p.pflags & PF_SHIELDABILITY and mo.momz < 0,"Bubble Shield lost its stomp")
@@ -105,6 +120,15 @@ addHook("PostThinkFrame",function()
         fires = 0
     elseif t == 161 and run == 1 then
         check(p.pflags & PF_SPINNING and fires,"vanilla rolling fire")
+    elseif t == 149 and run == 2 and gamemap != 1 then
+        -- Jump and stomp on the bottom of MAPX1's deep pool.
+        reset(p,SH_ELEMENTAL)
+        P_SetOrigin(mo,8936*F,6808*F,568*F)
+        P_SetOrigin(mo,mo.x,mo.y,mo.floorz)
+    elseif t == 159 and run == 2 and gamemap != 1 then
+        check(mo.eflags & MFE_UNDERWATER and mo.momz <= -24*F,"underwater dive")
+    elseif t == 164 and run == 2 and gamemap != 1 then
+        check(P_IsObjectOnGround(mo) and not mo.momz and not fires,"underwater landing")
     elseif t == 165 then
         print("32X elemental "..mo.skin.." failures = "..failures)
     end
