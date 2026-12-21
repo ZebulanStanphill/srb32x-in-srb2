@@ -32,6 +32,8 @@ VARIANTS = {
     "levels": "levels",
     # Both packs, the character pack first.
     "reversed": "reversed",
+    # Both core packs and the optional Elemental stomp.
+    "combined": "combined",
 }
 # MAP01 starts on the same open ground as MAPX1. These tests spawn their
 # own enemies, monitors, rings, springs and grab chains there. The launch
@@ -115,6 +117,10 @@ def cases():
     yield "drownmusic", [("X1", 90)], ["drownmusic failures = 0"]
     yield "lives", [("X1", 150)], ["lives failures = 0"]
     yield "shields", [("X1", 330)], ["shields failures = 0"]
+    skins = ("sonic", "tails", "knuckles", "amy", "fang", "metalsonic")
+    # A fresh SRB2 home has the first three skins. The campaign unlocks all six.
+    for name, slot, roster in (("elemental", "01", skins[:3]), ("elemental-combined", "X1", skins)):
+        yield name, [(slot, 180)]*len(roster), [f"elemental {skin} failures = 0" for skin in roster]
     yield "homing", [("X1", 280)], ["homing failures = 0"]
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
     yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
@@ -174,6 +180,8 @@ def all_cases():
     for name, maps, markers in found:
         if name in REVERSED:
             yield name+"-reversed", maps, markers
+        if name == "rebound":
+            yield name+"-combined", maps, markers
 
 
 def split_name(name):
@@ -184,7 +192,10 @@ def split_name(name):
     return base.split("-")[0], base, variant
 
 
-def packs(args, variant):
+def packs(args, name):
+    kind, _, variant = split_name(name)
+    if kind == "elemental" and not variant:
+        return [args.elemental]
     if variant == "vanilla":
         return [args.character]
     if variant == "levels":
@@ -192,6 +203,8 @@ def packs(args, variant):
     pair = [args.levels, args.character]
     if variant == "reversed" or args.order == "character-first":
         pair.reverse()
+    if variant == "combined":
+        pair.append(args.elemental)
     return pair
 
 
@@ -215,7 +228,7 @@ addHook("IntermissionThinker",tick)
 
 def run(args, name, maps, markers, home, env, log_name):
     kind, base, variant = split_name(name)
-    loaded = packs(args, variant)
+    loaded = packs(args, name)
     if kind == "savedata":
         return run_saves(args, log_name, home, env, loaded)
     if kind == "stock":
@@ -295,7 +308,7 @@ def run(args, name, maps, markers, home, env, log_name):
                 "progress", "springlock", "launch", "springs", "chain", "handling", "rebound", "splash", "creditskip",
                 "walls"):
         files = files[len(loaded):][::-1] + loaded
-    stock = base.endswith("-stock") or variant == "levels" or kind == "bosscamera"
+    stock = base.endswith("-stock") or variant == "levels" or kind in ("bosscamera", "elemental")
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind not in ("music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
@@ -946,6 +959,8 @@ def main():
                         help="level pack (default: %(default)s)")
     parser.add_argument("--character", type=Path, default=ROOT/"build/CL_SRB32X-Sonic.pk3",
                         help="character pack (default: %(default)s)")
+    parser.add_argument("--elemental", type=Path, default=ROOT/"build/L_SRB32X-Elemental.pk3",
+                        help="standalone Elemental stomp (default: %(default)s)")
     parser.add_argument("--order", choices=("levels-first", "character-first"), default="levels-first",
                         help="load order of the two packs (default: %(default)s); "
                              "the -reversed cases always load the character first")
@@ -966,15 +981,17 @@ def main():
         args.engine, args.data = offscreen.resolve_engine(args.engine, args.data, "--data")
     except ValueError as exc:
         parser.error(exc)
-    for pack in ("levels", "character"):
-        if not getattr(args, pack).is_file():
-            parser.error(f"no {pack} pack at {getattr(args, pack)}: build it or pass --{pack}")
-        setattr(args, pack, getattr(args, pack).resolve())
     if args.logs:
         args.logs.mkdir(exist_ok=True, parents=True)
     chosen = [c for c in all_cases() if c[0] in args.only] if args.only else list(all_cases())
     if args.seeds > 1 and not args.only:
         chosen = [c for c in chosen if split_name(c[0])[1] in RANDOM]
+    required = {path for name, _, _ in chosen for path in packs(args, name)}
+    for pack in ("levels", "character", "elemental"):
+        path = getattr(args, pack)
+        if path in required and not path.is_file():
+            parser.error(f"no {pack} pack at {path}: build it or pass --{pack}")
+        setattr(args, pack, path.resolve())
     items = [(*case, seed) for case in chosen for seed in range(args.seed, args.seed+args.seeds)]
     # A kill from another process stops the run like Ctrl-C.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
