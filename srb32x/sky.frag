@@ -2,6 +2,7 @@
 uniform sampler2D tex;
 uniform vec4 poly_color;
 varying vec2 plan;
+varying vec3 panorama;
 // BGR555 ramp segments and Genesis scenery palettes.
 // GENERATED_RAMPS
 #ifdef SRB2_PALETTE_RENDERING
@@ -9,6 +10,12 @@ varying vec2 plan;
 #endif
 void main() {
     vec2 uv = gl_TexCoord[0].st;
+    if (abs(plan.x) > 0.5) {
+        uv = panorama.xy/panorama.z;
+        uv.y = clamp(uv.y,0.5/1024.,1.-0.5/1024.);
+        // Castle Eggman and Special Stage 5 store half a turn.
+        if (plan.x > 2.5 || abs(plan.x+5.) < 0.1) uv.x *= 2.;
+    }
     // Wide skies repeat a 256-column plane five times per turn. The
     // fallback keeps source 160 + 5*k at texture column 4*k. Since
     // 5*205 = 1 mod 256, those anchors contain every source column.

@@ -82,7 +82,7 @@ For attract playback only, the converter supplements those inputs with player, c
 
 The pack’s sky shader restores cartridge colors on the title screen, in Greenflower, Techno Hill and Castle Eggman, and in all six special stages. It activates automatically in OpenGL with **Shaders** and **Sky dome** on and **Nearest** filtering. You can leave **Palette rendering** on for the rest of the scene. The pack leaves your preferences alone.
 
-In Techno Hill and Special Stages 2 and 6, the shader restores all 320 source columns per quarter turn. It reads the original pixels from the five repeats of the scenery already in the sky texture. Software and the shader fallback keep the 256-column view.
+Keep **Sky dome** on. The shader uses the dome to draw a flat panorama so the scenery keeps the same scale from the center to the edges. In Techno Hill and Special Stages 2 and 6, the shader restores all 320 source columns per quarter turn. It reads the original pixels from the five repeats of the scenery already in the sky texture. Software and the shader fallback keep the 256-column view.
 
 The shader reads scenery colors from the cartridge’s Genesis palettes and reconstructs gradients from its scanline tables. Castle Eggman’s sunset uses 66 colors across the full gradient, with seven more shades for the distant hills and trees. The shader also reproduces the changes in color during lightning strikes. Software and the shader fallback use ordered dithering to approximate the gradients. Special Stage 5 keeps its three solid bands. Special Stage 3 uses the cartridge bitmap at the 32X’s original five bits per color channel.
 

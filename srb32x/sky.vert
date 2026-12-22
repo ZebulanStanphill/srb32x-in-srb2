@@ -7,6 +7,7 @@ uniform sampler2D tex;
 // SKY_PALETTE
 #endif
 varying vec2 plan;
+varying vec3 panorama;
 vec3 sampleSky(float x, float y) {
     return texture2DLod(tex, (vec2(x,y)+0.5)/1024.0, 0.0).rgb * 255.0;
 }
@@ -106,6 +107,7 @@ void main() {
     }
     gl_TexCoord[0] = t;
     gl_ClipVertex = gl_ModelViewMatrix * pos;
+    panorama = vec3(0.,0.,1.);
     plan = vec2(0.0);
 #ifdef SRB2_PALETTE_RENDERING
     if (!x32 || !normalPalette()) return;
@@ -171,5 +173,32 @@ void main() {
         }
     } else if (x32) {
         plan = castlePlan(start);
+    }
+    if (abs(plan.x) > 0.5) {
+        // Undo RenderSkyDome's vertical stretch and the viewport aspect.
+        // The depth row gives the camera heading independently of roll.
+        mat4 m = gl_ModelViewMatrix;
+        float stretch = 1024./200.;
+        vec2 forward = -vec2(m[0].z,m[2].z);
+        float cosine = length(forward);
+        vec2 heading = cosine > 0.0001 ? forward/cosine : vec2(-m[2].x,m[0].x);
+        float turn = atan(heading.y,heading.x)/6.28318530718;
+        // Match the projected horizon at a focal length of 160 rows.
+        // Once the whole view is in the solid fill, stop scrolling.
+        float pitch = clamp(-m[1].z/stretch/max(cosine,0.0001),-6.,6.);
+        float aspect = length(vec3(m[0].y,m[1].y/stretch,m[2].y));
+        vec2 scale = vec2(1.,aspect);
+        vec2 right = (m[0].xy*heading.y-m[2].xy*heading.x)/scale;
+        vec2 up = cosine > 0.0001 ? normalize(m[1].xy/scale) : vec2(0.,1.);
+        vec2 eye = (m*pos).xy/scale;
+        // Interpolate homogeneous coordinates. Dividing by W after
+        // interpolation makes the pixel spacing uniform across triangles.
+        float w = gl_Position.w;
+        vec2 offset = vec2(dot(eye,right),-dot(eye,up));
+        // Scroll in whole source pixels to keep the grid fixed during turns.
+        bool wide = plan.x == 1. || plan.x == 2. || plan.x == -6.;
+        vec2 size = vec2(wide ? 1280. : 1024.,1024.);
+        vec2 center = floor(vec2(-turn*size.x,512.-pitch*160.)+0.5);
+        panorama = vec3((center*w+offset*vec2(size.x/8.,160.))/size,w);
     }
 }
