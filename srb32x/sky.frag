@@ -6,7 +6,17 @@ varying vec2 plan;
 // GENERATED_RAMPS
 void main() {
     vec2 uv = gl_TexCoord[0].st;
-    vec4 c = texture2D(tex,uv);
+    // Wide skies repeat a 256-column plane five times per turn. The
+    // fallback keeps source 160 + 5*k at texture column 4*k. Since
+    // 5*205 = 1 mod 256, those anchors contain every source column.
+    // Sample their centers at base level despite the jumps between repeats.
+    bool wide = abs(plan.x-1.) < 0.1 || abs(plan.x-2.) < 0.1 || abs(plan.x+6.) < 0.1;
+    if (wide) {
+        float source = floor(fract(uv.x)*1280.);
+        float anchor = mod(source*205.,256.);
+        uv.x = (4.*anchor+0.5)/1024.;
+    }
+    vec4 c = texture2D(tex,uv,wide ? -16. : 0.);
     float y = floor(fract(uv.y)*1024.0) - floor(plan.y+0.5);
     vec3 p = c.rgb * 255.0;
     vec3 rgb5 = floor((p+0.01)/8.0);

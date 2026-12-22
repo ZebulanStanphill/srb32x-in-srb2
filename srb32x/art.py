@@ -314,8 +314,9 @@ def sky_mix(target, palette, contrast=0.07):
 
 def _wide_sky_rows(rows):
     """Fit five repeats of a 256-pixel H40 plane into one 1024-column turn."""
-    # Keep the first sample of each group fixed for alignment and shader
-    # probes. Pick a consistent cut through a layer so uprights stay straight.
+    # Keep the first sample of each group fixed so sky.frag can
+    # recover every original column across the five repeats.
+    # Pick a consistent cut through a layer so uprights stay straight.
     # Prefer losing repeated pixels to losing one-pixel details or gaps.
     if not rows:
         return []

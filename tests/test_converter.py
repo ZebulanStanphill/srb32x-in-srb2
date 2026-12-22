@@ -1509,6 +1509,25 @@ class DemoTests(unittest.TestCase):
                 else:
                     self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:4]))
 
+    def test_wide_sky_shader_columns(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        lookup = {l.name: l for l in lumps}
+        palette = lookup["PLAYPALS"].read()[:768]
+        info = metadata(lumps)
+        # Mirror sky.frag across one turn. Check every layer before
+        # compositing so holes and occluded scenery are covered too.
+        samples = [4*((x*205) % 256) for x in range(1280)]
+        for m in ("MAP04", "MAP05", "MAP61", "MAP65"):
+            name = info[m]["sky"].upper()
+            with mock.patch("srb32x.art._wide_sky_rows", wraps=_wide_sky_rows) as convert:
+                layers = list(sky_layers(lookup, name, palette, info[m]))
+            self.assertEqual(convert.call_count, len(layers)-1)
+            self.assertGreater(convert.call_count, 0)
+            for call, (_, _, rows) in zip(convert.call_args_list, layers[1:]):
+                for source, row in zip(call.args[0], rows):
+                    self.assertEqual(len(source), 256)
+                    self.assertEqual([row[x] for x in samples], (source[160:]+source[:160])*5)
+
     def test_techno_hill_sky_structures(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         lookup = {l.name: l for l in lumps}
