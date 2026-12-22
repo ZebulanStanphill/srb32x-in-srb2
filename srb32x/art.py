@@ -312,6 +312,48 @@ def sky_mix(target, palette, contrast=0.07):
     return a, b, count
 
 
+def _wide_sky_rows(rows):
+    """Fit five repeats of a 256-pixel H40 plane into one 1024-column turn."""
+    # Keep the first sample of each group fixed for alignment and shader
+    # probes. Pick a consistent cut through a layer so uprights stay straight.
+    # Prefer losing repeated pixels to losing one-pixel details or gaps.
+    if not rows:
+        return []
+    width = len(rows[0])
+    costs = []
+    for x in range(width):
+        thin = gaps = edges = 0
+        for row in rows:
+            left, pixel, right = row[x-1], row[x], row[(x+1) % width]
+            if left != pixel != right:
+                if pixel is None:
+                    gaps += 1
+                else:
+                    thin += 1
+            edges += left != pixel or pixel != right
+        costs.append((thin, gaps, edges))
+
+    result = [[] for _ in rows]
+    for start in range(160, 160+1280, 5):
+        group = [(start+i) % width for i in range(6)]
+        order = sorted(range(4, 0, -1), key=lambda i: costs[group[i]])
+        for row, dest in zip(rows, result):
+            # A cut through empty sky may hit a light or wire farther
+            # down. Move it to a repeated pixel on that row if possible.
+            cut = order[0]
+            for i in order:
+                pixel = row[group[i]]
+                if pixel == row[group[i-1]] or pixel == row[group[i+1]]:
+                    cut = i
+                    break
+                if pixel is None:
+                    cut = i
+            for i in range(5):
+                if i != cut:
+                    dest.append(row[group[i]])
+    return result
+
+
 def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
     """Yield (vertical rate, top row at eye Z zero, RGB rows) back to front.
 
@@ -401,14 +443,17 @@ def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
                         if pixel:
                             shade = dark if shadow and not attr & 0x8000 else md_colors
                             row[tx*8+j] = shade[((attr >> 9) & 16)+pixel]
-                rows.append([row[x % len(row)] for x in columns])
+                rows.append(row if h40 else [row[x % len(row)] for x in columns])
             # In v0.2a only THZ1's back plane splits. Its faster lower
             # section starts at the break (src-md/crt0.s, HINT setup).
             if split < len(rows):
-                yield md[16+2*i], origin-start, rows[:split] + [[None]*1024]
-                yield md[17+2*i], origin-lower+split, rows[split:]
+                upper, lower_rows = rows[:split], rows[split:]
+                if h40:
+                    upper, lower_rows = _wide_sky_rows(upper), _wide_sky_rows(lower_rows)
+                yield md[16+2*i], origin-start, upper + [[None]*1024]
+                yield md[17+2*i], origin-lower+split, lower_rows
             else:
-                yield md[16+2*i], origin-start, rows
+                yield md[16+2*i], origin-start, _wide_sky_rows(rows) if h40 else rows
     else:
         yield 0, 0, [[colors[int(info["skytopcolor"])]]*1024]
 

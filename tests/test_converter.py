@@ -14,8 +14,8 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
-from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, castle_tiles, flat_rows, gradient, overlay, patch, player_frame, png,
-                        png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
+from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, _wide_sky_rows, castle_tiles, flat_rows, gradient, overlay, patch,
+                        player_frame, png, png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
@@ -856,6 +856,24 @@ map "MAP60" "Special Stage 1"
         self.assertEqual([render(z) for z in heights], expected)
         self.assertEqual([len(rows) for _, _, rows in layers], [6, 7, 1022])
 
+    def test_wide_sky_alignment(self):
+        # A turn starts 160 source pixels into the plane. Pin every fifth
+        # source pixel, including the first one after the texture wraps.
+        row = list(range(256))
+        panorama, = _wide_sky_rows([row])
+        self.assertEqual(len(panorama), 1024)
+        self.assertEqual(panorama[::4], [(160 + 5*i) % 256 for i in range(256)])
+        # Exercise every position of a one-pixel mast within a five-column
+        # group, including the seam. A crossbar must not break the mast.
+        mast = [None]*256
+        mast[159] = 1
+        bar = mast.copy()
+        bar[157:162] = [1]*5
+        top, middle, bottom = _wide_sky_rows([mast, bar, mast])
+        self.assertEqual(top.count(1), 5)
+        self.assertEqual(top, bottom)
+        self.assertTrue(all(middle[x] for x, pixel in enumerate(top) if pixel))
+
     def test_sky_alignment(self):
         # At angle zero the center samples column 128. Put a single
         # pixel there one line above the console's waterline.
@@ -1490,6 +1508,25 @@ class DemoTests(unittest.TestCase):
                     self.assertEqual({encode(row[0]) for row in rows}, {128, 130, 132})
                 else:
                     self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:4]))
+
+    def test_techno_hill_sky_structures(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        lookup = {l.name: l for l in lumps}
+        palette = lookup["PLAYPALS"].read()[:768]
+        info = metadata(lumps)
+        _, _, (_, _, hills), (_, _, towers) = sky_layers(lookup, "SKY21", palette, info["MAP04"])
+        # Each of the five repeats needs the rear antenna and both front
+        # uprights, including the rows where their crossbars meet.
+        for rows, start, end, count in ((hills, 0, 20, 5), (towers, 264, 280, 5),
+                                        (towers, 267, 280, 10)):
+            columns = [x for x, pixel in enumerate(rows[start]) if pixel]
+            self.assertEqual(len(columns), count)
+            for x in columns:
+                self.assertTrue(all(row[x] for row in rows[start:end]), (start, x))
+
+        _, _, (_, _, city) = sky_layers(lookup, "SKY22", palette, info["MAP05"])
+        for y in (306, 315, 318):
+            self.assertEqual(city[y].count(b"\xff\x00\x00"), 5)
 
     def test_techno_hill_sky_colors(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
