@@ -240,7 +240,11 @@ For dithered skies, the converter checks the hue and brightness of each dot as w
 
 Special Stage 5 has three solid sky colors and 14 Genesis scenery colors. Special Stage 6 has a 43-color gradient and 13 scenery colors. Special Stage 3 uses a bitmap whose colors already fit the game palette.
 
-The shader recognizes [16-bit and 32-bit textures](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/sdl/ogl_sdl.c#L164). The visible range changes with camera height and viewing angle. The effect requires custom shaders, the sky dome, nearest filtering and palette rendering off.
+The shader recognizes [16-bit and 32-bit textures](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/sdl/ogl_sdl.c#L164). The visible range changes with camera height and viewing angle. The effect requires custom shaders, the sky dome and nearest filtering.
+
+With palette rendering on, SRB2 [applies a final palette lookup](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/sdl/i_video.c#L1302-L1311) to a copy of the screen. The copy contains only RGB, so the sky shader marks recognized sky colors by changing each channel by at most three levels out of 255. The palette shader restores a shade only if that pixel and its horizontal and vertical neighbors in the same 2×2 block have the expected pattern. Other pixels use SRB2’s normal lookup. Both shaders check the active palette so screen flashes cover the sky too.
+
+Blending, distortion and edges that break the pattern can leave some sky pixels in the game palette. An unrelated graphic could reproduce the pattern by coincidence. Other add-ons can replace either shader globally. The [compatibility option](README.md#automatic-opengl-sky-colors) leaves the palette shader slot free.
 
 [SRB2’s sky dome](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/hardware/hw_main.c#L4986-L5023) maps each half of the sky to exactly one texture height and repeats it, and scales 1024-pixel skies past its OpenGL far clipping plane, leaving a black zenith cap and bottom-color wrap overhead. With custom shaders on, the sky shader scales the converted dome inside the far plane and holds the top color overhead and the bottom color underfoot. It recognizes the converted skies by their solid top and bottom bands, which none of SRB2’s own skies has in all eight probe columns, so those keep SRB2’s mapping. Without custom shaders, the wrap and far clipping remain in OpenGL.
 

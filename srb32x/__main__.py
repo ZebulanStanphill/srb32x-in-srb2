@@ -217,7 +217,7 @@ def header(name, fields):
     return f"Level {slot}\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
 
 
-def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
+def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     stages = maps(lumps)
     info = metadata(lumps)
     if set(stages) != SLOTS.keys() or info.keys() != SLOTS.keys():
@@ -293,7 +293,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC):
     files["SOC/32X.soc"] = "\n".join([MAINCFG, UNLOCKS] + [header(k, info[k]) for k in SLOTS] + [credits]).encode()
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
-    build_skies(lookup, palette, files, stages, info, SLOTS)
+    build_skies(lookup, palette, files, stages, info, SLOTS, palette_sky=palette_sky)
     audio(lumps, files, music_codec)
     # Castle Eggman 1, reached only with six emeralds, keeps its song
     # hidden in the Sound Test until it is beaten.
@@ -371,6 +371,8 @@ def main():
                         help="directory for the generated add-ons (default: %(default)s)")
     parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
                         help="music encoding (default: %(default)s for cross-platform playback)")
+    parser.add_argument("--no-palette-sky", action="store_true",
+                        help="leave PalettePostprocess free for other add-ons and use dithered skies in palette mode")
     parser.add_argument("--engine", type=Path,
                         help="SRB2 2.2.15 executable to photograph the special stages for level select")
     parser.add_argument("--engine-data", type=Path,
@@ -404,7 +406,7 @@ def main():
         levels_path = args.output / LEVEL_PACKS[args.music_codec]
         character_path = args.output / CHARACTER_PACK
         check_tools(args.music_codec)
-        files, character, warnings = build(lumps, args.music_codec)
+        files, character, warnings = build(lumps, args.music_codec, palette_sky=not args.no_palette_sky)
         if args.engine:
             # The ROM has no special-stage pictures. Photograph a draft of
             # the level pack with stock Sonic.

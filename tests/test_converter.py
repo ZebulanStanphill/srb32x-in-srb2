@@ -229,10 +229,22 @@ class CodecTests(unittest.TestCase):
         tables = {k: table for k in ("SKY1C1", "SKY21C1", "SKY22C1", "SKY4C1", "SKY5C1", "SKY6C1")}
         tables.update({f"SKY{i}P1": bytes(64) for i in (1, 4, 5, 6)})
         tables["PLAYPALS"] = bytes(768)
-        files = shaders({k: Lump(k, len(v), False, memoryview(v)) for k, v in tables.items()})
+        lookup = {k: Lump(k, len(v), False, memoryview(v)) for k, v in tables.items()}
+        files = shaders(lookup)
         for stage, key in (("VERTEX", "X32V"), ("FRAGMENT", "X32F")):
             self.assertIn(f"GLSL {stage}\nSky = {key}\n".encode(), files["SHADERS"])
             self.assertTrue(files["Shaders/sh_"+key].startswith(b"#version 120"))
+            post = "X32P"+key[-1]
+            self.assertIn(f"GLSL {stage}\nPalettePostprocess = {post}\n".encode(), files["SHADERS"])
+            self.assertTrue(files["Shaders/sh_"+post].startswith(b"#version 120"))
+            for shader in (key, post):
+                self.assertNotIn(b"// SKY_", files["Shaders/sh_"+shader])
+        # The postprocess target is global. The compatibility build must
+        # neither claim that slot nor emit tags into somebody else's pass.
+        fallback = shaders(lookup, palette_sky=False)
+        self.assertEqual(set(fallback), {"SHADERS", "Shaders/sh_X32V", "Shaders/sh_X32F"})
+        self.assertNotIn(b"PalettePostprocess", fallback["SHADERS"])
+        self.assertIn(b"bool normalPalette() { return false; }", fallback["Shaders/sh_X32V"])
         fragment = files["Shaders/sh_X32F"]
         self.assertIn(b"vec3 sky4(float y, float flash)", fragment)
         self.assertIn(b"vec3 sky21(float y)", fragment)
@@ -1508,6 +1520,45 @@ class DemoTests(unittest.TestCase):
                     self.assertEqual({encode(row[0]) for row in rows}, {128, 130, 132})
                 else:
                     self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:4]))
+
+    def test_palette_sky_marks(self):
+        lookup = {l.name: l for l in load(Path(os.environ["SRB32X_INPUT"]))}
+        # Mirror sky_mark.glsl. Test every position in a fragment quad,
+        # including the clamped ends at black and white.
+        def mark(color, x, y):
+            offset = (1+x, 1+2*y, 3-2*x)
+            return bytes(min(251, max(0, v-2))+d for v, d in zip(color, offset))
+
+        def restore(pixel, x, y):
+            for n in (31, 14):
+                shade = bytes(((v*n+127)//255)*255//n for v in pixel)
+                if mark(shade, x, y) == pixel:
+                    return shade
+
+        # PLAYPALS permutes three entries but contains the same colors as
+        # PLAYPAL. Check full precision and the reduced OpenGL formats.
+        palette = lookup["PLAYPALS"].read()[:768]
+        stock = {palette[i:i+3] for i in range(0, 768, 3)}
+        for rgb in stock.copy():
+            for bits in ((5, 5, 5), (5, 6, 5)):
+                for bias in (0, 0.5):
+                    stock.add(bytes(int((v >> (8-b))*255/((1 << b)-1)+bias) for v, b in zip(rgb, bits)))
+
+        colors = set()
+        for n in (1, 4, 5, 6, 21, 22):
+            name = f"SKY{n}"
+            colors.update(sky_tiles(lookup, name))
+            for flash in (0, 9, 19, 15, 31) if n == 4 else (0,):
+                colors.update(gradient(lookup[name+"C1"].read(), flash))
+        for shadow in (True, False):
+            colors.update(castle_tiles(lookup, shadow))
+        for x, y in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            for rgb in stock:
+                self.assertIsNone(restore(rgb, x, y), (rgb, x, y))
+            for rgb in colors:
+                tagged = mark(rgb, x, y)
+                self.assertEqual(restore(tagged, x, y), rgb)
+                self.assertLessEqual(max(abs(a-b) for a, b in zip(rgb, tagged)), 3)
 
     def test_wide_sky_shader_columns(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))

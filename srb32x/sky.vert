@@ -1,8 +1,11 @@
 #version 120
 // SRB32X v0.2a, 1024-line sky composites.
 // Probe the existing texture in the vertex shader to find the scroll offset.
-// Use the stock path if the sky does not match or the palette pass is on.
+// Use the stock path if the sky does not match or the palette is tinted.
 uniform sampler2D tex;
+#ifdef SRB2_PALETTE_RENDERING
+// SKY_PALETTE
+#endif
 varying vec2 plan;
 vec3 sampleSky(float x, float y) {
     return texture2DLod(tex, (vec2(x,y)+0.5)/1024.0, 0.0).rgb * 255.0;
@@ -104,7 +107,9 @@ void main() {
     gl_TexCoord[0] = t;
     gl_ClipVertex = gl_ModelViewMatrix * pos;
     plan = vec2(0.0);
-#ifndef SRB2_PALETTE_RENDERING
+#ifdef SRB2_PALETTE_RENDERING
+    if (!x32 || !normalPalette()) return;
+#endif
     vec3 start = sampleSky(1.0,176.0);
     if (matches(start, vec3(72.0,0.0,159.0))) {
         // The first bright cloud after the gap tracks SKY21's copper ramp.
@@ -162,5 +167,4 @@ void main() {
     } else if (x32) {
         plan = castlePlan(start);
     }
-#endif
 }

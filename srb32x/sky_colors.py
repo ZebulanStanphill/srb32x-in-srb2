@@ -62,14 +62,29 @@ def castle(lookup):
     return "\n".join(lines)
 
 
-def shaders(lookup):
+def shaders(lookup, palette_sky=True):
     ramps = "\n".join(ramp(n, lookup[f"SKY{n}C1"].read()) for n in (1, 21, 22, 4, 6))
     ramps += "\n" + castle(lookup)
     ramps += "\n" + "\n".join(scenery(lookup, n) for n in (1, 5, 6))
     here = Path(__file__).parent
-    fragment = (here/"sky.frag").read_bytes().replace(b"// GENERATED_RAMPS", ramps.encode())
-    return {
-        "SHADERS": b"GLSL VERTEX\nSky = X32V\nGLSL FRAGMENT\nSky = X32F\n",
-        "Shaders/sh_X32V": (here/"sky.vert").read_bytes(),
-        "Shaders/sh_X32F": fragment,
-    }
+    guard = ((here/"sky_palette.glsl").read_bytes() if palette_sky else
+             b"bool normalPalette() { return false; }")
+    marker = (here/"sky_mark.glsl").read_bytes()
+
+    def vertex(name):
+        return (here/name).read_bytes().replace(b"// SKY_PALETTE", guard)
+
+    def fragment(name):
+        return ((here/name).read_bytes()
+                .replace(b"// GENERATED_RAMPS", ramps.encode())
+                .replace(b"// SKY_MARK", marker))
+
+    files = {"Shaders/sh_X32V": vertex("sky.vert"), "Shaders/sh_X32F": fragment("sky.frag")}
+    stages = ["GLSL VERTEX", "Sky = X32V", "GLSL FRAGMENT", "Sky = X32F"]
+    if palette_sky:
+        stages.extend(["GLSL VERTEX", "PalettePostprocess = X32PV",
+                       "GLSL FRAGMENT", "PalettePostprocess = X32PF"])
+        files["Shaders/sh_X32PV"] = vertex("palette.vert")
+        files["Shaders/sh_X32PF"] = fragment("palette.frag")
+    files["SHADERS"] = ("\n".join(stages)+"\n").encode()
+    return files

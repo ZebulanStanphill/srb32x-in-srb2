@@ -278,10 +278,16 @@ Look for five numbered `32X renderer` messages alternating between Software and 
 
 ### OpenGL sky colors
 
-For the OpenGL test, use ordinary Sonic in chase view and a disposable home directory. The test fixes the camera and logs the renderer settings. Compare screenshots before and after toggling palette rendering. The gradients should switch between smooth and dithered while the clouds and scenery stay in place. Repeat with MAPX5 for the second act.
+For the OpenGL test, use ordinary Sonic in chase view and a disposable home directory. The test fixes the camera and logs the renderer settings. Compare screenshots before and after toggling palette rendering. The gradients should stay smooth and the clouds and scenery should stay in place. With a `--no-palette-sky` build, the middle screenshot should instead show the dithered fallback. Repeat with MAPX5 for the second act.
 
 ```sh
 srb2 -opengl -file tests/sky_colors.lua build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 +cheats on +skin sonic +showhud Off +con_hudtime 0 +gr_shaders On +gr_skydome On +gr_filtermode Nearest +gr_paletterendering Off +map MAPX4 +wait 205 +screenshot +wait 8 +gr_paletterendering On +wait 35 +screenshot +wait 8 +gr_paletterendering Off +wait 35 +screenshot +wait 8 +quit
+```
+
+For a palette compatibility check, load `tests/palette_sky.lua` after the level pack. It captures a vanilla sky, both Techno Hill skies and two flashes over the same view. Run with each palette depth (16 and 24) and compare with a `--no-palette-sky` build. The vanilla sky, flashes, opaque color grid and walls should match exactly. The translucent grid below the opaque one should contain only colors from the opaque grid, even over a high-color sky.
+
+```sh
+srb2 -opengl -file build/SL_SRB32X.pk3 tests/palette_sky.lua +cheats on +showhud 1 +con_hudtime 0 +gr_shaders On +gr_skydome On +gr_filtermode Nearest +gr_paletterendering On +gr_palettedepth 24 +map MAPX4
 ```
 
 ### Gameplay, graphics and audio

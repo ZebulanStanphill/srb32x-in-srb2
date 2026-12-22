@@ -4,6 +4,9 @@ uniform vec4 poly_color;
 varying vec2 plan;
 // BGR555 ramp segments and Genesis scenery palettes.
 // GENERATED_RAMPS
+#ifdef SRB2_PALETTE_RENDERING
+// SKY_MARK
+#endif
 void main() {
     vec2 uv = gl_TexCoord[0].st;
     // Wide skies repeat a 256-column plane five times per turn. The
@@ -42,4 +45,14 @@ void main() {
         c.rgb = castle(rgb5,y,floor(plan.x+0.5)-3.0);
     }
     gl_FragColor = c * gl_Color * poly_color;
+#ifdef SRB2_PALETTE_RENDERING
+    if (abs(plan.x) > 0.5) {
+        // Include the paletted parts of the scenery so their edges do
+        // not break the signature on adjacent gradient pixels.
+        vec3 bytes = floor(gl_FragColor.rgb*255.+0.5);
+        if (!all(equal(skyShade(bytes,14.),bytes)))
+            bytes = skyShade(bytes,31.);
+        gl_FragColor.rgb = markSky(bytes,floor(gl_FragCoord.xy))/255.;
+    }
+#endif
 }

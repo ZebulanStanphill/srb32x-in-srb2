@@ -125,8 +125,8 @@ def _layers(files, name, layers, nearest, heights, seen, tiles=None):
     return width, patches
 
 
-def build_skies(lookup, palette, files, stages, info, slots):
-    files.update(shaders(lookup))
+def build_skies(lookup, palette, files, stages, info, slots, *, palette_sky=True):
+    files.update(shaders(lookup, palette_sky=palette_sky))
     # Stages sharing the same art and offsets also share the composites.
     groups = {}
     for name in slots:
