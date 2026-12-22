@@ -23,22 +23,29 @@ void main() {
     float y = floor(fract(uv.y)*1024.0) - floor(plan.y+0.5);
     vec3 p = c.rgb * 255.0;
     vec3 rgb5 = floor((p+0.01)/8.0);
+    // Mars_UploadPalette truncates each 32X bitmap channel to five bits.
+    vec3 bitmap = floor(rgb5*255./31.+0.0001)/255.;
     // A few gradient colors are also used in the tile planes. The
     // vertical extents disambiguate them across the v0.2a scroll range.
     if (abs(plan.x-1.0) < 0.1) {
         bool cloud = y < 500.0 && p.g > 125.0 && p.r > 254.0;
         bool hill = all(equal(rgb5,vec3(22.0,10.0,10.0))) || all(equal(rgb5,vec3(17.0,5.0,0.0)));
-        if (!cloud && !hill) c.rgb = sky21(max(0.0,y-206.0));
+        vec3 sky = sky21(max(0.0,y-206.0));
+        c.rgb = cloud || hill ? tiles21(rgb5,sky) : sky;
     } else if (abs(plan.x-2.0) < 0.1) {
         bool front = p.b < 80.0 || (y >= 466.0 && rgb5.b == 18.0);
-        if (!front) c.rgb = sky22(max(0.0,y-174.0));
+        vec3 sky = sky22(max(0.0,y-174.0));
+        c.rgb = front ? tiles22(rgb5,sky) : sky;
     } else if (abs(plan.x+1.) < 0.1) {
-        // Greenflower's clouds start at 232. The hills and bitmap
-        // below them have no blue channel above 200.
+        // Hills and clouds share rows 232..283 with the bitmap.
+        // Below them, the water reuses some of the same palette slots.
         if (y < 232.) c.rgb = sky1(max(0.,y));
-        else if (y < 284. && p.b > 200.) c.rgb = tiles1(rgb5,sky1(y));
+        else if (y < 284.) c.rgb = tiles1(rgb5,p.b > 200. ? sky1(y) : bitmap);
+        else c.rgb = bitmap;
+    } else if (abs(plan.x+3.) < 0.1) {
+        c.rgb = bitmap;
     } else if (abs(plan.x+5.) < 0.1) {
-        c.rgb = tiles5(rgb5,c.rgb);
+        c.rgb = tiles5(rgb5,bitmap);
     } else if (abs(plan.x+6.) < 0.1) {
         c.rgb = tiles6(rgb5,sky6(max(0.,y)));
     } else if (plan.x > 2.5) {

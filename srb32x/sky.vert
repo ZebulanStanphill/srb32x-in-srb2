@@ -141,6 +141,11 @@ void main() {
                 break;
             }
         }
+    } else if (x32 && matches(start,vec3(7.))
+               && matches(sampleSky(0.,960.),vec3(0.,0.,63.))
+               && sharpEdge(vec2(0.,469.625),vec3(0.,0.,32.))) {
+        // Special Stage 3 is a fixed 32X bitmap starting at row 470.
+        plan = vec2(-3.,0.);
     } else if (x32 && matches(start,vec3(206.,250.,255.))
                && matches(sampleSky(0.,960.),vec3(121.,24.,0.))) {
         // Special Stage 5 uses three solid fills. Check filtering on

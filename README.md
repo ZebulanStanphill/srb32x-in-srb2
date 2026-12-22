@@ -80,11 +80,11 @@ For attract playback only, the converter supplements those inputs with player, c
 
 ## Automatic OpenGL sky colors
 
-The pack’s sky shader restores cartridge colors on the title screen, in Greenflower, Techno Hill and Castle Eggman, and in Special Stages 1, 2, 4, 5 and 6. It activates automatically in OpenGL with **Shaders** and **Sky dome** on and **Nearest** filtering. You can leave **Palette rendering** on for the rest of the scene. The pack leaves your preferences alone.
+The pack’s sky shader restores cartridge colors on the title screen, in Greenflower, Techno Hill and Castle Eggman, and in all six special stages. It activates automatically in OpenGL with **Shaders** and **Sky dome** on and **Nearest** filtering. You can leave **Palette rendering** on for the rest of the scene. The pack leaves your preferences alone.
 
 In Techno Hill and Special Stages 2 and 6, the shader restores all 320 source columns per quarter turn. It reads the original pixels from the five repeats of the scenery already in the sky texture. Software and the shader fallback keep the 256-column view.
 
-The shader reconstructs gradients from the cartridge’s scanline tables. Castle Eggman’s sunset uses 66 colors across the full gradient, with seven more shades for the distant hills and trees. The shader also reproduces the changes in color during lightning strikes. Software and the shader fallback use ordered dithering to approximate the gradients. Special Stage 5 keeps its three solid bands, and Special Stage 3 already uses the cartridge bitmap directly.
+The shader reads scenery colors from the cartridge’s Genesis palettes and reconstructs gradients from its scanline tables. Castle Eggman’s sunset uses 66 colors across the full gradient, with seven more shades for the distant hills and trees. The shader also reproduces the changes in color during lightning strikes. Software and the shader fallback use ordered dithering to approximate the gradients. Special Stage 5 keeps its three solid bands. Special Stage 3 uses the cartridge bitmap at the 32X’s original five bits per color channel.
 
 SRB2 uses one shader per target across all maps. If another add-on supplies `Sky` or `PalettePostprocess`, the last one loaded for that target wins. To leave `PalettePostprocess` entirely to SRB2 or another add-on, rebuild with `--no-palette-sky`. This keeps high-color skies when palette rendering is off and the dithered skies when it’s on.
 

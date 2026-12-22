@@ -227,7 +227,7 @@ class CodecTests(unittest.TestCase):
                  + struct.pack(">BBBhhhBB", 72, 0, 159, 243, 0, -538, 1, 1)
                  + struct.pack(">BBBhhhBBH", 88, 0, 120, 0, 1, 0, 2, 0, 31 << 10))
         tables = {k: table for k in ("SKY1C1", "SKY21C1", "SKY22C1", "SKY4C1", "SKY5C1", "SKY6C1")}
-        tables.update({f"SKY{i}P1": bytes(64) for i in (1, 4, 5, 6)})
+        tables.update({f"SKY{i}P1": bytes(64) for i in (1, 4, 5, 6, 21, 22)})
         tables["PLAYPALS"] = bytes(768)
         lookup = {k: Lump(k, len(v), False, memoryview(v)) for k, v in tables.items()}
         files = shaders(lookup)
@@ -249,6 +249,9 @@ class CodecTests(unittest.TestCase):
         self.assertIn(b"vec3 sky4(float y, float flash)", fragment)
         self.assertIn(b"vec3 sky21(float y)", fragment)
         self.assertIn(b"vec3 sky22(float y)", fragment)
+        for number in (1, 21, 22, 5, 6):
+            self.assertIn(f"vec3 tiles{number}(".encode(), fragment)
+            self.assertIn(f"tiles{number}(rgb5,".encode(), fragment)
         self.assertIn(b"floor((y-0.)/2.)*vec3(243.,0.,-538.)", fragment)
         self.assertIn(b"else if(y < 7.)", fragment)
         self.assertIn(b"else return vec3(0.,0.,255.)", fragment)
@@ -1520,6 +1523,61 @@ class DemoTests(unittest.TestCase):
                     self.assertEqual({encode(row[0]) for row in rows}, {128, 130, 132})
                 else:
                     self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:4]))
+
+    def test_sky_scenery_colors(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        lookup = {l.name: l for l in lumps}
+        palette = lookup["PLAYPALS"].read()[:768]
+        info = metadata(lumps)
+
+        def rgb5(rgb):
+            return tuple(v >> 3 for v in rgb)
+
+        for m in ("MAP01", "MAP30", "MAP60", "MAP04", "MAP05", "MAP61", "MAP62", "MAP64", "MAP65"):
+            name = info[m]["sky"].upper()
+            tiles = sky_tiles(lookup, name)
+            encode = _indices(palette, tiles)
+
+            def key(color):
+                index = encode(color) or 252  # White in PLAYPALS.
+                return rgb5(palette[3*index:3*index+3])
+
+            with self.subTest(map=m):
+                decoded = {key(c): c for c in tiles}
+                self.assertEqual(len(decoded), len(tiles))
+                (ramp_rate, origin, ramp), *planes = sky_layers(lookup, name, palette, info[m])
+                if name in lookup:
+                    # The foreground bitmap uses PLAYPALS directly. Its
+                    # colors must survive both reduced texture precision
+                    # and any Genesis lookups on the same scanlines.
+                    _, start, rows = planes.pop()
+                    for y, row in enumerate(rows, start-origin):
+                        for color in set(row) - {None}:
+                            self.assertEqual(key(color), rgb5(color))
+                            if name != "SKY1" or y < 284:
+                                self.assertNotIn(key(color), decoded)
+                for _, _, rows in planes:
+                    for color in {c for row in rows for c in row if c}:
+                        self.assertEqual(decoded[key(color)], color)
+
+                # The ramp can reuse THZ cloud or hill colors outside
+                # their vertical range. Check the camera extremes too.
+                if name in ("SKY21", "SKY22"):
+                    def scenery(y, k):
+                        if name == "SKY21":
+                            return (y < 500 and k[1] >= 16 and k[0] == 31) or k in ((22, 10, 10), (17, 5, 0))
+                        return k[2] < 10 or (y >= 466 and k[2] == 18)
+
+                    for y, row in enumerate(ramp, origin):
+                        for k in set(map(key, row[:4])) & decoded.keys():
+                            self.assertFalse(scenery(y, k))
+                    heights = (-8*32, 140*32) if name == "SKY21" else (-3*128, 32*128)
+                    for rate, top, rows in planes:
+                        for y, row in enumerate(rows, top):
+                            for k in map(key, set(row) - {None}):
+                                for z in heights:
+                                    offset = z//(1 << (16-rate)) - z//(1 << (16-ramp_rate))
+                                    self.assertTrue(scenery(y+offset, k))
 
     def test_palette_sky_marks(self):
         lookup = {l.name: l for l in load(Path(os.environ["SRB32X_INPUT"]))}

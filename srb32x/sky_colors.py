@@ -2,7 +2,7 @@
 from pathlib import Path
 from struct import unpack_from
 
-from .art import castle_tiles, gradient, sky_tiles
+from .art import SKY_TILES, castle_tiles, gradient, sky_tiles
 
 
 def ramp(number, data):
@@ -41,9 +41,9 @@ def decode(palette, tiles):
                + "return vec3(%d.,%d.,%d.)/255.;" % tuple(rgb))
 
 
-def scenery(lookup, number):
-    tiles = sky_tiles(lookup, "SKY"+str(number))
-    lines = [f"vec3 tiles{number}(vec3 rgb5, vec3 background) {{"]
+def scenery(lookup, name):
+    tiles = sky_tiles(lookup, name)
+    lines = [f"vec3 tiles{name[3:]}(vec3 rgb5, vec3 background) {{"]
     lines.extend(decode(lookup["PLAYPALS"].read(), tiles))
     lines.extend(["return background;", "}"])
     return "\n".join(lines)
@@ -65,7 +65,7 @@ def castle(lookup):
 def shaders(lookup, palette_sky=True):
     ramps = "\n".join(ramp(n, lookup[f"SKY{n}C1"].read()) for n in (1, 21, 22, 4, 6))
     ramps += "\n" + castle(lookup)
-    ramps += "\n" + "\n".join(scenery(lookup, n) for n in (1, 5, 6))
+    ramps += "\n" + "\n".join(scenery(lookup, name) for name in SKY_TILES)
     here = Path(__file__).parent
     guard = ((here/"sky_palette.glsl").read_bytes() if palette_sky else
              b"bool normalPalette() { return false; }")

@@ -208,10 +208,15 @@ BAYER = (
     (0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5),
 )
 
-# Map the visible Genesis palette slots to distinct SRB2 colors. In
-# Greenflower only the clouds overlap the blue gradient's palette.
+# Map each visible Genesis shade to an SRB2 color the shader can identify
+# even in RGB5_A1. Greenflower's bitmap uses greens 126 and 127 on the
+# same rows as the hills, so keep those two indices free.
 SKY_TILES = {
-    "SKY1": {2: 132, 3: 131, 4: 129, 5: 120, 6: 128, 7: 0},
+    "SKY1": {2: 132, 3: 131, 4: 129, 5: 120, 6: 128, 7: 0,
+             17: 108, 18: 143, 19: 125, 20: 26, 21: 239, 22: 47, 23: 22, 24: 46,
+             25: 237, 26: 17, 27: 44, 28: 79, 29: 61, 30: 229, 31: 60},
+    "SKY21": {1: 61, 2: 53, 3: 50, 4: 80, 18: 214},
+    "SKY22": {1: 156, 17: 31, 18: 44, 19: 70, 20: 26, 21: 61, 22: 69, 23: 35, 24: 73},
     "SKY5": {1: 134, 2: 131, 3: 133, 4: 148, 5: 147, 6: 170, 7: 146, 8: 129,
              9: 144, 17: 214, 18: 34, 19: 212, 20: 221, 21: 218},
     "SKY6": {1: 46, 2: 44, 3: 42, 4: 40, 5: 37, 6: 35, 7: 54, 8: 53, 9: 195,
@@ -383,9 +388,12 @@ def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
         reserved = set(SKY_TILES.get(name, {}).values())
         if 0 in reserved:
             reserved.add(252)  # White moves from 252 to 0 in the native palette.
+        # Techno Hill can reuse cloud and distant hill indices on other
+        # scanlines. Keep those colors available for the dithered fallback.
         if name == "SKY21":
-            # sky.frag identifies the two hill shades by color at any height.
-            reserved.update((61, 214))
+            reserved = {61, 214}
+        if name == "SKY22":
+            reserved.clear()
         if name == "SKY4":
             reserved.update(CASTLE_TILES[True], CASTLE_TILES[False])
         available = tuple(colors[1:])

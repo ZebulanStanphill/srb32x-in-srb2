@@ -234,11 +234,13 @@ Techno Hill Acts 1 and 2, Castle Eggman Act 1 and Special Stages 2, 4, 5 and 6 u
 
 #### [Automatic OpenGL sky colors](README.md#automatic-opengl-sky-colors)
 
-The bundled shader reconstructs the gradients from the cartridge’s scanline tables. Greenflower, the title and Special Stage 1 share a 35-color gradient and six cloud shades at three different horizon heights. Techno Hill has 99-color and 40-color gradients, including the Act 1 sky in Special Stage 2. Castle Eggman and Special Stage 4 share a 66-color sunset and seven scenery colors. The shader follows all four lightning steps in Castle Eggman.
+The bundled shader reconstructs the gradients from the cartridge’s scanline tables. Greenflower, the title and Special Stage 1 share a 35-color gradient, six cloud shades and 15 hill colors at three different horizon heights. Techno Hill has 99-color and 40-color gradients with five and nine scenery shades respectively. Special Stage 2 shares the Act 1 sky. Castle Eggman and Special Stage 4 share a 66-color sunset and seven scenery colors. The shader follows all four lightning steps in Castle Eggman.
 
 For dithered skies, the converter checks the hue and brightness of each dot as well as the average color of the blend. This reduces isolated dark and bright specks in gradients while preserving details such as the red tower lights in Techno Hill Act 2.
 
-Special Stage 5 has three solid sky colors and 14 Genesis scenery colors. Special Stage 6 has a 43-color gradient and 13 scenery colors. Special Stage 3 uses a bitmap whose colors already fit the game palette.
+Special Stage 5 has three solid sky colors and 14 Genesis scenery colors. Special Stage 6 has a 43-color gradient and 13 scenery colors. Special Stage 3 uses a 32X bitmap. The shader reproduces the [cartridge’s five-bit color channels](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marshw.c#L149-L175) for bitmap layers, including those in Greenflower and Special Stage 5.
+
+The converter gives each Genesis shade a distinct SRB2 palette entry so the shader can recover the original color. In Greenflower, the hills use two alternate greens to distinguish them from the bitmap on the same rows. Those two greens also appear in the software and dithered fallback views.
 
 The shader recognizes [16-bit and 32-bit textures](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/sdl/ogl_sdl.c#L164). The visible range changes with camera height and viewing angle. The effect requires custom shaders, the sky dome and nearest filtering.
 
