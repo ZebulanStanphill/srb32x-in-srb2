@@ -236,7 +236,7 @@ Techno Hill Acts 1 and 2, Castle Eggman Act 1 and Special Stages 2, 4, 5 and 6 u
 
 The bundled shader reconstructs the gradients from the cartridge’s scanline tables. Greenflower, the title and Special Stage 1 share a 35-color gradient and six cloud shades at three different horizon heights. Techno Hill has 99-color and 40-color gradients, including the Act 1 sky in Special Stage 2. Castle Eggman and Special Stage 4 share a 66-color sunset and seven scenery colors. The shader follows all four lightning steps in Castle Eggman.
 
-For dithered skies, the converter checks the hue of each dot as well as the average color of the blend. This helps keep stray colors out of gradients while preserving details such as the red tower lights in Techno Hill Act 2.
+For dithered skies, the converter checks the hue and brightness of each dot as well as the average color of the blend. This reduces isolated dark and bright specks in gradients while preserving details such as the red tower lights in Techno Hill Act 2.
 
 Special Stage 5 has three solid sky colors and 14 Genesis scenery colors. Special Stage 6 has a 43-color gradient and 13 scenery colors. Special Stage 3 uses a bitmap whose colors already fit the game palette.
 

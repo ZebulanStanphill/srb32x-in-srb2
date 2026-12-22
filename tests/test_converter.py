@@ -197,6 +197,19 @@ def png_row(chunks, y):
 
 
 class CodecTests(unittest.TestCase):
+    def test_sky_mix_rejects_brightness_outliers(self):
+        # A sparse dot can match the sunset's hue yet stand out sharply.
+        red = bytes((255, 63, 63))
+        for target, stray in ((57, 0), (69, 127)):
+            with self.subTest(target=target):
+                color = bytes((255, target, target))
+                other = bytes((255, stray, stray))
+                self.assertEqual(sky_mix(color, (red, other)), (red, red, 0))
+
+        # Keep useful intermediate shades when the dots are close in luma.
+        lighter = bytes((255, 79, 79))
+        self.assertEqual(sky_mix(bytes((255, 67, 67)), (red, lighter)), (red, lighter, 4))
+
     def test_sky_mix_rejects_stray_hues(self):
         # Rotate the Techno Hill example through all three primaries.
         for shift in range(3):

@@ -266,6 +266,17 @@ def sky_hue_penalty(color, target):
     return 0.01 * max(0, error - 2*32**2)
 
 
+def sky_brightness_penalty(color, target, contrast):
+    """Discourage individual dots much lighter or darker than the scanline."""
+    # Approximate luma with 30/60/10 weights. Allow neighboring shades
+    # to blend freely, then penalize more distant dots. Techno Hill's
+    # lower contrast weight leaves more room for its saturated colors.
+    r, g, b = (v-t for v, t in zip(color, target))
+    gap = abs(3*r + 6*g + b) / 10
+    weight, allowance = (0.25, 10) if contrast < 0.1 else (0.4, 12)
+    return weight * max(0, gap - allowance)**2
+
+
 @lru_cache(maxsize=512)
 def sky_mix(target, palette, contrast=0.07):
     """Approximate a copper scanline with a low-contrast pair of game colors."""
@@ -273,7 +284,8 @@ def sky_mix(target, palette, contrast=0.07):
         return sum((v-t)**2 for v, t in zip(color, target))
 
     near = sorted(palette, key=distance)[:12]
-    penalties = {c: sky_hue_penalty(c, target) for c in near}
+    penalties = {c: sky_hue_penalty(c, target) + sky_brightness_penalty(c, target, contrast)
+                 for c in near}
     best = distance(near[0])
     a, b, count = near[0], near[0], 0
     for i, first in enumerate(near):
@@ -288,9 +300,10 @@ def sky_mix(target, palette, contrast=0.07):
             if not 0 < n < 16:
                 continue
             error = distance([a+d*n/16 for a, d in zip(first, vec)])
-            score = error + contrast*length*n*(16-n)/256
-            # Even one off-hue dot in a 4x4 block can stand out. Charge
-            # each endpoint independently of its share of the blend.
+            # Reduce the general RGB contrast weight now that luma is
+            # scored separately. Keep the full cost of a stray dot even
+            # when it occupies just one pixel of the 4x4 block.
+            score = error + 0.75*contrast*length*n*(16-n)/256
             score += penalties[first] + penalties[second]
             if score < best:
                 best, a, b, count = score, first, second, n
