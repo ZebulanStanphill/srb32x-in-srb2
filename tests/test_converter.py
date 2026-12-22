@@ -197,6 +197,17 @@ def png_row(chunks, y):
 
 
 class CodecTests(unittest.TestCase):
+    def test_sky_mix_rejects_stray_hues(self):
+        # Rotate the Techno Hill example through all three primaries.
+        for shift in range(3):
+            def rotate(*rgb):
+                return bytes(rgb[shift:] + rgb[:shift])
+
+            target, base = rotate(8, 8, 172), rotate(0, 0, 172)
+            stray, tint = rotate(72, 0, 159), rotate(32, 32, 172)
+            self.assertEqual(sky_mix(target, (base, stray)), (base, base, 0))
+            self.assertEqual(sky_mix(target, (base, tint)), (base, tint, 4))
+
     def test_sky_shader(self):
         # Two pairs of held scanlines, then a second segment and a blue tail.
         table = (bytes([0, 0, 1, 0, 0, 0, 0, 2, 0])
@@ -1466,6 +1477,22 @@ class DemoTests(unittest.TestCase):
                     self.assertEqual({encode(row[0]) for row in rows}, {128, 130, 132})
                 else:
                     self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:4]))
+
+    def test_techno_hill_sky_colors(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        lookup = {l.name: l for l in lumps}
+        palette = lookup["PLAYPALS"].read()[:768]
+        info = metadata(lumps)
+        # The full-color shader must not mistake gradient dots for hills.
+        _, _, rows = next(sky_layers(lookup, "SKY21", palette, info["MAP04"]))
+        for pixel in {c for row in rows for c in row}:
+            self.assertNotIn(tuple(v >> 3 for v in pixel), {(22, 10, 10), (17, 5, 0)})
+
+        _, _, rows = next(sky_layers(lookup, "SKY22", palette, info["MAP05"]))
+        # A good average can still leave isolated purple dots in the sky.
+        for r, g, b in {pixel for row in rows for pixel in row}:
+            self.assertEqual(r, g)
+            self.assertLess(r, b)
 
     def test_castle_sky(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))

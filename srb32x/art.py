@@ -249,6 +249,23 @@ def castle_tiles(lookup, shadow):
             for (word,), index in zip(words, CASTLE_TILES[shadow])}
 
 
+def sky_hue_penalty(color, target):
+    """Squared distance from the target hue, independent of brightness."""
+    def chroma(rgb):
+        r, g, b = rgb
+        return r-g, g-b, b-r
+
+    # Channel differences remove gray. Project onto the target hue ray
+    # so a paler shade is fine but the opposite hue still costs extra.
+    c, t = chroma(color), chroma(target)
+    dot = max(0, sum(x*y for x, y in zip(c, t)))
+    scale = dot / max(1, sum(y*y for y in t))
+    error = sum((x-scale*y)**2 for x, y in zip(c, t))
+    # Allow small hue shifts between neighboring palette shades. A
+    # 32-unit tint in one RGB channel affects two channel differences.
+    return 0.01 * max(0, error - 2*32**2)
+
+
 @lru_cache(maxsize=512)
 def sky_mix(target, palette, contrast=0.07):
     """Approximate a copper scanline with a low-contrast pair of game colors."""
@@ -256,6 +273,7 @@ def sky_mix(target, palette, contrast=0.07):
         return sum((v-t)**2 for v, t in zip(color, target))
 
     near = sorted(palette, key=distance)[:12]
+    penalties = {c: sky_hue_penalty(c, target) for c in near}
     best = distance(near[0])
     a, b, count = near[0], near[0], 0
     for i, first in enumerate(near):
@@ -271,6 +289,9 @@ def sky_mix(target, palette, contrast=0.07):
                 continue
             error = distance([a+d*n/16 for a, d in zip(first, vec)])
             score = error + contrast*length*n*(16-n)/256
+            # Even one off-hue dot in a 4x4 block can stand out. Charge
+            # each endpoint independently of its share of the blend.
+            score += penalties[first] + penalties[second]
             if score < best:
                 best, a, b, count = score, first, second, n
     if a > b:
@@ -306,6 +327,9 @@ def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
         reserved = set(SKY_TILES.get(name, {}).values())
         if 0 in reserved:
             reserved.add(252)  # White moves from 252 to 0 in the native palette.
+        if name == "SKY21":
+            # sky.frag identifies the two hill shades by color at any height.
+            reserved.update((61, 214))
         if name == "SKY4":
             reserved.update(CASTLE_TILES[True], CASTLE_TILES[False])
         available = tuple(colors[1:])
