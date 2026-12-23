@@ -128,7 +128,7 @@ TagOutlineColor = SKINCOLOR_YELLOW
 PlayerText = ^532X Sonic^0 is a bit slower, but jumps higher and can chain homing attacks in midair.
 
 ^5Ability:^0 Homing Attack
-Double jump near an enemy, monitor or spring. Press and hold Spin just before impact to keep more speed. This cancels lock-on until you land.
+Double jump near an enemy, monitor or spring. Press Spin before impact to cancel lock-on but preserve momentum.
 
 ^5Tip:^0 Hold Custom 1 to drive forward. Hold Spin while standing still to charge a spindash.
 #
