@@ -680,35 +680,40 @@ def catalog(lumps):
             for o in (unpack_from("<I", table, 4+i*4)[0] for i in range(count))}
 
 
-def sign_badge(face):
+def sign_badge(face, menu):
     """Add the box's red 32X mark to the shared portrait."""
     # SRB2 fills the transparent gaps with prefoppositecolor.
-    # Make room on the left. The vanilla sign frame starts eight
-    # pixels below the top of Sonic's quills.
-    rows = [bytearray(5)+row for row in face]
+    # M_DrawLoad draws the portrait over a 50-row zigzag panel.
+    # The in-world sign has a smaller rectangular opening.
+    left, top = (35, 48) if menu else (31, 44)
+    rows = [bytearray(2*left+int(menu)) for _ in range(top+4)]
+    for y, row in enumerate(face, top-44):
+        rows[y][left-25:left-25+len(row)] = row
+    # Lay out the lettering horizontally, then turn it counterclockwise
+    # like the box spine, with the 3 at the bottom and the X at the top.
     mark = (
-        "####. .###. ##..##",
-        "...## #..## ##..##",
-        "...## ...## .####.",
-        ".###. ..##. ..##..",
-        "...## .##.. .####.",
-        "...## ##... ##..##",
-        "####. ##### ##..##",
+        "..######.. ..######.. ####...####",
+        ".########. .########. .####.####.",
+        ".......##. ##.....### ..#######..",
+        "...#####.. ......###. ....###....",
+        "...######. ....####.. ...#####...",
+        ".......### ..####.... ..###.###..",
+        "#########. ########## .###...###.",
+        ".#######.. ########## ####...####",
     )
-    # Gold diagonal stripes warm the stock yellow without introducing
-    # orange speckles. Stay inside the vanilla sign's metal frame.
-    for y in range(9, 45):
-        for x in range(60):
-            if not rows[y][x] and (x+y) % 15 < 9:
+    # Follow the seven-row teeth on each side of the save slot.
+    for y in range(0 if menu else top-37, top+2 if menu else top):
+        inset = min(y % 7, 7-y % 7) if menu else 0
+        for x in range(inset, len(rows[y])-inset):
+            if not rows[y][x] and (x-left+y-top-2) % 15 < 6:
                 rows[y][x] = 65
-    for y in range(9):
-        for x in range(21-y//4):
-            rows[8+y][x] = 73 if (x+y) % 8 < 4 else 74
+    # Keep the shadow down and to the right in screen coordinates.
+    bottom = top-3
     for offset, color in ((1, 31), (0, 37)):
         for y, line in enumerate(mark):
             for x, dot in enumerate(line):
                 if dot == "#":
-                    rows[9+y+offset][x+offset] = color
+                    rows[bottom-x+offset][left-30+y+offset] = color
     return rows
 
 
@@ -771,7 +776,7 @@ def sprites(lumps, files, palette, patches):
     # signpost (SIGND0) by stripping the frame shared with SIGNA0 and the
     # board's solid-row background, shifted by the 29-unit height of SRB2's
     # signpost overlay (p_enemy.c A_SignPlayer) to match stock SIGNA0.
-    signd, (sx, sy) = patch(*patches["SIGND0"])
+    signd, _ = patch(*patches["SIGND0"])
     signa, _ = patch(*patches["SIGNA0"])
     bg = [[y == 0 or y >= 49 or x <= 6 or x >= 69 for x in range(len(signd[0]))]
           for y in range(len(signd))]
@@ -795,7 +800,8 @@ def sprites(lumps, files, palette, patches):
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     sign_face = [bytearray(0 if bg[y][x] else signd[y][x] for x in range(x0, x1+1))
                  for y in range(y0, y1+1)]
-    files["Skins/32X/SIGNA0.png"] = png(sign_badge(sign_face), palette, (sx-x0+2, sy-29-y0), True)
+    files["Skins/32X/SIGNA0.png"] = png(sign_badge(sign_face, True), palette, (35, 48), True)
+    files["Skins/32X/SIGNB0.png"] = png(sign_badge(sign_face, False), palette, (31, 44), True)
 
 
 def shared_sprites(files):

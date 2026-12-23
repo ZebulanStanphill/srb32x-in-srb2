@@ -11,6 +11,17 @@ local function act()
     return level and level.act()
 end
 
+-- Save Select draws SIGN frame A. Keep the smaller frame B on the
+-- vanilla sign, with the paper flag and height of S_PLAY_SIGN.
+freeslot("S_X32SIGN")
+states[S_X32SIGN] = {sprite=SPR_PLAY, frame=SPR2_SIGN|FF_PAPERSPRITE, tics=-1, var2=29}
+addHook("MobjThinker",function(mo)
+    if mo.state == S_PLAY_SIGN and mo.skin == "sonic32x" then
+        mo.state = S_X32SIGN
+        mo.frame = ($ & ~FF_FRAMEMASK)|B
+    end
+end,MT_OVERLAY)
+
 -- p_user.c P_PlayerRingBurst spills each ring in a random direction at
 -- 1 unit of momentum, or 1.5 past the sixteenth, which p_base.c:421
 -- moves twice each cartridge tick: 60 or 90 units a second. Rings rise at 4
