@@ -125,12 +125,12 @@ PicName = X32CHAR
 DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_RED
 TagOutlineColor = SKINCOLOR_YELLOW
-PlayerText = ^432X Sonic^0 is a bit slower, but jumps higher and can chain homing attacks in midair.
+PlayerText = ^532X Sonic^0 is a bit slower, but jumps higher and can chain homing attacks in midair.
 
-^4Ability:^0 Homing Attack
+^5Ability:^0 Homing Attack
 Double jump near an enemy, monitor or spring. Press and hold Spin just before impact to keep more speed. This cancels lock-on until you land.
 
-^4Tip:^0 Hold Custom 1 to drive forward. Hold Spin while standing still to charge a spindash.
+^5Tip:^0 Hold Custom 1 to drive forward. Hold Spin while standing still to charge a spindash.
 #
 """
 

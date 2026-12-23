@@ -936,11 +936,11 @@ map "MAP60" "Special Stage 1"
         self.assertIn("TagOutlineColor = SKINCOLOR_YELLOW", soc)
         # The layout of SRB2's own descriptions (characters.pk3 SOC/Characters.txt).
         text = soc.split("PlayerText = ")[1].split("\n#\n")[0]
-        self.assertTrue(text.startswith("^432X Sonic^0 is a bit slower, but jumps higher"))
+        self.assertTrue(text.startswith("^532X Sonic^0 is a bit slower, but jumps higher"))
         self.assertIn("Spin just before impact to keep more speed", text)
         self.assertIn("cancels lock-on until you land", text)
         self.assertEqual([p.split("\n")[0][:11] for p in text.split("\n\n")],
-                         ["^432X Sonic", "^4Ability:^", "^4Tip:^0 Ho"])
+                         ["^532X Sonic", "^5Ability:^", "^5Tip:^0 Ho"])
 
     def test_character_lua_needs_no_level_pack(self):
         """The character pack's Lua names nothing only the level pack defines,
