@@ -805,11 +805,14 @@ def sprites(lumps, files, palette, patches):
     badge = sign_badge(sign_face, False)
     files["Skins/32X/SIGNB0.png"] = png(badge, palette, (31, 44), True)
 
-    # The cartridge board has the same 62x37 opening as the stock sign.
-    # Keep the projecting quills and pole. Bake in the yellow that SRB2
-    # normally supplies behind the transparent portrait on a vanilla sign.
-    for y in range(9, 46):
-        signd[y][7:69] = bytes(pixel or 74 for pixel in badge[y-2])
+    # Restore the bare frame behind the old silhouette before placing
+    # the entire vanilla portrait, including the projecting quills and chin.
+    for y, row in enumerate(badge, y0):
+        for x, pixel in enumerate(row, 7):
+            if 8 <= y <= 45:
+                signd[y][x] = pixel or 74
+            else:
+                signd[y][x] = pixel or signa[y][x]
     files["Sprites/XIGNE0.png"] = png(signd, palette, sign_origin, True)
 
 

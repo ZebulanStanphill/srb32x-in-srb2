@@ -15,7 +15,7 @@ import zlib
 
 from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
 from srb32x.art import (STAGGERED, _sky_levels, SHADOW_STEPS, TITLE_SHADOW, _wide_sky_rows, castle_tiles, flat_rows, gradient, overlay, patch,
-                        player_frame, png, png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
+                        player_frame, sign_badge, png, png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
@@ -197,6 +197,23 @@ def png_row(chunks, y):
 
 
 class CodecTests(unittest.TestCase):
+    def test_packed_portrait_rows(self):
+        from srb32x.art import _encode_png, _pack_row
+        for depth in (1, 2, 4):
+            colors = bytes(range(3*(1 << depth)))
+            row = bytes(i % (1 << depth) for i in range(19))
+            data = _encode_png(len(row), 1, depth, 3, png_chunk(b"PLTE", colors),
+                               b"\0" + _pack_row(row, depth))
+            self.assertEqual(read_png(data)[2], [b"".join(colors[3*i:3*i+3] for i in row)])
+
+    def test_sign_alignment(self):
+        face = [bytearray(55) for _ in range(48)]
+        for row in face:
+            row[23] = 157
+        for menu, x, y in ((True, 33, 5), (False, 29, 0)):
+            badge = sign_badge(face, menu)
+            self.assertEqual([row[x] for row in badge[y:]], [157]*48)
+
     def test_staggered_bayer(self):
         # A single row realizes every blend ratio even on a one-line shade.
         for i, row in enumerate(STAGGERED):
@@ -1944,19 +1961,17 @@ class DemoTests(unittest.TestCase):
                     for i in range(inset):
                         self.assertNotEqual(row[3*i:3*i+3], gold)
                         self.assertNotEqual(row[3*(69-i):3*(70-i)], gold)
-        # The cartridge frame and pole stay intact around the vanilla badge.
+        # The entire portrait must align, even where it crosses the rim.
         original = read_png(files["Sprites/XIGND0.png"])[2]
         branded = read_png(files["Sprites/XIGNE0.png"])[2]
         badge = read_png(files["Skins/32X/SIGNB0.png"])[2]
-        self.assertEqual(len(branded), len(original))
-        for y, row in enumerate(original):
-            if 9 <= y < 46:
-                panel = badge[y-2]
-                fill = palette[74*3:75*3]
-                pixels = b"".join(fill if panel[x:x+3] == palette[:3] else panel[x:x+3]
-                                  for x in range(0, len(panel), 3))
-                row = row[:7*3] + pixels + row[69*3:]
-            self.assertEqual(branded[y], row, y)
+        self.assertEqual(branded[49:], original[49:])
+        for y, row in enumerate(badge, 1):
+            for x in range(62):
+                pixel = row[3*x:3*x+3]
+                if pixel != palette[:3] or 8 <= y <= 45:
+                    expected = pixel if pixel != palette[:3] else palette[222:225]
+                    self.assertEqual(branded[y][3*(7+x):3*(8+x)], expected, (x,y))
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
         for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
             self.assertIn(f"Graphics/{key}.png", files)

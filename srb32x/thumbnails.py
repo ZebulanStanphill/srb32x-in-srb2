@@ -42,7 +42,7 @@ THUMB = (160, 100)
 
 
 def read_png(data):
-    """Decode an 8-bit indexed or truecolor PNG to rows of RGB bytes."""
+    """Decode an indexed or 8-bit truecolor PNG to rows of RGB bytes."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("not a PNG")
     pos, chunks, idat = 8, {}, b""
@@ -56,10 +56,10 @@ def read_png(data):
         pos += 12+size
     width, height, depth, kind, _, _, interlace = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
     channels = {2: 3, 3: 1, 6: 4}.get(kind)
-    if depth != 8 or not channels or interlace:
+    if not channels or interlace or (depth != 8 and not (kind == 3 and depth in (1, 2, 4))):
         raise ValueError("unsupported screenshot format")
     raw = zlib.decompress(idat)
-    stride = width*channels
+    stride = (width*channels*depth+7)//8
     rows, prev = [], bytearray(stride)
     for y in range(height):
         start = y*(stride+1)
@@ -82,6 +82,10 @@ def read_png(data):
         prev = line
     if kind == 3:
         colors = chunks[b"PLTE"]
+        if depth < 8:
+            mask = (1 << depth)-1
+            rows = [[(row[i//8] >> (8-depth-i%8)) & mask for i in range(0, width*depth, depth)]
+                    for row in rows]
         return width, height, [b"".join(colors[3*v:3*v+3] for v in row) for row in rows]
     return width, height, [b"".join(row[i:i+3] for i in range(0, stride, channels)) for row in rows]
 
