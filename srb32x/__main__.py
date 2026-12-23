@@ -125,7 +125,7 @@ PicName = X32CHAR
 DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_BLUE
 TagOutlineColor = SKINCOLOR_YELLOW
-PlayerText = ^432X Sonic^0 jumps higher and can chain homing attacks in midair.
+PlayerText = ^432X Sonic^0 is a bit slower, but jumps higher and can chain homing attacks in midair.
 
 ^4Ability:^0 Homing Attack
 Double jump near an enemy, monitor or spring. Press and hold Spin just before impact to keep more speed. This cancels lock-on until you land.
