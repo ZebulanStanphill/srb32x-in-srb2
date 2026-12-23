@@ -125,7 +125,7 @@ PicName = X32CHAR
 DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_RED
 TagOutlineColor = SKINCOLOR_YELLOW
-PlayerText = ^532X Sonic^0 is a bit slower, but jumps higher and can chain homing attacks in midair.
+PlayerText = ^532X Sonic^0 is slower, but easier to handle. He jumps higher than most characters and can lock onto targets.
 
 ^5Ability:^0 Homing Attack
 Double jump near an enemy, monitor or spring. Press Spin before impact to cancel lock-on but preserve momentum.

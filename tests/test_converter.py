@@ -936,7 +936,8 @@ map "MAP60" "Special Stage 1"
         self.assertIn("TagOutlineColor = SKINCOLOR_YELLOW", soc)
         # The layout of SRB2's own descriptions (characters.pk3 SOC/Characters.txt).
         text = soc.split("PlayerText = ")[1].split("\n#\n")[0]
-        self.assertTrue(text.startswith("^532X Sonic^0 is a bit slower, but jumps higher"))
+        self.assertEqual(text.split("\n\n")[0], "^532X Sonic^0 is slower, but easier to handle. "
+                         "He jumps higher than most characters and can lock onto targets.")
         self.assertIn("Press Spin before impact to cancel lock-on but preserve momentum.", text)
         self.assertEqual([p.split("\n")[0][:11] for p in text.split("\n\n")],
                          ["^532X Sonic", "^5Ability:^", "^5Tip:^0 Ho"])
