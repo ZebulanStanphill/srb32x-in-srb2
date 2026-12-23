@@ -31,19 +31,21 @@ addHook("PostThinkFrame",function()
     if done or gamemap != spstage_start or not p or not p.mo or not (posts[3] and posts[3].valid) then return end
     local t = leveltime
     if loads == 1 then
-        if t == 5 then
+        -- At cartridge tick 23 the skipped post has a start time of zero.
+        if t == 26 then
             P_TouchSpecialThing(posts[2],p.mo,false)
             check(p.starpostnum == 2,"touch")
-        elseif t > 5 and t < 60 then
+        elseif t > 26 and t < 81 then
+            if t == 27 then check(posts[1].x32post == 0,"skipped post start") end
             check(flashing(1),"the passed post did not flash, frame "..frame(1))
             if frame(2) <= 6 then
                 spun = $+1
-                check(not flashing(2) and spun == t-5,"the touched post spun again")
+                check(not flashing(2) and spun == t-26,"the touched post spun again")
             else
                 check(flashing(2),"touched post frame "..frame(2))
             end
             check(frame(3) == 0,"the third post moved")
-        elseif t == 60 then
+        elseif t == 81 then
             -- 23 cartridge ticks are 26.8 SRB2 tics.
             check(spun >= 26 and spun <= 28,"spun for "..spun.." tics")
             P_DamageMobj(p.mo,nil,nil,1,DMG_INSTAKILL)

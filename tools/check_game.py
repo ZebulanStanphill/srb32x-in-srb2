@@ -52,6 +52,7 @@ def cases():
         yield name, [("X1", ticks)], [name + " failures = 0"]
     yield "poses", [("X1", 455)], ["poses 400 failures = 0"]
     yield "tally", [("X1", 180)], ["tally start checked", "tally cap checked"]
+    yield "zero", [("X1", 50)], ["zero checks complete"]
     yield "starposts", [("X1", 600)], ["starposts spun "]
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
     signs = ("X1", "X2", "X4", "X5", "X7")

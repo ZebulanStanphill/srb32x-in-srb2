@@ -460,7 +460,10 @@ end
 local spinning,flashing = {1,2,3,4,5,6,-5,-4,-3,-2,-1,0},{7,8,9,8}
 animation(MT_STARPOST,"XTPT",nil,nil,nil,function(mo,t)
     if mo.state == mo.info.spawnstate then return 0 end
-    if not mo.x32post then mo.x32post = mo.state == mo.info.seestate and t-23 or t end
+    if mo.x32post == nil then
+        mo.x32post = t
+        if mo.state == mo.info.seestate then mo.x32post = $-23 end
+    end
     local age = t-mo.x32post
     if age < 23 then return spinning[age%12+1] end
     return flashing[(age-23)%4+1]

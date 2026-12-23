@@ -82,7 +82,8 @@ local function turn(mo, speed)
     local target = mo.target
     if distance(mo,target) > 4096*F then mo.target = nil return end
     local old = mo.movedir
-    local back = old < 8 and (old+4)%8 or 8
+    local back = 8
+    if old < 8 then back = (old+4)%8 end
     local function try(dir)
         if dir == 8 then return false end
         mo.movedir = dir
@@ -742,7 +743,7 @@ local function cartThink(mo, def, specific)
             end
         elseif not (mo.flags & MF_NOGRAVITY) then
             local top = waterTop(mo, def.height)
-            mo.momz = $ - ((top and top > mo.z+def.height/2) and F/2/3 or F/2)
+            mo.momz = $ - ((top != nil and top > mo.z+def.height/2) and F/2/3 or F/2)
         end
         if mo.z+def.height > mo.ceilingz then
             mo.z = mo.ceilingz-def.height
@@ -783,7 +784,7 @@ local function bubbleRise(mo, def)
         P_InstaThrust(mo,mo.angle+turn,(P_RandomByte() & 1) and F/2 or -F/2)
     end
     local top = waterTop(mo, def.height)
-    if not top or mo.z+def.height/2 > top then P_RemoveMobj(mo) end
+    if top == nil or mo.z+def.height/2 > top then P_RemoveMobj(mo) end
 end
 local rising = {[S_SMALLBUBBLE]=bubbleRise, [S_MEDIUMBUBBLE]=bubbleRise,
     [S_LARGEBUBBLE1]=bubbleRise, [S_LARGEBUBBLE2]=bubbleRise, [S_EXTRALARGEBUBBLE]=bubbleRise}
@@ -830,7 +831,7 @@ end
 -- with SRB2's own 8 tics and extra-large window replaced.
 local spawnBubble = function(mo)
     local top = waterTop(mo,8*F)
-    if not top or mo.z >= top-32*F then
+    if top == nil or mo.z >= top-32*F then
         mo.flags2 = $|MF2_DONTDRAW
         return
     end
