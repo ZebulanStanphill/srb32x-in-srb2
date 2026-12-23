@@ -38,7 +38,7 @@ VARIANTS = {
 # MAP01 starts on the same open ground as MAPX1. These tests spawn their
 # own enemies, monitors, rings, springs and grab chains there. The launch
 # case uses Arid Canyon 1 with either loadout.
-VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "shields",
+VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "lifesound", "shields",
            "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "launch", "chaincap", "chaincap-stock")
 REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airborne", "camera-auto", "springs",
             "bosses", "progress")
@@ -117,6 +117,7 @@ def cases():
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]
     yield "drown", [("X1", 560)], ["drown failures = 0"]
     yield "drownmusic", [("X1", 90)], ["drownmusic failures = 0"]
+    yield "lifesound", [("X1", 20)], ["score sound checked"]
     yield "lives", [("X1", 150)], ["lives failures = 0"]
     yield "shields", [("X1", 330)], ["shields failures = 0"]
     skins = ("sonic", "tails", "knuckles", "amy", "fang", "metalsonic")
@@ -313,7 +314,9 @@ def run(args, name, maps, markers, home, env, log_name):
     stock = base.endswith("-stock") or variant == "levels" or kind in ("bosscamera", "elemental")
     cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
-    if kind not in ("music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
+    if kind == "lifesound":
+        cmd += ["+1upsound", "Sound"]
+    if kind not in ("lifesound", "music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
                     "dash", "actorcycles", "foes"):
         cmd += ["-nosound"]
     if kind == "titlemusic":

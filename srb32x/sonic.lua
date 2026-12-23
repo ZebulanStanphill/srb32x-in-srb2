@@ -247,8 +247,12 @@ frame("PostThinkFrame",function()
         p.x32lives = p.lives
         -- Keep the fanfare of a 1-up won the same tic.
         if other > 0 then continue end
-        -- Sound mode starts sfx_oneup with NULL origin (p_user.c).
-        -- S_StopSoundByID ignores NULL, and Lua has no S_StopSoundByNum.
+        -- The score sound has no origin. SRB2's singular oneup slot
+        -- replaces it with a silent local copy we can stop by origin.
+        if P_IsLocalPlayer(p) and S_IdPlaying(sfx_oneup) and sfxinfo[sfx_oneup].singular then
+            S_StartSoundAtVolume(mo,sfx_oneup,0)
+            S_StopSoundByID(mo,sfx_oneup)
+        end
         if p.powers[pw_extralife] then
             p.powers[pw_extralife] = 0
             P_RestoreMusic(p)
