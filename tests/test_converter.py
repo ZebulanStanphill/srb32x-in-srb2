@@ -2074,6 +2074,13 @@ class DemoTests(unittest.TestCase):
         # Belts carry twice the control line's dx/dy per cartridge tick.
         self.assertIn(b"MAPX4={[58]={4,0},[72]={0,4},", files["Lua/world.lua"])
         self.assertIn(b"[20]={0,8},", files["Lua/world.lua"])
+        # The rock behind the picnic lift stays fixed, with the grass
+        # still bottom-pegged. The crate face follows the moving floor.
+        picnic = read_pwad(files["Maps/MAPX2.wad"])["LINEDEFS"]
+        for line in (182, 1317, 1640):
+            flags, = struct.unpack_from("<H", picnic, line*14 + 4)
+            self.assertEqual(flags & (16 | 256), 256)
+        self.assertEqual(struct.unpack_from("<H", picnic, 329*14 + 4)[0], 12)
         # Special Stage 6 lifts move both planes from their control sectors.
         self.assertIn(b"MAPY5={{20,944,944,32,0,0,1},{19,112,304,16,0,0,1}}", files["Lua/lifts.lua"])
         # Crusher: 64-unit line, 8 units up and 2 down, floor+1 to start.

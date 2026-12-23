@@ -320,6 +320,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
     fof_controls = {sides[front][0] for (_, _, front, _), (_, code, _) in zip(lines, flags)
                     if code in FOF_LINES}
     fof_walls = fof_sides(vertices, lines, flags, sides, textures, sectors)
+    floor_lifts = {tag for bits, code, tag in flags if code == 60 and bits & 16}
     split_fofs = []
     for i, ((a, b, front, back), (bits, code, tag)) in enumerate(zip(lines, flags)):
         special = None
@@ -328,6 +329,18 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
         horizon = back == 65535 and sides[front][0] in windows and not code
         if back != 65535:
             bits |= 4
+            # On a lift the cartridge pegs the lower wall to the front
+            # ceiling (r_phase1.c), but SRB2 uses the moving front floor.
+            # Anchor to the fixed ledge when the two origins align, and
+            # keep the grass on the ledge with ML_MIDPEG (Greenflower 2).
+            if bits & 16 and not code:
+                for near, far in ((front, back), (back, front)):
+                    lift, ledge = sectors[sides[near][0]], sectors[sides[far][0]]
+                    height = (wall_heights or {}).get(textures[sides[near][1]][2])
+                    if (lift[-1] in floor_lifts and not ledge[-1] and lift[0] < ledge[0]
+                            and height and (lift[1] - ledge[0]) % height == 0):
+                        bits = (bits & ~16) | 256
+                        break
             if sides[front][0] in windows or sides[back][0] in windows:
                 bits |= 1
                 # Seen from inside the window, the cartridge shows nothing

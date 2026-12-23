@@ -153,7 +153,7 @@ The 32X [ripples every floor and ceiling](https://github.com/SSNTails/d32xr/blob
 
 #### Greenflower
 
-The Act 2 three-spring relay uses the cartridge launch arcs. Four lifts in Greenflower 2, two in Techno Hill 1 and the lava lifts in Special Stage 6 use the cartridge control sectors for their travel limits; Special Stage 6 moves floor and ceiling together while the others leave the ceiling in place. In Greenflower 2 the lifts rise through fixed stacks of rings. Each ring disappears when the platform covers it completely and reappears as the platform descends. This keeps buried rings from showing through the top in Software. The lake and underwater cave have separate water volumes.
+The Act 2 three-spring relay uses the cartridge launch arcs. Four lifts in Greenflower 2, two in Techno Hill 1 and the lava lifts in Special Stage 6 use the cartridge control sectors for their travel limits; Special Stage 6 moves floor and ceiling together while the others leave the ceiling in place. In Greenflower 2 the lifts rise through fixed stacks of rings. Each ring disappears when the platform covers it completely and reappears as the platform descends. This keeps buried rings from showing through the top in Software. The rock wall and grass trim behind the picnic area lift stay fixed as the crate rises and falls. The lake and underwater cave have separate water volumes.
 
 #### Techno Hill
 
