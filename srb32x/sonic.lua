@@ -192,7 +192,8 @@ frame("PostThinkFrame",function()
         mo.x32wet = wet
         if p.spectator or p.playerstate != PST_LIVE then continue end
         local j = mo.x32jump
-        local momz = j and j.v or mo.momz*TICRATE/30
+        local momz = mo.momz*TICRATE/30
+        if j and j.v != nil then momz = j.v end
         if was == false and wet and momz < 0 and mo.watertop-mo.floorz > 24*F then
             for i=1,min(8,abs(shift(momz,16))) do
                 local r = {}

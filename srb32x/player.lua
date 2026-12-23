@@ -1214,8 +1214,9 @@ function sonic.afterimage(p,pose)
     local ghost = P_SpawnMobj(mo.x,mo.y,mo.z,MT_GHOST)
     if not (ghost and ghost.valid) then return end
     ghost.skin, ghost.color = mo.skin, mo.color
-    ghost.sprite, ghost.sprite2 = SPR_PLAY, pose and pose.sprite or mo.sprite2
-    ghost.frame = pose and pose.frame or mo.frame & FF_FRAMEMASK
+    ghost.sprite = SPR_PLAY
+    if pose then ghost.sprite2,ghost.frame = pose.sprite,pose.frame
+    else ghost.sprite2,ghost.frame = mo.sprite2,mo.frame & FF_FRAMEMASK end
     ghost.angle = p.drawangle
     ghost.tics, ghost.fuse = -1, 0
     ghost.dontdrawforviewmobj = mo

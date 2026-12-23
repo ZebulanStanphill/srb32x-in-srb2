@@ -46,7 +46,8 @@ end
 local function stepLift(lift)
     if lift.delay then lift.delay = $-1 return end
     local here = lift.h
-    local dest = lift.up and lift.high or lift.low
+    local dest = lift.low
+    if lift.up then dest = lift.high end
     local edge = min(abs(here-lift.start),abs(dest-here))
     local speed = max(1,FixedMul(lift.speed,min(F,edge/25+F/4)))
     local arrived
@@ -63,7 +64,8 @@ addHook("MapLoad",function()
     for _,spec in ipairs(platforms[G_BuildMapName(gamemap)] or {}) do
         local id,low,high,speed,delay,up,both = unpack(spec)
         local sec = sectors[id]
-        local diff = both != 0 and sec.ceilingheight-sec.floorheight or nil
+        local diff
+        if both != 0 then diff = sec.ceilingheight-sec.floorheight end
         lifts[#lifts+1] = start({sector=sec, low=low*F, high=high*F, speed=speed*F/8,
             delay=delay, up=up, diff=diff, start=sec.floorheight}, sec.floorheight, stepLift)
     end
@@ -143,7 +145,8 @@ local function stepMover(m)
     local edge = min(abs(here-m.front[key]),abs(here-m.back[key]))
     m.speed = FixedMul(FixedDiv(edge,25*F)+F/4,FixedMul(m.full,F/2))
     if arrived then
-        m.dest = m.dest == m.front[key] and m.back[key] or m.front[key]
+        if m.dest == m.front[key] then m.dest = m.back[key]
+        else m.dest = m.front[key] end
         m.direction = m.dest < here and -1 or 1
         m.timer = m.delay
     end
@@ -203,9 +206,9 @@ addHook("ThinkFrame",function()
     end
     for _,c in ipairs(before) do
         local mo, height, gap = unpack(c)
-        local now = mo.valid and mo.health > 0 and mo.ceilingz-mo.floorz
-        if now and now < height and now < gap then
-            P_DamageMobj(mo,nil,nil,1,DMG_CRUSHED)
+        if mo.valid and mo.health > 0 then
+            local now = mo.ceilingz-mo.floorz
+            if now < height and now < gap then P_DamageMobj(mo,nil,nil,1,DMG_CRUSHED) end
         end
     end
 end)

@@ -36,7 +36,8 @@ end
 rawset(_G, "x32step", function(mo, clock)
     if begun[mo] or not mo.valid then return end
     begun[mo] = true
-    local q = (30*((clock or leveltime)-1))%TICRATE
+    if clock == nil then clock = leveltime end
+    local q = (30*(clock-1))%TICRATE
     if q < 0 then q = $+TICRATE end
     steps[#steps+1] = {mo, mo.x, mo.y, mo.z, mo.z <= mo.floorz, TICRATE-q}
 end)

@@ -127,7 +127,8 @@ local function after(p,cam,v)
     if p.cmd.buttons & BT_CAMLEFT or (carried and p.cmd.sidemove < 0) then turn = -F
     elseif p.cmd.buttons & BT_CAMRIGHT or (carried and p.cmd.sidemove > 0) then turn = F end
     local flip = mo.eflags & MFE_VERTICALFLIP
-    local base = flip and mo.z+mo.height or mo.z
+    local base = mo.z
+    if flip then base = $+mo.height end
     local dir = flip and -1 or 1
     local eye = cam.z+cam.height/2
     if not p.exiting and mo.health and P_AproxDistance(P_AproxDistance(cam.x-mo.x,cam.y-mo.y),
