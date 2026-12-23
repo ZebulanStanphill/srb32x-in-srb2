@@ -680,6 +680,38 @@ def catalog(lumps):
             for o in (unpack_from("<I", table, 4+i*4)[0] for i in range(count))}
 
 
+def sign_badge(face):
+    """Add the box's red 32X mark to the shared portrait."""
+    # SRB2 fills the transparent gaps with prefoppositecolor.
+    # Make room on the left. The vanilla sign frame starts eight
+    # pixels below the top of Sonic's quills.
+    rows = [bytearray(5)+row for row in face]
+    mark = (
+        "####. .###. ##..##",
+        "...## #..## ##..##",
+        "...## ...## .####.",
+        ".###. ..##. ..##..",
+        "...## .##.. .####.",
+        "...## ##... ##..##",
+        "####. ##### ##..##",
+    )
+    # Gold diagonal stripes warm the stock yellow without introducing
+    # orange speckles. Stay inside the vanilla sign's metal frame.
+    for y in range(9, 45):
+        for x in range(60):
+            if not rows[y][x] and (x+y) % 15 < 9:
+                rows[y][x] = 65
+    for y in range(9):
+        for x in range(21-y//4):
+            rows[8+y][x] = 73 if (x+y) % 8 < 4 else 74
+    for offset, color in ((1, 31), (0, 37)):
+        for y, line in enumerate(mark):
+            for x, dot in enumerate(line):
+                if dot == "#":
+                    rows[9+y+offset][x+offset] = color
+    return rows
+
+
 def sprites(lumps, files, palette, patches):
     # ASPECW2 sits among the sprites, but its catalog slot is unused.
     textures = {l.name for l in group(lumps, "T")} | catalog(lumps)
@@ -763,7 +795,7 @@ def sprites(lumps, files, palette, patches):
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     sign_face = [bytearray(0 if bg[y][x] else signd[y][x] for x in range(x0, x1+1))
                  for y in range(y0, y1+1)]
-    files["Skins/32X/SIGNA0.png"] = png(sign_face, palette, (sx-x0, sy-29-y0), True)
+    files["Skins/32X/SIGNA0.png"] = png(sign_badge(sign_face), palette, (sx-x0+2, sy-29-y0), True)
 
 
 def shared_sprites(files):

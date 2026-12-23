@@ -6,6 +6,7 @@ height = 48
 spinheight = 31
 startcolor = 96
 prefcolor = Blue
+prefoppositecolor = Yellow
 ability = CA_HOMINGTHOK
 ability2 = CA2_SPINDASH
 thokitem = MT_NULL

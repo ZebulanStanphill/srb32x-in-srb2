@@ -1910,11 +1910,16 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
         for key, size, grab in (("Skins/32X/LIFEA0.png", (16, 16), (8, 12)),
-                                ("Skins/32X/SIGNA0.png", (55, 48), (28, 44))):
+                                ("Skins/32X/SIGNA0.png", (60, 48), (30, 44))):
             raw = files[key]
             self.assertEqual(struct.unpack_from(">II", raw, 16), size, key)
             pos = raw.index(b"grAb")
             self.assertEqual(struct.unpack_from(">ii", raw, pos+4), grab, key)
+        # The badge belongs to the shared save/vanilla sign portrait.
+        # The native 32X sign uses the unmodified cartridge sprite.
+        badge = read_png(files["Skins/32X/SIGNA0.png"])[2]
+        self.assertEqual(badge[9][:12], palette[37*3:38*3]*4)
+        self.assertEqual(badge[10][3:6], palette[31*3:32*3])
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
         for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
             self.assertIn(f"Graphics/{key}.png", files)
@@ -2010,6 +2015,7 @@ class DemoTests(unittest.TestCase):
         self.assertIn("realname = 32X_Sonic", skin)
         self.assertIn("hudname = 32X_Sonic", skin)
         self.assertIn("name = sonic32x", skin)
+        self.assertIn("prefoppositecolor = Yellow", skin)
         # Techno Hill 3 ends in the credits unless credits.lua finds all six emeralds.
         self.assertIn("NextLevel = XC", soc.split("Level X6\n")[1].split("\n\n")[0])
         self.assertIn("LevelName = 32X Castle Eggman", soc)
