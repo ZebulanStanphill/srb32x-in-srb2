@@ -195,10 +195,13 @@ void main() {
         // interpolation makes the pixel spacing uniform across triangles.
         float w = gl_Position.w;
         vec2 offset = vec2(dot(eye,right),-dot(eye,up));
-        // Scroll in whole source pixels to keep the grid fixed during turns.
-        bool wide = plan.x == 1. || plan.x == 2. || plan.x == -6.;
-        vec2 size = vec2(wide ? 1280. : 1024.,1024.);
-        vec2 center = floor(vec2(-turn*size.x,512.-pitch*160.)+0.5);
-        panorama = vec3((center*w+offset*vec2(size.x/8.,160.))/size,w);
+        // Keep sub-texel camera motion. Nearest sampling moves the grid
+        // one display pixel at a time without blending adjacent shades.
+        // At exact half-pixel turns, interpolation error can put adjacent
+        // triangles on opposite sides of a texel boundary. Break ties by
+        // 1/1024 of a texture column and keep pitch off the same boundary.
+        float row = floor(pitch*160.*512.+0.5)/512.;
+        vec2 center = vec2(-turn,0.5-row/1024.)+vec2(1./1048576.);
+        panorama = vec3(center*w+offset*vec2(0.125,160./1024.),w);
     }
 }
