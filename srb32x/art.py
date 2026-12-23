@@ -726,11 +726,11 @@ def sprites(lumps, files, palette, patches):
             rows, origin = patch(*pair)
             key = player_frame(name)
             files[f"Skins/32X/{key}.png"] = png(rows, palette, origin, transparent=True)
-            if key == "STNDA2A8":
+            if key == "RUN_B2D8":
                 # The name is centered on the portrait's width. The menu
                 # allocates 128 units before the description column.
                 portrait = [bytearray(64) for _ in range(64)]
-                for j, row in enumerate(rows):
+                for j, row in enumerate(rows, 64-len(rows)):
                     x = (64-len(row))//2
                     portrait[j][x:x+len(row)] = row[::-1]
                 files["Graphics/X32CHAR.png"] = png(portrait, palette, transparent=True, zoom=2)

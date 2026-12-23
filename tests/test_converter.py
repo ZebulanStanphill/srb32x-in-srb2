@@ -932,6 +932,8 @@ map "MAP60" "Special Stage 1"
         keys = list(character)
         self.assertLess(keys.index("Skins/32X/S_SKIN"), keys.index("Skins/32X/STNDA1.png"))
         soc = character["SOC/32XSONIC.soc"].decode()
+        self.assertIn("TagTextColor = SKINCOLOR_RED", soc)
+        self.assertIn("TagOutlineColor = SKINCOLOR_YELLOW", soc)
         # The layout of SRB2's own descriptions (characters.pk3 SOC/Characters.txt).
         text = soc.split("PlayerText = ")[1].split("\n#\n")[0]
         self.assertTrue(text.startswith("^432X Sonic^0 is a bit slower, but jumps higher"))
@@ -1908,6 +1910,12 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Skins/32X/STNDA1.png", files)
         self.assertEqual(files["Lua/world.lua"].split(b"local wallscrollers", 1)[0].count(b"]={"), 23)
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
+        portrait = read_png(files["Graphics/X32CHAR.png"])[2]
+        run = read_png(files["Skins/32X/RUN_B2D8.png"])[2]
+        for row, source in zip(portrait[::-2], reversed(run)):
+            mirrored = b"".join(source[i:i+3]*2 for i in range(len(source)-3, -1, -3))
+            margin = (len(row)-len(mirrored))//2
+            self.assertEqual(row[margin:margin+len(mirrored)], mirrored)
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
         for key, size, grab in (("Skins/32X/LIFEA0.png", (16, 16), (8, 12)),
                                 ("Skins/32X/SIGNA0.png", (70, 53), (35, 49)),

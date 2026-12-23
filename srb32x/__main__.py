@@ -123,7 +123,7 @@ CHARACTER = """Character
 SkinName = sonic32x
 PicName = X32CHAR
 DisplayName = 32X Sonic
-TagTextColor = SKINCOLOR_BLUE
+TagTextColor = SKINCOLOR_RED
 TagOutlineColor = SKINCOLOR_YELLOW
 PlayerText = ^432X Sonic^0 is a bit slower, but jumps higher and can chain homing attacks in midair.
 
