@@ -17,9 +17,8 @@
 -- SRB2's frame interpolation, with MF_NOCLIPTHING so that neither touches
 -- or pushes anything. While an object is drawn elsewhere, mo.x32shown holds
 -- its game position. An object that a later hook moves while it is drawn,
--- such as a title demo robot, keeps that position. Hooks that run before
--- this file's see drawn positions. One that moves or touches objects there
--- calls x32restore first, as world.lua's conveyor belts do.
+-- such as a title demo robot, keeps that position. maps.lua restores positions at the
+-- start of PreThinkFrame, before conveyors or other hooks move objects.
 local LIMIT = 256*FRACUNIT
 local begun, steps, followers, shown = {}, {}, {}, {}
 
@@ -101,8 +100,7 @@ local function restore()
         if mo.x == e[5] and mo.y == e[6] and mo.z == e[7] then move(mo, e[2], e[3], e[4], e[8]) end
     end
 end
-rawset(_G, "x32restore", restore)
-addHook("PreThinkFrame", restore)
+x32level.restorePositions = restore
 
 addHook("NetVars", function(net) shown = net(shown) end)
 addHook("MapChange", function() begun, steps, followers, shown = {}, {}, {}, {} end)

@@ -245,10 +245,6 @@ addHook("PreThinkFrame",function()
     if gamestate != GS_LEVEL then return end
     local map = conveyors[G_BuildMapName(gamemap)]
     if not map then return end
-    -- smooth.lua's own PreThinkFrame hook, added later, would put 30 Hz
-    -- objects back at their game positions only after these moves.
-    local restore = rawget(_G,"x32restore")
-    if restore then restore() end
     for p in players.iterate do
         local mo = p.mo
         if p.spectator or not (mo and mo.valid and mo.health) or mo.momz then continue end
@@ -362,7 +358,7 @@ end)
 -- Frame tables use cartridge ticks. Negative frame numbers are mirrored.
 -- Keep the engine's item pickups, checkpoint triggers and spring sounds.
 level.animations = {}
-local function animation(kind, name, period, seq, selectFrame)
+local function animation(kind, name, period, seq, clockFrame, objectFrame)
     local sprite = "SPR_"..name
     if kind != MT_FLINGRING then freeslot(sprite) end
     local art = _G[sprite]
@@ -375,8 +371,10 @@ local function animation(kind, name, period, seq, selectFrame)
     end
     local function frameAt(t,mo)
         local frame = 0
-        if selectFrame then
-            frame = selectFrame(mo,t)
+        if objectFrame then
+            frame = objectFrame(mo,t)
+        elseif clockFrame then
+            frame = clockFrame(t)
         elseif seq then
             frame = seq[(t/period)%#seq+1]
         end
@@ -385,7 +383,7 @@ local function animation(kind, name, period, seq, selectFrame)
     local function draw(mo)
         mo.sprite,mo.frame = art,frameAt(leveltime*30/TICRATE,mo)
     end
-    local late = (mobjinfo[kind].flags & MF_SPRING) or kind == MT_STARPOST or kind == MT_GFZDEBRIS
+    local late = (mobjinfo[kind].flags & MF_SPRING) or objectFrame or kind == MT_GFZDEBRIS
     local function update(mo)
         if gamestate != GS_LEVEL or mo.health <= 0 then return end
         if not campaign() and not level.stage() then return end
@@ -399,7 +397,7 @@ local function animation(kind, name, period, seq, selectFrame)
     -- animate them in its existing pass. Static art needs only spawn.
     if late then
         addHook("MobjThinker",update,kind)
-    elseif seq or selectFrame then
+    elseif seq or clockFrame then
         level.animations[art] = frameAt
     end
 end
@@ -410,7 +408,7 @@ animation(MT_FLINGRING,"XING",2,ring)
 animation(MT_TOKEN,"XOKE",2,{0,1,2,3,4,5,-4,-3,6,7})
 animation(MT_BLUESPHERE,"XPHR")
 animation(MT_GFZFLOWER1,"XWR1",4,{0,1,2,1,0,-1,-2,-1})
-animation(MT_GFZFLOWER2,"XWR2",nil,nil,function(mo,t)
+animation(MT_GFZFLOWER2,"XWR2",nil,nil,function(t)
     t = $%92
     if t < 30 then return 0 end
     if t < 46 then return 1+(t-30)/2 end
@@ -460,7 +458,7 @@ end
 -- skips and every passed post after a respawn (cartridge p_inter.c:17-29
 -- and p_setup.c:520-521, SRB2 p_inter.c:96-118 and p_setup.c:7755).
 local spinning,flashing = {1,2,3,4,5,6,-5,-4,-3,-2,-1,0},{7,8,9,8}
-animation(MT_STARPOST,"XTPT",nil,nil,function(mo,t)
+animation(MT_STARPOST,"XTPT",nil,nil,nil,function(mo,t)
     if mo.state == mo.info.spawnstate then return 0 end
     if not mo.x32post then mo.x32post = mo.state == mo.info.seestate and t-23 or t end
     local age = t-mo.x32post

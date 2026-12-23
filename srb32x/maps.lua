@@ -61,4 +61,5 @@ addHook("AddonLoaded",function() found = {} end)
 addHook("PreThinkFrame",function()
     local restore = x32level.restore
     if restore then restore() end
+    if x32level.restorePositions then x32level.restorePositions() end
 end)
