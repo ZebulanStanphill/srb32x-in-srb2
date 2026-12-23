@@ -8,7 +8,7 @@ their titles and the list is unchanged without the level pack.
 from cmath import exp, pi
 from struct import unpack_from
 
-from .audio import music_id
+from .audio import commands, music_id
 from .source import decompress, gameinfo, group, metadata
 
 # DMAPINFO's gameinfo songs and what SRB2 plays them for, in Sound Test
@@ -34,9 +34,6 @@ SPELLING = {"NotQutieHere": "NotQuiteHere"}
 # The Ogg tracks play the VGM clock's 44.1 kHz ticks in real time: audio.py
 # holds Game Music Emu to it and places the drums by it.
 MINUTE = 60*44100
-# The length in bytes of each VGM command the tracks use (split_music).
-COMMANDS = {0x4f: 2, 0x50: 2, 0x52: 3, 0x53: 3, 0x61: 3, 0x62: 1, 0x63: 1, 0x95: 5,
-            **dict.fromkeys(range(0x70, 0x80), 1)}
 # GD3 strings, in order (VGM specification).
 GD3_FIELDS = ("track", "track_jp", "game", "game_jp", "system", "system_jp",
               "author", "author_jp", "date", "ripper", "notes")
@@ -72,12 +69,8 @@ def onsets(vgm):
     """The ticks at which a VGM track starts notes: an FM key-on (YM2612
     register 0x28) on a channel that was off, or a 32X drum. Notes that
     start together count once."""
-    pos = 0x34 + unpack_from("<I", vgm, 0x34)[0]
-    ticks, keys, times = 0, {}, set()
-    while vgm[pos] != 0x66:
-        op = vgm[pos]
-        if op not in COMMANDS:
-            raise ValueError(f"unknown VGM command 0x{op:02x}")
+    keys, times = {}, set()
+    for pos, op, ticks in commands(vgm):
         if op == 0x52 and vgm[pos+1] == 0x28:
             channel, slots = vgm[pos+2] & 7, vgm[pos+2] >> 4
             if slots and not keys.get(channel):
@@ -85,13 +78,6 @@ def onsets(vgm):
             keys[channel] = slots
         elif op == 0x95:
             times.add(ticks)
-        elif op == 0x61:
-            ticks += unpack_from("<H", vgm, pos+1)[0]
-        elif op in (0x62, 0x63):
-            ticks += 735 if op == 0x62 else 882
-        elif op >= 0x70:
-            ticks += op - 0x6f
-        pos += COMMANDS[op]
     return sorted(times)
 
 
@@ -121,6 +107,8 @@ def bpm(vgm):
     if len(times) < 2:
         return None
     early = [t for t in times if t < 16*44100]
+    if len(early) < 2:
+        early = times
     tempo = max((110 * 2**(i/693) for i in range(693)), key=lambda b: sum(keeping(early, b)))
     return max((tempo * (1 + i/20000) for i in range(-100, 101)), key=lambda b: keeping(times, b)[2])
 
@@ -156,7 +144,7 @@ def field(key, value):
     return f"{key} = {value.replace(' ', '_')}\n"
 
 
-def musicdef(lumps, files, course, special, hidden):
+def musicdef(lumps, files, course, special, hidden, tracks=None):
     """The MUSICDEF lump for the converted tracks in files.
 
     course and special list the source maps in campaign order, and hidden
@@ -172,7 +160,7 @@ def musicdef(lumps, files, course, special, hidden):
     locked = {info[source]["music"]: slot for source, slot in hidden.items()}
     entries = []
     for song, (title, key) in named.items():
-        vgm = decompress(songs[song].read())
+        vgm = tracks[song] if tracks is not None else decompress(songs[song].read())
         tags = gd3(vgm)
         text = f"Lump {music_id(song)}\n" + field("Title", f"32X {title}")
         if "track" in tags:

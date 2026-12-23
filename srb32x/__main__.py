@@ -294,10 +294,10 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     build_skies(lookup, palette, files, stages, info, SLOTS, palette_sky=palette_sky)
-    audio(lumps, files, music_codec)
+    tracks = audio(lumps, files, music_codec)
     # Castle Eggman 1, reached only with six emeralds, keeps its song
     # hidden in the Sound Test until it is beaten.
-    files["MUSICDEF"] = musicdef(lumps, files, COURSE, SPECIAL, {"MAP10": SLOTS["MAP10"]})
+    files["MUSICDEF"] = musicdef(lumps, files, COURSE, SPECIAL, {"MAP10": SLOTS["MAP10"]}, tracks)
     graphics = {}
     art.sprites(lumps, graphics, palette, patches)
     shared = art.shared_sprites(graphics)

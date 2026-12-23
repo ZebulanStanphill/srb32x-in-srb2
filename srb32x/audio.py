@@ -1,5 +1,6 @@
 """Render chip music and external 32X percussion as seekable stereo Ogg tracks."""
 from array import array
+from concurrent.futures import ThreadPoolExecutor
 from struct import pack, pack_into, unpack_from
 import ctypes
 import ctypes.util
@@ -113,42 +114,59 @@ def cartridge_plays(wav):
     return False
 
 
+# The length in bytes of each VGM command the tracks use (split_music).
+COMMANDS = {0x4f: 2, 0x50: 2, 0x52: 3, 0x53: 3, 0x61: 3, 0x62: 1, 0x63: 1, 0x95: 5,
+            **dict.fromkeys(range(0x70, 0x80), 1)}
+
+
+def commands(data):
+    """Yield each supported VGM command with its byte offset and sample clock."""
+    if len(data) < 56 or data[:4] != b"Vgm ":
+        raise ValueError("invalid VGM header")
+    pos = 52 + unpack_from("<I", data, 52)[0]
+    ticks = 0
+    while pos < len(data):
+        op = data[pos]
+        if op == 0x66:
+            yield pos, op, ticks
+            return
+        if op not in COMMANDS:
+            raise ValueError(f"unknown VGM command 0x{op:02x}")
+        if pos+COMMANDS[op] > len(data):
+            raise ValueError("truncated VGM command")
+        yield pos, op, ticks
+        if op == 0x61:
+            ticks += unpack_from("<H", data, pos+1)[0]
+        elif op in (0x62, 0x63):
+            ticks += 735 if op == 0x62 else 882
+        elif 0x70 <= op <= 0x7f:
+            ticks += op-0x6f
+        pos += COMMANDS[op]
+    raise ValueError("missing VGM terminator")
+
+
 def split_music(data):
     """Keep all six YM2612 channels. Separate the 32X PWM events by sample."""
-    if data[:4] != b"Vgm " or unpack_from("<I", data, 4)[0] + 4 != len(data):
+    if len(data) < 56 or data[:4] != b"Vgm " or unpack_from("<I", data, 4)[0] + 4 != len(data):
         raise ValueError("invalid VGM header")
     pos = 52 + unpack_from("<I", data, 52)[0]
     old_loop = 28 + unpack_from("<I", data, 28)[0]
     music = bytearray(data[:pos])
     events = []
-    ticks, loop = 0, None
-    while pos < len(data):
+    loop = None
+    for pos, op, ticks in commands(data):
         if pos == old_loop:
             loop = ticks
             pack_into("<I", music, 28, len(music)-28)
-        op = data[pos]
         if op == 0x66:
             music.append(op)
-            break
-        if op == 0x95:
+        elif op == 0x95:
             _, index, volume, pan = data[pos+1:pos+5]
             events.append((ticks, index, volume, pan))
-            pos += 5
-            continue
-        if op in (0x4f, 0x50, 0x52, 0x53):
-            size = 2 if op < 0x52 else 3
-        elif op == 0x61:
-            ticks += unpack_from("<H", data, pos+1)[0]
-            size = 3
-        elif op in (0x62, 0x63) or 0x70 <= op <= 0x7f:
-            ticks += {0x62: 735, 0x63: 882}.get(op, op-0x6f)
-            size = 1
         else:
-            raise ValueError(f"unknown VGM command 0x{op:02x}")
-        music += data[pos:pos+size]
-        pos += size
-    if pos >= len(data) or (old_loop != 28 and loop is None) or loop == ticks:
-        raise ValueError("missing VGM terminator or invalid loop")
+            music += data[pos:pos+COMMANDS[op]]
+    if (old_loop != 28 and loop is None) or loop == ticks:
+        raise ValueError("invalid VGM loop")
     pack_into("<I", music, 4, len(music)-4)
     pack_into("<II", music, 20, 0, ticks)  # omit GD3, use the actual wait count
     return bytes(music), ticks, loop, events
@@ -180,7 +198,13 @@ def load_gme():
     gme = ctypes.CDLL(name)
     for fn in (gme.gme_open_data, gme.gme_start_track, gme.gme_play):
         fn.restype = ctypes.c_char_p
-    gme.gme_set_tempo.restype = None
+    for fn in (gme.gme_set_tempo, gme.gme_ignore_silence, gme.gme_delete):
+        fn.restype = None
+    gme.gme_delete.argtypes = (ctypes.c_void_p,)
+    gme.gme_set_tempo.argtypes = (ctypes.c_void_p, ctypes.c_double)
+    gme.gme_ignore_silence.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    gme.gme_start_track.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    gme.gme_play.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_short))
     gme.gme_open_data.argtypes = (ctypes.c_char_p, ctypes.c_long, ctypes.POINTER(ctypes.c_void_p), ctypes.c_int)
     return gme
 
@@ -370,8 +394,13 @@ def drum_bank(lumps):
     """The 32X percussion samples the pack plays, keyed by their VGM
     instrument number (drumsfxmap in sounds.c): those the cartridge plays,
     and RESTORED."""
-    return {i: decode_adpcm(lump.read(), 22050) for i, lump in enumerate(group(lumps, "DS"), 1)
-            if lump.name.startswith("DR") and (cartridge_plays(lump.read()) or lump.name in RESTORED)}
+    bank = {}
+    for i, lump in enumerate(group(lumps, "DS"), 1):
+        if lump.name.startswith("DR"):
+            raw = lump.read()
+            if cartridge_plays(raw) or lump.name in RESTORED:
+                bank[i] = decode_adpcm(raw, 22050)
+    return bank
 
 
 def song_layout(data, drums, name):
@@ -395,12 +424,11 @@ COPIES = {
 def audio(lumps, files, music_codec):
     gme = load_gme()
     drums = drum_bank(lumps)
-    for lump in group(lumps, "DS"):
-        data = lump.read()
-        if not lump.name.startswith("DR"):
+    effects = [l for l in group(lumps, "DS") if not l.name.startswith("DR")]
+    # Preserve archive order even when FFmpeg finishes out of order.
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for lump, samples in zip(effects, pool.map(decode_adpcm, (l.read() for l in effects))):
             name = lump.name.replace("S3K_", "DSS3K")
-            # Some builds of SDL_mixer cannot load the cartridge's ADPCM.
-            samples = decode_adpcm(data)
             if sys.byteorder == "big":
                 samples.byteswap()
             pcm = samples.tobytes()
@@ -417,9 +445,10 @@ def audio(lumps, files, music_codec):
         source = name[3:] if name.startswith("S3K") else EFFECTS[name]
         files[f"Sounds/DSX32{source}.wav"] = files.pop(key)
     tempo = None
+    tracks = {}
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):
-            data = decompress(lump.read())
+            data = tracks[lump.name] = decompress(lump.read())
             if tempo is None:
                 tempo = clock_ratio(gme, data)
             song = render(gme, data, drums, music_codec, tempo, music_id(lump.name))
@@ -428,3 +457,4 @@ def audio(lumps, files, music_codec):
                 # SRB2's Sound setting uses the effect decoder even for a jingle.
                 files["Sounds/DSONEUP.ogg"] = (song if music_codec == "vorbis"
                                                else render(gme, data, drums, "vorbis", tempo, "321UP"))
+    return tracks

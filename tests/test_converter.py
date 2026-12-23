@@ -521,6 +521,10 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         # shoes, are eighths. Four would make 94.7 BPM.
         self.assertAlmostEqual(bpm(tiny_vgm(rows(9.5, 64, 2))), 3600/19, delta=0.02)
         self.assertIsNone(bpm(tiny_vgm()))
+        self.assertAlmostEqual(bpm(tiny_vgm(b"\x62"*1000 + rows(5, 64))), 180, delta=0.02)
+        for invalid in (tiny_vgm()[:64], tiny_vgm(b"\x52")[:65]):
+            with self.assertRaises(ValueError):
+                onsets(invalid)
         with self.assertRaises(ValueError):
             onsets(tiny_vgm(b"\x00"))
 
