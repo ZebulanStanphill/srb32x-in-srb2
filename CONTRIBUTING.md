@@ -202,6 +202,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 
 | Case | Load | What it checks |
 | --- | --- | --- |
+| `tally` | inside HUD | The runner appends this check to a temporary copy of the HUD. Greenflower 1 ends 100 points below the score cap with 50,500 bonus points due. The displayed score starts at the original value and stops at SRB2’s cap. |
 | `east` | after | Manual spindash release aimed due east and westward recoil when hit while moving east and facing north |
 | `damage` | before | Walking into a Crawla: ring loss, knock-back against Sonic’s motion, the pain hop’s height on every tic and its landing tic against the cartridge arc, three seconds of flashing, harmless contact while flashing, ring lifetimes after repeated hits, the Force shield’s two hits and the Armageddon blast when hit. Last, a Crawla on the Greenflower pool floor: the [underwater hop of 4 units](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L604-L607) under [a sixth of the gravity](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L410-L416) on every tic, its apex and landing tic |
 | `death` | before | A starpost, a 0-ring hit and its toss, rising 203 units over 33 tics (`p_inter.c:496-497`, `p_user.c:385-393`), a crushing ceiling (a low one only forces a roll), a Castle Eggman pit, respawns, lives and rings |

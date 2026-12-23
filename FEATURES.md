@@ -425,7 +425,7 @@ Collision timing, random enemy choices, boss sequences, audio mixing and lightin
 
 These differences are known:
 
-- SRB2 draws its own score tally, with its time bonus thresholds, perfect bonus, counting speed and sounds. Both boss acts use SRB2’s Guard and Ring bonuses. The cartridge awards Time and Ring instead.
+- SRB2 awards the bonuses and plays the tally sounds. The 32X results screen follows SRB2’s time thresholds and counting speed, starting at the pre-bonus score and stopping at 99,999,990 points. Both boss acts use SRB2’s Guard and Ring bonuses. The cartridge awards Time and Ring instead.
 - Record Attack opens on the first map SRB2 can list, its own Greenflower 1 ([M_TimeAttack](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/m_menu.c#L10090-L10093)), shown as “???” until `srb32x.dat` has visited it. Start plays that map. Pick a 32X act in the level list first. Lua cannot set the menu’s map.
 - At game over, SRB2 [fades the level song out for 1.96 seconds](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_inter.c#L2719-L2720) before the game-over song. The cartridge [keeps it playing for 2 seconds](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L1651-L1656) and then switches.
 - When the last sphere is collected, SRB2 also plays [its own emerald sound](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/p_user.c#L329) over the cartridge’s emerald jingle. It has no origin, so Lua cannot stop it, and the cartridge plays only the jingle.

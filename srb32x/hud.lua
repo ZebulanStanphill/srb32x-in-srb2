@@ -7,8 +7,8 @@
 -- single-player and Co-op cases the converted maps allow (TypeOfLevel).
 local level = x32level
 local F = FRACUNIT
-local MAXSCORE = 999999990
--- Lua counts 0 as true.
+local MAXSCORE = 99999990
+-- SRB2 Lua treats zero as false. Return a boolean for bit tests.
 local function has(a,b) return a & b != 0 end
 
 -- g_game.c G_IsSpecialStage, which Lua offers only in a level.
@@ -521,7 +521,7 @@ end,"scores")
 -- Results: y_inter.c Y_StartIntermission, Y_AwardCoopBonuses,
 -- Y_AwardSpecialStageBonus, Y_Ticker and Y_IntermissionDrawer for int_coop
 -- and int_spec. SRB2 still runs its own tally, sounds and timing. The
--- totals come from what the tally added to the score since the last tic.
+-- last gameplay tic supplies the starting totals even when bonuses cap the score.
 local before
 addHook("PostThinkFrame",function()
     local p = consoleplayer
@@ -530,7 +530,7 @@ addHook("PostThinkFrame",function()
 end)
 
 local inter
-addHook("MapChange",function() inter = nil end)
+addHook("MapChange",function() before,inter = nil,nil end)
 addHook("ThinkFrame",function() inter = nil end)
 
 local function setTime(p,failed)
@@ -550,7 +550,7 @@ local function realname(p) return skins[p.skin].realname end
 -- y_inter.c Y_SetPerfectBonus, from the rest of what the tally added, or
 -- from the shared ring total if this client missed the last tic.
 local function perfectBonus(gained,others,rings)
-    if gained then return max(gained-others,0) end
+    if gained != nil then return gained >= others+50000 and 50000 or 0 end
     return (rings > 0 and maprings != -1 and rings >= maprings) and 50000 or 0
 end
 
@@ -561,14 +561,18 @@ local function startIntermission(failed)
     local i = {spec=spec,tic=-1,endtic=-1,done=-1,failed=failed}
     local gained
     if before and before.map == gamemap then
-        gained = p.score-before.score
+        -- Either counter may saturate independently.
+        i.score = before.score
+        if p.score < MAXSCORE then gained = p.score-before.score
+        elseif p.recordscore < MAXSCORE then gained = p.recordscore-before.recordscore end
         i.gottoken = before.token > 0 and token == before.token-1 and emeralds & 127 != 127
     end
     local inactive = p.lives < 1 or p.bot == BOT_2PAI or p.bot == BOT_2PHUMAN
     local rings = 0
     for _,q in ingame() do rings = $+q.rings end
     if not spec then
-        local kind = inactive and 0 or info.bonustype+1
+        local kind = info.bonustype+1
+        if inactive then kind = 0 end
         local list = {}
         local finished = has(p.pflags,PF_FINISHED)
         if finished and kind >= 1 and kind <= 3 then
@@ -589,8 +593,12 @@ local function startIntermission(failed)
             else list[n] = {nil,0,false} end
         end
         i.bonuses = list
-        i.score = p.score-sum
-        i.total = finished and p.recordscore-sum or 0
+        if i.score == nil then i.score = max(0,p.score-sum) end
+        i.total = 0
+        if finished then
+            if before and before.map == gamemap then i.total = before.recordscore
+            else i.total = max(0,p.recordscore-sum) end
+        end
         i.tics = p.realtime
         i.actnum = info.actnum
         if failed then
@@ -614,7 +622,7 @@ local function startIntermission(failed)
             list = {{"X32YBRIN",ring,true},{"X32YBPER",perfect > 0 and perfect or 0,perfect > 0}}
         end
         i.bonuses = list
-        i.score = p.score-list[1][2]-list[2][2]
+        if i.score == nil then i.score = max(0,p.score-list[1][2]-list[2][2]) end
         i.continues = min(p.continues,8)|(p.gotcontinue and 128 or 0)
         i.skin,i.color = p.skin,p.skincolor
         i.passed3,i.passed4 = "",""

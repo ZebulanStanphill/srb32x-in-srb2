@@ -51,6 +51,7 @@ def cases():
                         ("chain", 220), ("objects", 125), ("pedal", 90)):
         yield name, [("X1", ticks)], [name + " failures = 0"]
     yield "poses", [("X1", 455)], ["poses 400 failures = 0"]
+    yield "tally", [("X1", 180)], ["tally start checked", "tally cap checked"]
     yield "starposts", [("X1", 600)], ["starposts spun "]
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
     signs = ("X1", "X2", "X4", "X5", "X7")
@@ -299,6 +300,16 @@ def run(args, name, maps, markers, home, env, log_name):
         script = home / "provenancecheck.lua"
         script.write_bytes(data)
     files = [*loaded, script]
+    if kind == "tally":
+        # Inspect the private tally without exporting test hooks in the add-on.
+        instrumented = home / args.levels.name
+        with zipfile.ZipFile(args.levels) as src, zipfile.ZipFile(instrumented, "w") as dst:
+            for entry in src.infolist():
+                data = src.read(entry)
+                if entry.filename == "Lua/hud.lua":
+                    data += b"\n" + script.read_bytes()
+                dst.writestr(entry, data)
+        files = [instrumented if pack == args.levels else pack for pack in loaded]
     if maps:
         # Count game tics, not console frames: under load SRB2 runs several
         # tics per frame, so a +wait could let a level end and send the next
