@@ -69,7 +69,9 @@ addHook("AddonLoaded",function() cache = {} end)
 local function patch(v,name,fallback)
     local key = name..(fallback or "")
     local p = cache[key]
-    if p == nil then
+    -- SRB2 unloads its own tally patches, including YB_GUARD, when
+    -- the intermission ends. A later boss needs a fresh handle.
+    if p == nil or (p and not p.valid) then
         if v.patchExists(name) then p = v.cachePatch(name)
         elseif fallback and v.patchExists(fallback) then p = v.cachePatch(fallback)
         else p = false end

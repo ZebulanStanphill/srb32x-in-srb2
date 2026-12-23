@@ -204,10 +204,10 @@ def header(name, fields):
         # credits. Those, like SRB2's own ending, come after the timer stops.
         values.update(NextLevel="XC", MarathonNext="Credits")
     if "afterbossmusic" in fields:
-        # st_inter.c awards the usual time and ring bonuses after a boss.
-        # SRB2's Boss type would add a guard bonus with its own graphic.
+        # Use the vanilla boss tally. Otherwise the ten starting rings
+        # alone qualify for Perfect in these two ringless arenas.
         values.update(MusicPostBoss=music_id(fields["afterbossmusic"]),
-                      WarningTitle="true", StartRings=10)
+                      WarningTitle="true", StartRings=10, BonusType="Boss")
     if "weather" in fields:
         if int(fields["weather"]) != 1:
             raise ValueError(f"{name}: unsupported weather {fields['weather']}")

@@ -2018,7 +2018,7 @@ class DemoTests(unittest.TestCase):
         # world.lua runs the cartridge lightning. SRB2's storm adds rain.
         self.assertIn("Lua.X32Lightning = true", castle)
         self.assertNotIn("Weather", soc)
-        self.assertNotIn("BonusType", soc)
+
         # Only the acts are in Record Attack, under their own headings.
         # Marathon skips the cards, and the title map is hidden.
         self.assertEqual(soc.count("RecordAttack = true"), 7)
@@ -2040,6 +2040,8 @@ class DemoTests(unittest.TestCase):
                          {f"X{i}" for i in range(1, 8)} | {f"Y{i}" for i in range(6)})
         self.assertIn("LevelSelect = 0\n", headers["XT"])
         self.assertIn("LevelSelect = 0\n", headers["XC"])
+        self.assertEqual({k for k, v in headers.items() if "BonusType = Boss" in v}, {"X3", "X6"})
+        self.assertEqual(soc.count("BonusType = "), 2)
         # An explicit SelectHeading would be uppercased independently
         # of LevelName and make the menu repeat the zone on each tile.
         for i, zone in enumerate(["Greenflower"]*3 + ["Techno Hill"]*3 + ["Castle Eggman"], 1):
