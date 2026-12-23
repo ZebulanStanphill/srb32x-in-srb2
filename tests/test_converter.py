@@ -935,7 +935,7 @@ map "MAP60" "Special Stage 1"
         files = {"Sounds/DSX3262.wav": b"jump", "Sounds/DSX32NGS.wav": b"no lock",
                  "Sounds/DSX32B6.wav": b"zoom", "Sounds/DSX324A.wav": b"enemy",
                  "Sounds/DSPOP.wav": b"pop", "Graphics/X32CHAR.png": b"portrait",
-                 "Lua/enemies.lua": b'freeslot("sfx_x324a","sfx_x32b6")'}
+                 "Lua/enemies.lua": b"freeslot('sfx_x324a','sfx_x32b6')"}
         graphics = {"Skins/32X/STNDA1.png": b"stand", "Sprites/XOSSA1.png": b"crawla"}
         character = split(files, graphics)
         self.assertEqual(set(files), {"Sounds/DSX32B6.wav", "Sounds/DSX324A.wav", "Sounds/DSPOP.wav",

@@ -577,7 +577,7 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
                     actions[len(sides)] = (b"-", b"-", b"-")
                     sides.append((n, 0, 0, 0))
     for a, b, bits, tag, front, back in chain_lines:
-        linedefs += pack("<7H", a, b, bits, 9, tag, len(sides), 65535 if back == 65535 else len(sides)+1)
+        linedefs += pack("<7H", a, b, bits & ~512, 9, tag, len(sides), 65535 if back == 65535 else len(sides)+1)
         for side in (front, back):
             if side != 65535:
                 actions[len(sides)] = (b"-", b"-", b"-")

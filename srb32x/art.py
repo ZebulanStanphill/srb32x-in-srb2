@@ -409,11 +409,11 @@ def _sky_ramp(name, scanlines, available, backdrop, contrast):
                 probe = edge(sky_mix(color, choices, contrast))
                 options = [(cost, levels, blend) for cost, levels, (a, b, n) in options
                            for blend in ((a, b, n), (b, a, 16-n)) if edge(blend) == probe]
-        rising = _luminance(color) >= _luminance(scanlines[start-1])
+        delta = _luminance(color) - _luminance(scanlines[start-1])
         paths_next = []
         for error, levels, blend in options:
             for cost, last, path in paths:
-                if mix or all((v > u if rising else v < u) for u, v in zip(last, levels)):
+                if mix or delta == 0 or all((v > u if delta > 0 else v < u) for u, v in zip(last, levels)):
                     paths_next.append((cost+span*error, levels, path+(blend,)*span))
                     break
             # Retain alternatives for the next step without searching

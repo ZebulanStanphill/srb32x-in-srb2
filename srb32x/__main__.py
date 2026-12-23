@@ -303,13 +303,14 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     shared = art.shared_sprites(graphics)
     files.update((k, v) for k, v in graphics.items() if not k.startswith("Skins/"))
     # Last, after every script that sets a sprite or starts a sound.
-    effects = "local sounds = {" + ",".join(f"{k}={v!r}" for k, v in sounds(lumps).items()) + "}\n"
+    copies = sounds(lumps)
+    effects = "local sounds = {" + ",".join(f"{k}={v!r}" for k, v in copies.items()) + "}\n"
     files["Lua/separate.lua"] = (shared + effects).encode() + (HERE/"separate.lua").read_bytes()
-    character = split(files, graphics)
+    character = split(files, graphics, copies.values())
     return files, character, warnings
 
 
-def split(files, graphics):
+def split(files, graphics, level_effects=()):
     """Move 32X Sonic out of the level files into the character pack's.
 
     The character takes his skin, portrait, Lua and every sound that S_SKIN
@@ -320,10 +321,11 @@ def split(files, graphics):
     skin = (HERE/"S_SKIN").read_bytes()
 
     def sounds(text):
-        names = re.findall(r'"sfx_(\w+)"', text) + re.findall(r"^DS\w+ = DS(\w+)$", text, re.M)
+        names = re.findall(r"""["']sfx_(\w+)["']""", text) + re.findall(r"^DS\w+ = DS(\w+)$", text, re.M)
         return {f"Sounds/DS{name.upper()}.wav" for name in names} & files.keys()
     own = sounds(b"".join([skin, *lua.values()]).decode())
     shared = sounds(b"".join(v for k, v in files.items() if k.startswith("Lua/")).decode())
+    shared.update(f"Sounds/DS{name.upper()}.wav" for name in level_effects)
     for key in sorted(own):
         character[key] = files[key] if key in shared else files.pop(key)
     character["Graphics/X32CHAR.png"] = files.pop("Graphics/X32CHAR.png")
