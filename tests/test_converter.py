@@ -1910,7 +1910,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
         for key, size, grab in (("Skins/32X/LIFEA0.png", (16, 16), (8, 12)),
-                                ("Skins/32X/SIGNA0.png", (71, 52), (35, 48)),
+                                ("Skins/32X/SIGNA0.png", (70, 53), (35, 49)),
                                 ("Skins/32X/SIGNB0.png", (62, 48), (31, 44))):
             raw = files[key]
             self.assertEqual(struct.unpack_from(">II", raw, 16), size, key)
@@ -1919,7 +1919,7 @@ class DemoTests(unittest.TestCase):
         # The red X sits above the 2 and 3 on both box spines.
         red = palette[37*3:38*3]
         gold = palette[65*3:66*3]
-        for frame, left, top in (("A", 35, 48), ("B", 31, 44)):
+        for frame, left, top in (("A", 35, 49), ("B", 31, 44)):
             rows = read_png(files[f"Skins/32X/SIGN{frame}0.png"])[2]
             x = 3*(left-30)
             self.assertEqual(rows[top-35][x:x+3], red)
@@ -1931,6 +1931,11 @@ class DemoTests(unittest.TestCase):
             if frame == "A":
                 self.assertNotEqual(rows[1][:3], gold)  # zigzag cutout
                 self.assertEqual(rows[6][-6:-3], gold)
+                for y, row in enumerate(rows[:49]):
+                    inset = (0, 1, 2, 3, 3, 2, 1)[y % 7]
+                    for i in range(inset):
+                        self.assertNotEqual(row[3*i:3*i+3], gold)
+                        self.assertNotEqual(row[3*(69-i):3*(70-i)], gold)
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
         for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
             self.assertIn(f"Graphics/{key}.png", files)

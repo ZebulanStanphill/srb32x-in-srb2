@@ -685,8 +685,8 @@ def sign_badge(face, menu):
     # SRB2 fills the transparent gaps with prefoppositecolor.
     # M_DrawLoad draws the portrait over a 50-row zigzag panel.
     # The in-world sign has a smaller rectangular opening.
-    left, top = (35, 48) if menu else (31, 44)
-    rows = [bytearray(2*left+int(menu)) for _ in range(top+4)]
+    left, top = (35, 49) if menu else (31, 44)
+    rows = [bytearray(2*left) for _ in range(top+4)]
     for y, row in enumerate(face, top-44):
         rows[y][left-25:left-25+len(row)] = row
     # Lay out the lettering horizontally, then turn it counterclockwise
@@ -701,11 +701,12 @@ def sign_badge(face, menu):
         "#########. ########## .###...###.",
         ".#######.. ########## ####...####",
     )
-    # Follow the seven-row teeth on each side of the save slot.
-    for y in range(0 if menu else top-37, top+2 if menu else top):
+    # The half-scale save frame narrows to 70 full pixels between
+    # its tips. Only 49 rows clear the bottom bevel. Clip each tooth.
+    for y in range(0 if menu else top-37, top):
         inset = min(y % 7, 7-y % 7) if menu else 0
         for x in range(inset, len(rows[y])-inset):
-            if not rows[y][x] and (x-left+y-top-2) % 15 < 6:
+            if not rows[y][x] and (x-left+y-top) % 15 < 9:
                 rows[y][x] = 65
     # Keep the shadow down and to the right in screen coordinates.
     bottom = top-3
@@ -800,7 +801,7 @@ def sprites(lumps, files, palette, patches):
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     sign_face = [bytearray(0 if bg[y][x] else signd[y][x] for x in range(x0, x1+1))
                  for y in range(y0, y1+1)]
-    files["Skins/32X/SIGNA0.png"] = png(sign_badge(sign_face, True), palette, (35, 48), True)
+    files["Skins/32X/SIGNA0.png"] = png(sign_badge(sign_face, True), palette, (35, 49), True)
     files["Skins/32X/SIGNB0.png"] = png(sign_badge(sign_face, False), palette, (31, 44), True)
 
 
