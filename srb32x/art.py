@@ -777,7 +777,7 @@ def sprites(lumps, files, palette, patches):
     # signpost (SIGND0) by stripping the frame shared with SIGNA0 and the
     # board's solid-row background, shifted by the 29-unit height of SRB2's
     # signpost overlay (p_enemy.c A_SignPlayer) to match stock SIGNA0.
-    signd, _ = patch(*patches["SIGND0"])
+    signd, sign_origin = patch(*patches["SIGND0"])
     signa, _ = patch(*patches["SIGNA0"])
     bg = [[y == 0 or y >= 49 or x <= 6 or x >= 69 for x in range(len(signd[0]))]
           for y in range(len(signd))]
@@ -802,7 +802,15 @@ def sprites(lumps, files, palette, patches):
     sign_face = [bytearray(0 if bg[y][x] else signd[y][x] for x in range(x0, x1+1))
                  for y in range(y0, y1+1)]
     files["Skins/32X/SIGNA0.png"] = png(sign_badge(sign_face, True), palette, (35, 49), True)
-    files["Skins/32X/SIGNB0.png"] = png(sign_badge(sign_face, False), palette, (31, 44), True)
+    badge = sign_badge(sign_face, False)
+    files["Skins/32X/SIGNB0.png"] = png(badge, palette, (31, 44), True)
+
+    # The cartridge board has the same 62x37 opening as the stock sign.
+    # Keep the projecting quills and pole. Bake in the yellow that SRB2
+    # normally supplies behind the transparent portrait on a vanilla sign.
+    for y in range(9, 46):
+        signd[y][7:69] = bytes(pixel or 74 for pixel in badge[y-2])
+    files["Sprites/XIGNE0.png"] = png(signd, palette, sign_origin, True)
 
 
 def shared_sprites(files):

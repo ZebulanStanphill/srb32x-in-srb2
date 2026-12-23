@@ -54,7 +54,8 @@ def cases():
     yield "starposts", [("X1", 600)], ["starposts spun "]
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
     signs = ("X1", "X2", "X4", "X5", "X7")
-    yield "sign", [(m, 88) for m in signs], [f"sign MAP{m} peak 150 final 3" for m in signs]
+    yield "sign", [(m, 88) for m in signs], [f"sign MAP{m} peak 150 final 4" for m in signs]
+    yield "sign-stock", [("X1", 88)], ["sign MAPX1 peak 150 final 3"]
     yield "castle", [("X7", 144)], ["Castle failures = 0"]
     yield "steam", [("X4", 125)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]

@@ -1936,6 +1936,19 @@ class DemoTests(unittest.TestCase):
                     for i in range(inset):
                         self.assertNotEqual(row[3*i:3*i+3], gold)
                         self.assertNotEqual(row[3*(69-i):3*(70-i)], gold)
+        # The cartridge frame and pole stay intact around the vanilla badge.
+        original = read_png(files["Sprites/XIGND0.png"])[2]
+        branded = read_png(files["Sprites/XIGNE0.png"])[2]
+        badge = read_png(files["Skins/32X/SIGNB0.png"])[2]
+        self.assertEqual(len(branded), len(original))
+        for y, row in enumerate(original):
+            if 9 <= y < 46:
+                panel = badge[y-2]
+                fill = palette[74*3:75*3]
+                pixels = b"".join(fill if panel[x:x+3] == palette[:3] else panel[x:x+3]
+                                  for x in range(0, len(panel), 3))
+                row = row[:7*3] + pixels + row[69*3:]
+            self.assertEqual(branded[y], row, y)
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
         for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
             self.assertIn(f"Graphics/{key}.png", files)

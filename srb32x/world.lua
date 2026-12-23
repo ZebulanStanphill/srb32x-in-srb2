@@ -494,12 +494,14 @@ local function sign(mo)
     end
     mo.sprite = SPR_XIGN
     if mo.state == S_SIGN or mo.state == S_SIGNSTOP then
-        mo.frame = mo.state == S_SIGNSTOP and 3 or 0
+        mo.frame = mo.state == S_SIGNSTOP and (mo.x32face or 3) or 0
         return
     end
     -- Exit sectors can fire after the sign's thinker. Start on that very
     -- frame and advance the artwork and launch arc on the same clock.
     if mo.x32start == nil then
+        -- P_SetupSignExit sets the target to the player who crossed first.
+        mo.x32face = mo.target and mo.target.skin == "sonic32x" and 4 or 3
         mo.x32start,mo.momz,mo.frame = leveltime,12*F,spin[1]
         S_StopSoundByID(mo,mo.info.painsound)
         return
@@ -513,11 +515,12 @@ local function sign(mo)
     if mo.z <= mo.floorz then
         mo.z,mo.momz = mo.floorz,0
         mo.state = S_SIGNSTOP
-        mo.sprite,mo.frame = SPR_XIGN,3
+        mo.sprite,mo.frame = SPR_XIGN,mo.x32face
         S_StartSound(mo,mo.info.deathsound)
         return
     end
-    mo.frame = spin[step%7+1]
+    local frame = spin[step%7+1]
+    mo.frame = frame == 3 and mo.x32face or frame
     if step%7 == 0 then
         mo.angle = $+FixedAngle(5*F)
         for side=-1,1,2 do

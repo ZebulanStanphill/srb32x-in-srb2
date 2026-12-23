@@ -31,6 +31,7 @@ addHook("PostThinkFrame",function()
         local step = (leveltime-start)*30/TICRATE
         local height = max(0,step*(49-step)*FRACUNIT/4)
         local frame = step >= 49 and 3 or frames[step%7+1]
+        if frame == 3 and p.mo.skin == "sonic32x" then frame = 4 end
         -- The game height, kept in x32shown while the sign is drawn lower.
         local z = mo.x32shown and mo.x32shown[3] or mo.z
         if mo.frame != frame or z-mo.floorz != height then
