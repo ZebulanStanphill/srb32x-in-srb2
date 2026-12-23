@@ -1,5 +1,6 @@
 """Decode paletted column graphics, split Jaguar patches and MD tile planes."""
 from functools import lru_cache
+from itertools import groupby
 from math import isqrt
 from struct import pack, unpack_from, iter_unpack
 import zlib
@@ -317,6 +318,115 @@ def sky_mix(target, palette, contrast=0.07):
     return a, b, count
 
 
+# Shift each four-pixel group down one Bayer row. Every scanline then
+# contains all 16 thresholds, even when its neighbors use different mixes.
+STAGGERED = tuple(tuple(t for j in range(4) for t in BAYER[(y+j) % 4])
+                  for y in range(4))
+
+
+def _linear(v):
+    s = v / 255
+    return s / 12.92 if s <= 0.04045 else ((s+0.055)/1.055)**2.4
+
+
+@lru_cache(None)
+def _luminance(rgb):
+    return sum(w*_linear(v) for w, v in zip((0.2126, 0.7152, 0.0722), rgb))
+
+
+def _lightness(y):
+    return 116*y**(1/3)-16 if y > 0.008856 else 903.3*y
+
+
+@lru_cache(None)
+def _sky_levels(rgb):
+    # Software and reduced-depth OpenGL textures can order two shades
+    # differently. Check the mean in linear light on both paths.
+    reduced = bytes((v >> 3)*255//31 for v in rgb)
+    return _luminance(rgb), _luminance(reduced)
+
+
+def _sky_options(target, palette, contrast):
+    def distance(rgb):
+        return sum((v-t)**2 for v, t in zip(rgb, target))
+
+    goal = _lightness(_luminance(target))
+    near = sorted(sorted(palette, key=distance)[:12])
+    penalties = {}
+    for c in near:
+        gap = 2.55*abs(_lightness(_luminance(c))-goal)
+        penalties[c] = sky_hue_penalty(c, target) + max(
+            sky_brightness_penalty(c, target, contrast), 0.25*max(0, gap-10)**2)
+    for i, a in enumerate(near):
+        for b in near[i:]:
+            spread = sum((x-y)**2 for x, y in zip(a, b))
+            penalty = penalties[a]+penalties[b] if spread else 0
+            for n in range(1, 16) if spread else (0,):
+                q = n/16
+                levels = tuple(x+(y-x)*q for x, y in zip(_sky_levels(a), _sky_levels(b)))
+                error = distance(x+(y-x)*q for x, y in zip(a, b))
+                error += 10*sum((_lightness(v)-goal)**2 for v in levels)
+                yield error + 0.1*spread*q*(1-q) + penalty, levels, (a, b, n)
+
+
+@lru_cache(maxsize=32)
+def _sky_ramp(name, scanlines, available, backdrop, contrast):
+    """Choose blends together so adjacent shades follow the original brightness."""
+    if name == "SKY22":
+        # Keep equal red and green channels in Techno Hill 2's blue ramp.
+        backdrop = tuple(c for c in backdrop if c[0] == c[1] and c[2] > c[0])
+    cap = min(available, key=lambda c: sum((v-t)**2 for v, t in zip(c, scanlines[0])))
+    paths = [(0, None, ())]
+    start = 0
+    for color, run in groupby(scanlines):
+        span = sum(1 for _ in run)
+        choices = backdrop
+        if name == "SKY1":
+            # Use the restricted palette for the entire shade spanning
+            # the first clouds, so there is no seam at row 232.
+            choices = (tuple(c for c in available if c[0] < c[1] < c[2] and c[1] > 0.45*c[2])
+                       if start+span <= 232 else tuple(c for c in backdrop if c[0] <= c[1] <= c[2]))
+        # Keep the solid cap and the color boundaries that sky.vert probes.
+        if color == scanlines[0] and name in ("SKY1", "SKY4", "SKY6"):
+            mix = (cap, cap, 0)
+        elif start == 0 or (name == "SKY1" and start == 116):
+            mix = sky_mix(color, available if name == "SKY1" else backdrop, contrast)
+        else:
+            mix = None
+        if mix:
+            a, b, n = mix
+            levels = tuple(x+(y-x)*n/16 for x, y in zip(_sky_levels(a), _sky_levels(b)))
+            options = [(0, levels, mix)]
+        else:
+            options = sorted(_sky_options(color, choices, contrast))
+            if name == "SKY4" and start <= 185:
+                # castlePlan finds the first change in column 2. Preserve
+                # its location while choosing the rest of the row freely.
+                def edge(blend):
+                    a, b, n = blend
+                    return next((y for y in range(start, start+span)
+                                 if (b if STAGGERED[(286+y) % 4][2] < n else a) != cap), None)
+                probe = edge(sky_mix(color, choices, contrast))
+                options = [(cost, levels, blend) for cost, levels, (a, b, n) in options
+                           for blend in ((a, b, n), (b, a, 16-n)) if edge(blend) == probe]
+        rising = _luminance(color) >= _luminance(scanlines[start-1])
+        paths_next = []
+        for error, levels, blend in options:
+            for cost, last, path in paths:
+                if mix or all((v > u if rising else v < u) for u, v in zip(last, levels)):
+                    paths_next.append((cost+span*error, levels, path+(blend,)*span))
+                    break
+            # Retain alternatives for the next step without searching
+            # every pair of successive blends.
+            if len(paths_next) == 64:
+                break
+        if not paths_next:
+            raise ValueError(f"{name}: no compatible sky blend at row {start}")
+        paths = sorted(paths_next)
+        start += span
+    return paths[0][2]
+
+
 def _wide_sky_rows(rows):
     """Fit five repeats of a 256-pixel H40 plane into one 1024-column turn."""
     # Keep the first sample of each group fixed so sky.frag can
@@ -405,18 +515,13 @@ def sky_layers(lumps, name, palette, info, brightness=0, shadow=None):
         techno = name in ("SKY21", "SKY22")
         contrast = 0.07 if techno else 0.15
         scanlines = gradient(copper, brightness)
-        for line, color in enumerate(scanlines):
-            # Leave the solid upper fill intact through lightning. The
-            # dome uses it for the cap and to identify the flash level.
-            if techno or (name in ("SKY1", "SKY4", "SKY6") and color != scanlines[0]):
-                # Greenflower's clouds begin at scanline 232. Align the
-                # pattern to the art across its three horizon heights.
+        if name == "SKY5":
+            ramp = [[color]*1024 for color in scanlines]
+        else:
+            blends = _sky_ramp(name, tuple(scanlines), available, backdrop, contrast)
+            for line, (a, b, n) in enumerate(blends):
                 y = line if name == "SKY1" else origin-base+line
-                choices = available if name == "SKY1" and line < 232 else backdrop
-                a, b, n = sky_mix(color, choices, contrast)
-                ramp.append([b if t < n else a for t in BAYER[y % 4]] * 256)
-            else:
-                ramp.append([color]*1024)
+                ramp.append([b if t < n else a for t in STAGGERED[y % 4]] * 64)
         yield copper[6], origin-base, ramp
 
         tiles = decode("TIL")

@@ -14,7 +14,7 @@ import zipfile
 import zlib
 
 from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
-from srb32x.art import (SHADOW_STEPS, TITLE_SHADOW, _wide_sky_rows, castle_tiles, flat_rows, gradient, overlay, patch,
+from srb32x.art import (STAGGERED, _sky_levels, SHADOW_STEPS, TITLE_SHADOW, _wide_sky_rows, castle_tiles, flat_rows, gradient, overlay, patch,
                         player_frame, png, png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
@@ -197,6 +197,12 @@ def png_row(chunks, y):
 
 
 class CodecTests(unittest.TestCase):
+    def test_staggered_bayer(self):
+        # A single row realizes every blend ratio even on a one-line shade.
+        for i, row in enumerate(STAGGERED):
+            self.assertEqual(sorted(row), list(range(16)))
+            self.assertEqual(row[4:]+row[:4], STAGGERED[(i+1) % 4])
+
     def test_sky_mix_rejects_brightness_outliers(self):
         # A sparse dot can match the sunset's hue yet stand out sharply.
         red = bytes((255, 63, 63))
@@ -1479,6 +1485,27 @@ class DemoTests(unittest.TestCase):
             peak = max(max(pcm), -min(pcm))
             self.assertLess(peak, 10**(-0.5/20), key)  # half a decibel below full scale
 
+    def test_sky_gradient_direction(self):
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        lookup = {l.name: l for l in lumps}
+        info = metadata(lumps)
+        palette = lookup["PLAYPALS"].read()[:768]
+        for stage in ("MAP01", "MAP04", "MAP05", "MAP10", "MAP65"):
+            name = info[stage]["sky"].upper()
+            for flash in ([0, 9, 15, 19, 31] if name == "SKY4" else [0]):
+                with self.subTest(sky=name, flash=flash):
+                    source = gradient(lookup[name+"C1"].read(), flash)
+                    _, _, rows = next(sky_layers(lookup, name, palette, info[stage], flash))
+                    previous = None
+                    for i, (color, row) in enumerate(zip(source, rows)):
+                        self.assertEqual(row, row[:16]*64)
+                        levels = tuple(map(sum, zip(*map(_sky_levels, row[:16]))))
+                        if previous is not None:
+                            change = _sky_levels(color)[0]-_sky_levels(source[i-1])[0]
+                            for old, new in zip(previous, levels):
+                                self.assertGreaterEqual(change*(new-old), -1e-12, i)
+                        previous = levels
+
     def test_greenflower_and_special_skies(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         lookup = {l.name: l for l in lumps}
@@ -1503,7 +1530,7 @@ class DemoTests(unittest.TestCase):
                 (_, origin, rows), (rate, start, back), *front = sky_layers(
                     lookup, name, palette, info[m])
                 self.assertEqual(origin, top)
-                averages = {tuple(map(sum, zip(*row[:4]))) for row in rows}
+                averages = {tuple(map(sum, zip(*row[:16]))) for row in rows}
                 self.assertGreaterEqual(len(averages), count-1)
                 if name == "SKY1":
                     self.assertEqual(encode(rows[0][0]), 137)
@@ -1511,7 +1538,7 @@ class DemoTests(unittest.TestCase):
                     self.assertEqual(encode(rows[116][0]), 136)
                     self.assertEqual(next(y for y, row in enumerate(back, start) if any(row)), top+232)
                     rows = rows[232:284]
-                    self.assertTrue(all(c[2] > 200 for row in rows for c in row[:4]))
+                    self.assertTrue(all(c[2] > 200 for row in rows for c in row[:16]))
                 else:
                     x, y, first, last = (7, 332, 128, 63) if name == "SKY5" else (0, 263, 175, 46)
                     self.assertEqual(encode(rows[0][0]), first)
@@ -1522,7 +1549,7 @@ class DemoTests(unittest.TestCase):
                 if name == "SKY5":
                     self.assertEqual({encode(row[0]) for row in rows}, {128, 130, 132})
                 else:
-                    self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:4]))
+                    self.assertTrue(keys.isdisjoint(key(encode(c)) for row in rows for c in row[:16]))
 
     def test_sky_scenery_colors(self):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
@@ -1569,7 +1596,7 @@ class DemoTests(unittest.TestCase):
                         return k[2] < 10 or (y >= 466 and k[2] == 18)
 
                     for y, row in enumerate(ramp, origin):
-                        for k in set(map(key, row[:4])) & decoded.keys():
+                        for k in set(map(key, row[:16])) & decoded.keys():
                             self.assertFalse(scenery(y, k))
                     heights = (-8*32, 140*32) if name == "SKY21" else (-3*128, 32*128)
                     for rate, top, rows in planes:
@@ -1695,7 +1722,7 @@ class DemoTests(unittest.TestCase):
                 (rate, top, rows), *planes = layers
                 self.assertEqual((rate, top), (7, 286))
                 if not flash:
-                    averages = {tuple(map(sum, zip(*row[:4]))) for row in rows}
+                    averages = {tuple(map(sum, zip(*row[:16]))) for row in rows}
                     self.assertGreaterEqual(len(averages), 50)
                 column = [rgb5(nearest(row[2])) for row in rows]
                 self.assertEqual(column[0], (flash,)*3 if flash else (0, 0, 4))
@@ -1706,7 +1733,7 @@ class DemoTests(unittest.TestCase):
                                                 for row in plane for c in row if c})
                 keys = {rgb5(index) for index in tiles.values()}
                 self.assertEqual(len(keys), 7)
-                self.assertTrue(keys.isdisjoint(rgb5(nearest(c)) for row in rows for c in row[:4]))
+                self.assertTrue(keys.isdisjoint(rgb5(nearest(c)) for row in rows for c in row[:16]))
                 rate, offset, back = planes[0]
                 self.assertEqual((rate, next(y for y, row in enumerate(back, offset) if row[2])),
                                  (9, 508))
