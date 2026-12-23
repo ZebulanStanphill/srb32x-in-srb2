@@ -118,7 +118,8 @@ def cases():
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]
     yield "drown", [("X1", 560)], ["drown failures = 0"]
     yield "drownmusic", [("X1", 90)], ["drownmusic failures = 0"]
-    yield "lifesound", [("X1", 20)], ["score sound checked"]
+    for case in ("lifesound", "lifesound-stock"):
+        yield case, [("X1", 30)], ["score sound checked"]
     yield "lives", [("X1", 150)], ["lives failures = 0"]
     yield "shields", [("X1", 330)], ["shields failures = 0"]
     skins = ("sonic", "tails", "knuckles", "amy", "fang", "metalsonic")

@@ -2,7 +2,7 @@
 -- and home in on a real 1-up monitor. SRB32X p_user.c P_GivePlayerRings
 -- awards a life on reaching 100 and 200 rings, never a third, and
 -- p_enemy.c A_AwardBox adds one life for the 1-up icon. Passing 50,000
--- points earns nothing during play (p_user.c:708-719).
+-- points earns a life during play, as in vanilla SRB2.
 local F = FRACUNIT
 local failures = 0
 local function check(ok,label)
@@ -39,7 +39,7 @@ addHook("ThinkFrame",function()
         p.score = 49950
         P_AddPlayerScore(p,100)
     elseif t == 51 then
-        check(p.score == 50050 and p.lives == lives,"50,000 points: "..p.score.." lives "..p.lives-lives)
+        check(p.score == 50050 and p.lives == lives+1,"50,000 points: "..p.score.." lives "..p.lives-lives)
     end
     if s and t == s[1] then
         step = $+1
@@ -53,8 +53,7 @@ addHook("ThinkFrame",function()
         check(p.lives == lives+prev[3],"lives at "..p.rings.." rings: "..p.lives-lives)
         if prev[3] then check(p.powers[pw_extralife],"no 1-up jingle") end
     elseif t == 60 then
-        local prev = steps[step]
-        check(p.lives == lives+prev[3],"lives at "..p.rings.." rings")
+        check(p.lives == lives+1,"score life did not persist")
         lives = p.lives
         box = P_SpawnMobj(mo.x,mo.y+160*F,mo.floorz,MT_1UP_BOX)
         jumps = 62

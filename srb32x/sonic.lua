@@ -223,39 +223,3 @@ addHook("MobjDeath",function(mo,inflictor,source)
         source.player.scoreadd = max(0,min($,14-mo.info.spawnhealth))
     end
 end)
-
--- p_user.c:708-719 P_AddPlayerScore checks for a 50,000-point mark before
--- it adds the points, so the cartridge never awards that life during play.
--- Only the act tally does (st_inter.c:235-240), as SRB2's tally also does.
--- SRB2 (p_user.c:1514-1519) awards it at once, so take it back from 32X
--- Sonic in the same tic, with its jingle. Other characters keep
--- SRB2's lives.
--- Count from each map load: the tally between acts runs outside levels.
-addHook("PlayerSpawn",function(p) p.x32score,p.x32lives = nil,nil end)
-frame("PostThinkFrame",function()
-    for p in players.iterate do
-        local mo = p.mo
-        local score,lives = p.score,p.lives
-        local old,had = p.x32score,p.x32lives
-        p.x32score,p.x32lives = score,lives
-        if old == nil or gamestate != GS_LEVEL or not (mo and mo.valid and mo.skin == "sonic32x")
-        or ultimatemode or modeattacking or lives == INFLIVES then continue end
-        local marks = score/50000-old/50000
-        if marks <= 0 or lives <= had then continue end
-        local other = max(0,lives-had-marks)
-        p.lives = had+other
-        p.x32lives = p.lives
-        -- Keep the fanfare of a 1-up won the same tic.
-        if other > 0 then continue end
-        -- The score sound has no origin. SRB2's singular oneup slot
-        -- replaces it with a silent local copy we can stop by origin.
-        if P_IsLocalPlayer(p) and S_IdPlaying(sfx_oneup) and sfxinfo[sfx_oneup].singular then
-            S_StartSoundAtVolume(mo,sfx_oneup,0)
-            S_StopSoundByID(mo,sfx_oneup)
-        end
-        if p.powers[pw_extralife] then
-            p.powers[pw_extralife] = 0
-            P_RestoreMusic(p)
-        end
-    end
-end)
