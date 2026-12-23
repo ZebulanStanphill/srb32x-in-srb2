@@ -28,7 +28,14 @@ end)
 addHook("ThinkFrame",function()
     local p,t = consoleplayer,leveltime
     if not p or not quotas[stage] then return end
-    if t == 4 then check(abs(before-limits[stage]*TICRATE) <= 6,"initial time") end
+    if t == 4 then
+        check(abs(before-limits[stage]*TICRATE) <= 6,"initial time")
+        -- Restoring a completed save adds emeralds without a clear.
+        if stage == 2 then emeralds = 127 end
+    elseif t == 6 and stage == 2 then
+        check(S_MusicName():upper() == "32SS","save restore interrupted music")
+        emeralds = 1
+    end
     if t >= 4 and t <= 10 then
         check(before-p.nightstime == (t >= 6 and t < 10 and 2 or 1),"drain "..t)
     elseif t == 11 then

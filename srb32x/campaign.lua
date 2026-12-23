@@ -104,13 +104,16 @@ end,MT_GOTEMERALD)
 -- Award the short cartridge jingle on a successful sphere collection.
 -- P_GiveEmerald also plays sfx_cgot without an origin, which Lua cannot
 -- stop (S_StopSoundByID ignores a nil origin), so it plays along.
-local previousEmeralds
-addHook("MapLoad", function() previousEmeralds = emeralds end)
+-- A completed save restores its emeralds during the pre-load ticks.
+-- P_GiveEmerald clears stagefailed on success even on a replay with
+-- every emerald already held. Wait until after P_RestoreMusic to play.
+local awaitingClear
+addHook("MapLoad", function() awaitingClear = sphereStage() and stagefailed end)
 addHook("ThinkFrame", function()
-    if sphereStage() and previousEmeralds != nil and emeralds > previousEmeralds then
+    if awaitingClear and not stagefailed and sphereStage() then
+        awaitingClear = false
         S_ChangeMusic("32CHAO", false)
     end
-    previousEmeralds = emeralds
 end)
 
 -- SRB2 expects seven stages. The main configuration makes MAPY0-Y5 the
