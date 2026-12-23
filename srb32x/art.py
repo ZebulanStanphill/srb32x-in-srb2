@@ -15,8 +15,14 @@ def chunk(kind, data):
     return pack(">I", len(data)) + kind + data + pack(">I", zlib.crc32(kind + data))
 
 
+class _IndexedPNG(bytes):
+    """Keep the winning ZIP size with the image until the pack is written."""
+
+
 def png_size(data):
     """Size in the PK3, using the smaller of stored and raw ZIP deflate."""
+    if isinstance(data, _IndexedPNG):
+        return data.zip_size
     compressor = zlib.compressobj(wbits=-15)
     return min(len(data), len(compressor.compress(data)) + len(compressor.flush()))
 
@@ -50,7 +56,10 @@ def _indexed_png(rows, colors, origin=None, transparent=False):
 
     # Packing neighbors into the same byte can break repeated sequences.
     candidates = (encode(d) for d in (1, 2, 4, 8) if len(colors)//3 <= 1 << d)
-    return min(candidates, key=png_size)
+    size, best = min(((png_size(data), data) for data in candidates), key=lambda pair: pair[0])
+    result = _IndexedPNG(best)
+    result.zip_size = size
+    return result
 
 
 def png(rows, palette, origin=None, transparent=False, zoom=1, wide=1):
