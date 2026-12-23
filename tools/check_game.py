@@ -112,6 +112,7 @@ def cases():
     yield "rebound", [("X1", 560), ("X3", 70), ("X6", 70), ("X7", 200)], [
         f"rebound MAP{m} failures = 0" for m in ("X1", "X3", "X6", "X7")]
     # Behavior checks driven by real input (see CONTRIBUTING.md).
+    yield "east", [("X1", 60)], ["east checks complete"]
     yield "damage", [("X1", 620)], ["damage failures = 0"]
     yield "death", [("X1", 260), ("X7", 150)], [
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]

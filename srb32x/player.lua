@@ -940,7 +940,12 @@ end,MT_SPLISH)
 -- not away from the hazard.
 addHook("MobjDamage",function(mo)
     if mo.skin != "sonic32x" then return end
-    mo.x32hurt = (mo.momx or mo.momy) and R_PointToAngle2(0,0,mo.momx,mo.momy) or mo.angle
+    -- Due east is angle zero, which SRB2 Lua treats as false.
+    if mo.momx or mo.momy then
+        mo.x32hurt = R_PointToAngle2(0,0,mo.momx,mo.momy)
+    else
+        mo.x32hurt = mo.angle
+    end
     mo.x32hurtz, mo.x32hurtwater = mo.z, mo.eflags & MFE_UNDERWATER
 end,MT_PLAYER)
 
@@ -1096,7 +1101,8 @@ frame("PlayerThink", function(p)
         if not mo.x32replay then dashDust(p,mo) end
     elseif mo.x32charge then
         -- Keep SRB2's launch impulse on the release tick, along the charge.
-        local aim = not (p.pflags & PF_ANALOGMODE) and (p.cmd.angleturn << 16) or mo.x32dash
+        local aim = mo.x32dash
+        if not (p.pflags & PF_ANALOGMODE) then aim = p.cmd.angleturn << 16 end
         if aim != nil and not (p.cmd.buttons & BT_SPIN) and p.pflags & PF_SPINNING then
             P_InstaThrust(mo, aim, p.speed)
             mo.angle, p.drawangle = aim, aim
