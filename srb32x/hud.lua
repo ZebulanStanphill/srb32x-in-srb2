@@ -44,6 +44,7 @@ local items = {"stagetitle","score","time","rings","lives","nightsrings","coopem
     "intermissiontally","intermissiontitletext","intermissionemeralds"}
 local disabled
 local function switch(map)
+    if isdedicatedserver then return end
     if active(map) then
         if disabled then return end
         disabled = {}
@@ -314,7 +315,7 @@ local function drawLives(v,p)
     v.drawScaled(x*F,y*F,F/2,patch(v,"STLIVEBK"),f|V_HUDTRANS)
     if p.spectator then
         v.drawScaled(x*F,y*F,F/2,face(v,p.skin,false),f|V_HUDTRANSHALF,v.getColormap(p.skin,SKINCOLOR_CLOUDY))
-    elseif p.mo and p.mo.color != 0 then
+    elseif p.mo and p.mo.valid and p.mo.color != 0 then
         local super = p.powers[pw_super] != 0 and not has(p.charflags,SF_NOSUPERSPRITES)
         local pic = face(v,p.skin,super)
         v.drawScaled(x*F,y*F,F/2,pic,f|V_HUDTRANS,v.getColormap(p.skin,p.mo.color))
@@ -393,6 +394,7 @@ local function emerald(v,i) return patch(v,"X32CHAO"..(i+1),"CHAOS"..(i+1)) end
 -- special stage holds (nummaprings), from p_setup.c P_LevelInitStuff.
 local maprings = -1
 local loading = true
+addHook("NetVars",function(net) maprings, loading = net(maprings), net(loading) end)
 addHook("MapChange",function() loading = true end)
 addHook("MapLoad",function()
     local info = mapheaderinfo[gamemap]
@@ -655,7 +657,7 @@ end
 
 -- The intermission thinker runs before SRB2's Y_Ticker counts the tic.
 addHook("IntermissionThinker",function(failed)
-    if not disabled or not active() then return end
+    if not consoleplayer or not disabled or not active() then return end
     if not inter then startIntermission(failed) end
     local i = inter
     i.tic = $+1
@@ -918,7 +920,7 @@ local function drawSpec(v,i)
 end
 
 hud.add(function(v,failed)
-    if not disabled or not active() then return end
+    if not consoleplayer or not disabled or not active() then return end
     if not inter then startIntermission(failed) end
     inter.screenh = v.height()/v.dupx()
     place(v,inter)

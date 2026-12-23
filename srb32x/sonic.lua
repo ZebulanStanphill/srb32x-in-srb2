@@ -228,7 +228,7 @@ end)
 -- it adds the points, so the cartridge never awards that life during play.
 -- Only the act tally does (st_inter.c:235-240), as SRB2's tally also does.
 -- SRB2 (p_user.c:1514-1519) awards it at once, so take it back from 32X
--- Sonic in the same tic, with its jingle or sound. Other characters keep
+-- Sonic in the same tic, with its jingle. Other characters keep
 -- SRB2's lives.
 -- Count from each map load: the tally between acts runs outside levels.
 addHook("PlayerSpawn",function(p) p.x32score,p.x32lives = nil,nil end)
@@ -247,7 +247,8 @@ frame("PostThinkFrame",function()
         p.x32lives = p.lives
         -- Keep the fanfare of a 1-up won the same tic.
         if other > 0 then continue end
-        S_StopSoundByID(nil,sfx_oneup)
+        -- Sound mode starts sfx_oneup with NULL origin (p_user.c).
+        -- S_StopSoundByID ignores NULL, and Lua has no S_StopSoundByNum.
         if p.powers[pw_extralife] then
             p.powers[pw_extralife] = 0
             P_RestoreMusic(p)

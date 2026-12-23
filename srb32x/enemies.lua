@@ -573,7 +573,7 @@ end,MT_FACESTABBER)
 -- the aiming tick before it.
 addHook("PlayerCanDamage",function(p,mo)
     if mo and mo.valid and mo.type == MT_FACESTABBER and mo.x32
-    and mo.x32.phase == "charge" and mo.x32.frame == 2 and p.mo
+    and mo.x32.phase == "charge" and mo.x32.frame == 2 and p.mo and p.mo.valid
     and cos(R_PointToAngle2(mo.x,mo.y,p.mo.x-p.mo.momx,p.mo.y-p.mo.momy)-mo.angle) > 0 then
         return false
     end

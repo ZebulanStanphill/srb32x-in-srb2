@@ -69,11 +69,11 @@ addHook("MapLoad",function()
     end
 end)
 -- Clients joining from a net save skip MapLoad.
-addHook("NetVars",function(net) lifts, covered = net(lifts), net(covered) end)
+addHook("NetVars",function(net) lifts, covered, last = net(lifts), net(covered), net(last) end)
 -- P_SetupLevel runs two tics of thinkers before MapLoad, so forget the
 -- old level's sectors. Title demos load levels without MapChange, but
 -- every level restarts leveltime.
-addHook("MapChange",function() lifts, mover, covered = {}, {}, {} end)
+addHook("MapChange",function() lifts, mover, covered, last = {}, {}, {}, -1 end)
 
 addHook("ThinkFrame",function()
     if leveltime <= last then lifts, mover = {}, {} end

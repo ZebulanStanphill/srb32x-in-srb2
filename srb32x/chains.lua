@@ -34,7 +34,7 @@ local function rotate(center)
     if leveltime > 1 then
         local near = false
         for p in players.iterate do
-            if p.mo and abs(p.mo.x-center.x) <= 2048*F and abs(p.mo.y-center.y) <= 2048*F then
+            if p.mo and p.mo.valid and abs(p.mo.x-center.x) <= 2048*F and abs(p.mo.y-center.y) <= 2048*F then
                 near = true
                 break
             end

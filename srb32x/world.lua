@@ -204,10 +204,10 @@ addHook("MapLoad",function()
         end
     end
 end)
-addHook("NetVars",function(net) scrolling = net(scrolling) end)
+addHook("NetVars",function(net) scrolling, scrolled = net(scrolling), net(scrolled) end)
 -- P_SetupLevel runs two tics of thinkers before MapLoad. Title demos
 -- load levels without MapChange, but every level restarts leveltime.
-addHook("MapChange",function() scrolling = nil end)
+addHook("MapChange",function() scrolling, scrolled = nil, -1 end)
 addHook("ThinkFrame",function()
     if leveltime <= scrolled then scrolling = nil end
     scrolled = leveltime

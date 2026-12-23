@@ -76,6 +76,7 @@ local sphereStage = level.stage
 freeslot("sfx_x32tup")
 addHook("PlayerThink",function(p)
     if not sphereStage() or p.spectator or p.exiting or not p.nightstime then return end
+    if not (p.mo and p.mo.valid) then return end
     local flags = p.mo.eflags
     local protection = (flags & MFE_TOUCHLAVA) and SH_PROTECTFIRE or SH_PROTECTWATER
     local wet = flags & (MFE_TOUCHWATER|MFE_UNDERWATER) and not (p.powers[pw_shield] & protection)
@@ -107,7 +108,8 @@ end,MT_GOTEMERALD)
 -- A completed save restores its emeralds during the pre-load ticks.
 -- P_GiveEmerald clears stagefailed on success even on a replay with
 -- every emerald already held. Wait until after P_RestoreMusic to play.
-local awaitingClear
+local awaitingClear = false
+addHook("NetVars",function(net) awaitingClear = net(awaitingClear) end)
 addHook("MapLoad", function() awaitingClear = sphereStage() and stagefailed end)
 addHook("ThinkFrame", function()
     if awaitingClear and not stagefailed and sphereStage() then
