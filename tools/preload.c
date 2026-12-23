@@ -80,6 +80,35 @@ static uint64_t seed;
 // Clock units per nanosecond: mach_absolute_time ticks on macOS.
 static uint64_t numer = 1, denom = 1;
 
+#ifdef __APPLE__
+static struct code_range { uintptr_t low, high; } executable, sdl;
+
+static void find_engine_code(void)
+{
+    // Official builds link SDL statically. Also accept a linked SDL2 dylib.
+    for (uint32_t i = 0; i < _dyld_image_count(); ++i) {
+        const struct mach_header_64 *image = (const void *)_dyld_get_image_header(i);
+        const char *path = _dyld_get_image_name(i);
+        if (!image || !path)
+            continue;
+        const char *name = strrchr(path, '/');
+        name = name ? name + 1 : path;
+        struct code_range *range;
+        if (image->filetype == MH_EXECUTE)
+            range = &executable;
+        else if (!strcmp(name, "SDL2") || !strncmp(name, "libSDL2.", 8)
+                 || !strncmp(name, "libSDL2-", 8))
+            range = &sdl;
+        else
+            continue;
+        unsigned long size = 0;
+        uint8_t *text = getsectiondata(image, "__TEXT", "__text", &size);
+        range->low = (uintptr_t)text;
+        range->high = range->low + size;
+    }
+}
+#endif
+
 static void read_settings(void)
 {
     const char *text = getenv("SRB32X_SPEED");
@@ -94,6 +123,7 @@ static void read_settings(void)
         seed = strtoull(text, NULL, 0);
     }
 #ifdef __APPLE__
+    find_engine_code();
     mach_timebase_info_data_t base;
     if (mach_timebase_info(&base) == KERN_SUCCESS && base.numer && base.denom) {
         numer = base.numer;
@@ -151,23 +181,12 @@ static void real_sleep(uint64_t ns)
 // ---- Callers ------------------------------------------------------------
 
 #ifdef __APPLE__
-// SDL is linked into the executable, so check for its code.
+// read_settings publishes both code ranges through pthread_once.
 static int from_engine(const void *caller)
 {
-    static uintptr_t low, high;
-    if (!high) {
-        for (uint32_t i = 0; i < _dyld_image_count(); ++i) {
-            const struct mach_header_64 *image = (const void *)_dyld_get_image_header(i);
-            if (image->filetype != MH_EXECUTE)
-                continue;
-            unsigned long size = 0;
-            uint8_t *text = getsectiondata(image, "__TEXT", "__text", &size);
-            low = (uintptr_t)text;
-            high = low + size;
-            break;
-        }
-    }
-    return (uintptr_t)caller >= low && (uintptr_t)caller < high;
+    uintptr_t address = (uintptr_t)caller;
+    return (address >= executable.low && address < executable.high)
+        || (address >= sdl.low && address < sdl.high);
 }
 #else
 // Accept the executable and a shared SDL 2.

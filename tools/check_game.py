@@ -633,10 +633,10 @@ def run_saves(args, log_name, home, env, loaded):
                 errors.append(f"new: Greenflower 1 cleared with {first}")
             expected = dict(map="MAPX2", **lines.get(("saved", "MAPY0"), {}))
         else:
-            loaded = lines.get(("loaded", "MAPX2"))
+            resumed = lines.get(("loaded", "MAPX2"))
             old = {k: saves[0][k] for k in ("lives", "score", "emeralds")}
-            if loaded != old:
-                errors.append(f"load: resumed with {loaded}, saved {old}")
+            if resumed != old:
+                errors.append(f"load: resumed with {resumed}, saved {old}")
             expected = dict(map="MAPX3", **lines.get(("saved", "MAPX2"), {}))
             if expected.get("lives", 0) <= old["lives"] or expected.get("score", 0) <= old["score"]:
                 errors.append(f"load: Greenflower 2 cleared with {expected}")
