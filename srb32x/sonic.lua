@@ -64,6 +64,9 @@ local function spill()
             local lift = (i > 15 and 5 or 4)*F*((i&1) == 1 and 2 or 1)
             P_SetOrigin(mo,entry[2],entry[3],entry[4])
             P_InstaThrust(mo,((P_RandomByte()<<5)&8191)<<19,FixedMul(FixedMul(2*speed,SLOW),mo.scale))
+            -- In a 2D section P_InstaThrust checks the ring's flags,
+            -- but only its owner has MF2_TWOD.
+            if owner.flags2 & MF2_TWOD then mo.momy = 0 end
             mo.momz = FixedMul(FixedMul(lift,SLOW),mo.scale)*P_MobjFlip(mo)
             mo.fuse = (8-(p.x32loss or 0))*TICRATE
             mo.x32spill,flung[mo] = true,true

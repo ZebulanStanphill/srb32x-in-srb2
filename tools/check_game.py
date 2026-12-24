@@ -39,7 +39,7 @@ VARIANTS = {
 # own enemies, monitors, rings, springs and grab chains there. The launch
 # case uses Arid Canyon 1 with either loadout.
 VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "lifesound", "shields",
-           "homing", "lockon", "afterimages", "dash", "pickups", "springlock", "launch", "chaincap", "chaincap-stock")
+           "homing", "lockon", "afterimages", "dash", "pickups", "ringplane", "springlock", "launch", "chaincap", "chaincap-stock")
 REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airborne", "camera-auto", "springs",
             "bosses", "progress")
 
@@ -121,6 +121,7 @@ def cases():
         f"rebound MAP{m} failures = 0" for m in ("X1", "X3", "X6", "X7")]
     # Behavior checks driven by real input (see CONTRIBUTING.md).
     yield "east", [("X1", 60)], ["east checks complete"]
+    yield "ringplane", [("X1", 25)], ["ringplane failures = 0"]
     yield "damage", [("X1", 620)], ["damage failures = 0"]
     yield "death", [("X1", 260), ("X7", 150)], [
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]
