@@ -86,7 +86,8 @@ def directory(data):
             compressed = bool(name[0] & 128)
             name = (bytes([name[0] & 127]) + name[1:]).split(b"\0")[0].decode("ascii")
             stop = stops.get(pos, pos) if compressed else pos + size
-            if stop > len(wad) or size > 16 * 1024 * 1024:
+            if (stop > len(wad) or size > 16 * 1024 * 1024
+                    or (size and (pos < 12 or stop <= pos or (pos < end and stop > offset)))):
                 raise ValueError(f"{name} exceeds archive bounds")
             result.append(Lump(name, size, compressed, wad[pos:stop]))
         return result
@@ -110,6 +111,13 @@ def group(lumps, prefix):
     return lumps[start:names.index(prefix + "_END", start)]
 
 
+def _fields(body):
+    # Quotes can enclose spaces and semicolons. An empty value must
+    # never consume the key on the following line.
+    pairs = re.finditer(r'(?m)^[ \t]*(\w+)[ \t]*=[ \t]*("[^"\r\n]*"|[^"\s;]+)', body)
+    return {m[1].lower(): m[2].strip('"') for m in pairs}
+
+
 def metadata(lumps):
     info = next((l for l in lumps if l.name == "DMAPINFO"), None)
     if not info:
@@ -119,8 +127,7 @@ def metadata(lumps):
         r'(?im)^\s*map\s+"?(MAP\w\w)"?\s+"([^"\r\n]+)"\s*\{([^}]*)\}',
         info.read().decode("latin1")
     ):
-        fields = {k.lower(): v for k, v in re.findall(
-            r'(?m)^\s*(\w+)\s*=\s*"?([^"\s;]+)', body)}
+        fields = _fields(body)
         fields["title"] = title
         result[name.upper()] = fields
     if not result:
@@ -135,7 +142,7 @@ def gameinfo(lumps):
     block = info and re.search(r"(?im)^\s*gameinfo\s*\{([^}]*)\}", info.read().decode("latin1"))
     if not block:
         raise ValueError("missing DMAPINFO gameinfo")
-    return {k.lower(): v for k, v in re.findall(r'(?m)^\s*(\w+)\s*=\s*"?([^"\s;]+)', block.group(1))}
+    return _fields(block.group(1))
 
 
 MAP_LUMPS = "THINGS LINEDEFS LDFLAGS SIDEDEFS SIDETEX VERTEXES SEGS SSECTORS NODES SECTORS REJECT BLOCKMAP".split()

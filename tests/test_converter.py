@@ -23,7 +23,7 @@ from srb32x.demo import inputs, poses, robots
 from srb32x.musicdef import bpm, gd3, musicdef, ogg_seconds, onsets
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
 from srb32x.skies import FLASHES, _indices, _patch, _trim_layers
-from srb32x.source import decompress, directory, group, load, Lump, maps, metadata
+from srb32x.source import decompress, directory, gameinfo, group, load, Lump, maps, metadata
 from srb32x.sky_colors import shaders
 from srb32x.thumbnails import read_png, render, thumbnail
 from srb32x import offscreen, thumbnails
@@ -338,6 +338,30 @@ class CodecTests(unittest.TestCase):
         self.assertEqual(directory(image)[0].read(), b"xyz")
         with self.assertRaises(ValueError):
             directory(image[:-1])
+
+        # A lump cannot borrow missing data from the WAD header or
+        # directory, even if the resulting slice fits inside the file.
+        for start, size in ((0, 1), (12, 1), (27, 2)):
+            bad = struct.pack(">4sIIII8s", b"IWAD", 1, 12, start, size, b"TEST") + b"xyz"
+            with self.assertRaisesRegex(ValueError, "TEST exceeds archive bounds"):
+                directory(bad)
+
+    def test_dmapinfo_values(self):
+        data = b'''gameinfo {
+    endText = "unused for now"
+    credit = "one; two";
+    next = ""
+}
+map "MAP01" "Greenflower" {
+    note = "two words"
+    empty =
+    music = VGM_GFZ1;
+}
+'''
+        lumps = directory(tiny_wad([("DMAPINFO", data)]))
+        self.assertEqual(gameinfo(lumps), {"endtext": "unused for now", "credit": "one; two", "next": ""})
+        self.assertEqual(metadata(lumps)["MAP01"], {"title": "Greenflower", "note": "two words",
+                                                   "music": "VGM_GFZ1"})
 
     def test_lzexe(self):
         # One literal followed by a distance-one short copy and end marker.
