@@ -482,7 +482,11 @@ local function grab(chain, mo)
     local p = mo.player
     if not p or mo.skin != "sonic32x" or not chain.tracer or not mo.health
     or p.spectator or p.powers[pw_carry] or p.powers[pw_flashing]
-    or mo.momz > 0 or mo.z > chain.z+chain.height or mo.z+mo.height < chain.z then return end
+    or mo.momz*P_MobjFlip(mo) > 0 or mo.z > chain.z+chain.height or mo.z+mo.height < chain.z then return end
+    -- SRB2's latch timeout covers hanging chains. Its high bit extends
+    -- the restriction to spinning chains (P_TouchSpecialThing).
+    local ignore = p.powers[pw_ignorelatch]
+    if ignore and (ignore & (1<<15) or chain.tracer.flags2 & MF2_STRONGBOX) then return end
     P_ResetPlayer(p)
     mo.tracer, mo.x32lock = chain,nil
     -- p_inter.c:270-271 locks the controls for TICRATE>>2 ticks, so a

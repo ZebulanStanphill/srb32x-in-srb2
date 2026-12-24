@@ -65,6 +65,31 @@ local function released(p,mo,label)
     check(abs(flash-(HZ/4)*TICRATE/HZ) <= 1,label.." flashing "..flash)
 end
 
+-- Compare the two latch restrictions in P_TouchSpecialThing. A normal
+-- timeout blocks hanging chains, bit 15 also blocks spinning chains.
+local function contacts(p,mo)
+    for _,kind in ipairs({MT_SMALLGRABCHAIN,MT_BIGGRABCHAIN}) do
+        hang(kind,mo.x,mo.y,mo.z)
+        chain.movefactor = 0
+        local function touch(up,timeout,want,label)
+            P_ResetPlayer(p)
+            p.powers[pw_flashing],p.powers[pw_ignorelatch] = 0,timeout
+            mo.momz = up*F*P_MobjFlip(mo)
+            P_TouchSpecialThing(chain,mo,false)
+            check((p.powers[pw_carry] != CR_NONE) == want,label.." gravity "..P_MobjFlip(mo))
+            p.powers[pw_carry],mo.tracer = CR_NONE,nil
+        end
+        touch(1,0,false,"rising grab")
+        touch(-1,0,true,"falling grab")
+        touch(-1,(1<<15)|10,false,"disabled spinning chain")
+        touch(-1,10,true,"allowed spinning chain")
+        center.flags2 = $|MF2_STRONGBOX
+        touch(-1,10,false,"disabled hanging chain")
+        p.powers[pw_ignorelatch] = 0
+        drop()
+    end
+end
+
 local step,base,mark = 1,10
 local steps = {
     -- Jump, then home onto the small chain at 30 units per cartridge tick.
@@ -154,6 +179,18 @@ local steps = {
         elseif t == base+4 then
             check(mo.health and p.pflags & PF_SPINNING and mo.height == 31*F,"low gap")
             mo.subsector.sector.ceilingheight = ceiling
+            return true
+        end
+    end,
+    function(p,mo,t)
+        if t == base then
+            reset(p,160*F)
+            contacts(p,mo)
+            mo.flags2 = $|MF2_OBJECTFLIP
+        elseif t == base+2 then
+            check(P_MobjFlip(mo) == -1,"gravity did not reverse")
+            contacts(p,mo)
+            mo.flags2 = $ & ~MF2_OBJECTFLIP
             return true
         end
     end,
