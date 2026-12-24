@@ -143,10 +143,15 @@ end
 -- enemies.lua removes them along with moving every bubble the cartridge
 -- way. Elsewhere the thinker below removes them, and the bubbles move
 -- as SRB2 moves them.
+-- The cartridge offsets assume upright, full-size hitboxes. Let SRB2
+-- place and scale both kinds of bubble when those assumptions fail.
+local function cartBubbles(mo)
+    return mo.scale == F and not (mo.eflags & MFE_VERTICALFLIP)
+end
 local function native(mo)
     for p in players.iterate do
         local pm = p.mo
-        if not (pm and pm.valid and pm.skin == "sonic32x") then continue end
+        if not (pm and pm.valid and pm.skin == "sonic32x" and cartBubbles(pm)) then continue end
         if mo.x == pm.x and mo.y == pm.y and mo.z == pm.z+FixedDiv(pm.height,5*(F/4)) then
             return "breath"
         end
@@ -195,7 +200,7 @@ frame("PostThinkFrame",function()
         local wet = mo.eflags & MFE_UNDERWATER != 0
         local was = mo.x32wet
         mo.x32wet = wet
-        if p.spectator or p.playerstate != PST_LIVE then continue end
+        if p.spectator or p.playerstate != PST_LIVE or not cartBubbles(mo) then continue end
         local j = mo.x32jump
         local momz = mo.momz*TICRATE/30
         if j and j.v != nil then momz = j.v end

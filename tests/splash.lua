@@ -34,8 +34,10 @@ local function inside(n)
     end
 end
 
+local scaled = 0
 local phase,start,charged,splashes,fast,natives = nil,0,0,{},0,{}
 addHook("MapLoad",function()
+    scaled = 0
     phase,start,charged,splashes,fast,natives = nil,0,0,{},0,{}
 end)
 addHook("PreThinkFrame",function()
@@ -44,7 +46,7 @@ addHook("PreThinkFrame",function()
     local cmd,t = p.cmd,leveltime
     cmd.forwardmove,cmd.sidemove,cmd.buttons = 0,0,0
     cmd.angleturn = ANGLE_90>>16
-    if phase == "charge" then
+    if phase == "charge" or phase == "scaled" then
         cmd.buttons = BT_SPIN
     elseif phase == "run" then
         cmd.forwardmove = 50
@@ -66,10 +68,15 @@ end,MT_SPLISH)
 
 addHook("PostThinkFrame",function()
     local p = consoleplayer
-    if not p or not p.mo or gamemap != spstage_start then return end
+    if not p or not p.mo or gamemap != spstage_start or phase == "done" then return end
     local mo,t = p.mo,leveltime
     for _,w in ipairs(natives) do
-        check(not w.valid,"SRB2's own splash behind the player")
+        if phase == "scaled" then
+            check(w.valid and w.scale == mo.scale,"missing scaled surface splash")
+            scaled = $+1
+        else
+            check(not w.valid,"SRB2's own splash behind the player")
+        end
     end
     natives = {}
     if t == 8 then
@@ -112,6 +119,16 @@ addHook("PostThinkFrame",function()
         -- Standing in 32 units of water counts as underwater, so the run
         -- stays far below 25 units per cartridge tick and never splashes.
         check(fast == 0,"splashes while running slowly "..fast)
+        -- SRB2 handles movement and surface splashes at double size.
+        local x,y = inside(147)
+        P_ResetPlayer(p)
+        mo.destscale = 2*F
+        P_SetScale(mo,mo.destscale,true)
+        P_SetOrigin(mo,x,y,sectors[147].floorheight)
+        mo.momx,mo.momy,mo.momz = 0,0,0
+        phase,start = "scaled",t
+    elseif phase == "scaled" and t == start+35 then
+        check(scaled > 0,"no native splash while charging")
         print("32X splash checked "..#splashes.." failures = "..failures)
         phase = "done"
     end

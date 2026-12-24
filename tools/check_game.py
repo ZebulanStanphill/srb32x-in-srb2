@@ -125,6 +125,7 @@ def cases():
     yield "damage", [("X1", 620)], ["damage failures = 0"]
     yield "death", [("X1", 260), ("X7", 150)], [
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]
+    yield "breath", [("X1", 425)], ["breath failures = 0"]
     yield "drown", [("X1", 560)], ["drown failures = 0"]
     yield "drownmusic", [("X1", 90)], ["drownmusic failures = 0"]
     for case in ("lifesound", "lifesound-stock"):
@@ -148,7 +149,7 @@ def cases():
         yield name, [("X1", 700)], [
             "respawn MAPX5 after ", "respawn MAPX4 after ", "respawn MAPX4 after ",
             f"respawn {skin} failures = 0"]
-    yield "splash", [("X1", 200)], ["splash checked "]
+    yield "splash", [("X1", 235)], ["splash checked "]
     yield "springlock", [("X1", 140)], ["springlock failures = 0"]
     yield "launch", [("13", 300)], ["launch failures = 0"]
     yield "springs", [("X7", 120)], ["springs failures = 0"]
@@ -951,7 +952,7 @@ ALONE = {"titlemusic"}
 # own seeds, so the seed does not change them.
 RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
           "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "afterimages", "springs", "objects",
-          "chain", "greenflower", "progress", "drown", "glass"}
+          "chain", "greenflower", "progress", "breath", "drown", "glass"}
 SPEED = 3
 SEED = 1
 

@@ -932,7 +932,9 @@ addHook("MobjSpawn",function(water)
         local mo = p.mo
         if mo and mo.valid and mo.skin == "sonic32x" and water.z == mo.watertop
         and water.x == mo.x-FixedMul(mo.radius,cos(mo.angle))
-        and water.y == mo.y-FixedMul(mo.radius,sin(mo.angle)) then
+        and water.y == mo.y-FixedMul(mo.radius,sin(mo.angle))
+        -- Keep the engine splash when movement falls back to SRB2.
+        and (mo.x32replay or canMove(p,mo)) then
             water.x32native = true
         end
     end
