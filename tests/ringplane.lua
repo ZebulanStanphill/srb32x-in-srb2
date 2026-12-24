@@ -23,3 +23,29 @@ addHook("PreThinkFrame",function()
         print("32X ringplane failures = "..missing)
     end
 end)
+
+-- A ring can be picked up even during the hidden half of its blink.
+-- The same object now draws the sparkle, which must be visible.
+local collected
+addHook("PreThinkFrame",function()
+    local p = consoleplayer
+    if not p or not p.mo then return end
+    if leveltime == 70 then
+        for _,ring in ipairs(rings) do
+            if ring.valid and ring.health then ring.fuse = 3*TICRATE-1 end
+        end
+    elseif leveltime > 70 and not collected then
+        for _,ring in ipairs(rings) do
+            if not ring.valid or not ring.health or not (ring.flags2 & MF2_DONTDRAW) then continue end
+            local before = p.rings
+            P_TouchSpecialThing(ring,p.mo,false)
+            if p.rings > before then collected = ring end
+            break
+        end
+    end
+    if leveltime == 76 then
+        local visible = collected and collected.valid and not collected.health
+            and not (collected.flags2 & MF2_DONTDRAW)
+        print("32X ring sparkle failures = "..(visible and "0" or "1"))
+    end
+end)

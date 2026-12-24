@@ -57,7 +57,7 @@ local function spill()
         local mo = entry[1]
         local owner = mo.valid and mo.target
         local p = owner and owner.valid and owner.skin == "sonic32x" and owner.player
-        if p and not mo.x32spill then
+        if p and mo.health > 0 and not mo.x32spill then
             local i = counts[p] or 0
             counts[p] = i+1
             local speed = i > 15 and 3*F/2 or F
@@ -83,7 +83,16 @@ end
 frame("PostThinkFrame",function()
     if spilled[1] then spill() end
     for mo in pairs(flung) do
-        if mo.valid and mo.health > 0 then blink(mo) else flung[mo] = nil end
+        if not mo.valid then
+            flung[mo] = nil
+        elseif mo.health > 0 then
+            blink(mo)
+        else
+            -- The pickup sparkle reuses this object, even if the ring
+            -- was invisible on the tic it was collected.
+            mo.flags2 = $ & ~MF2_DONTDRAW
+            mo.x32spill,flung[mo] = nil,nil
+        end
     end
 end)
 

@@ -122,7 +122,7 @@ def cases():
         f"rebound MAP{m} failures = 0" for m in ("X1", "X3", "X6", "X7")]
     # Behavior checks driven by real input (see CONTRIBUTING.md).
     yield "east", [("X1", 60)], ["east checks complete"]
-    yield "ringplane", [("X1", 25)], ["ringplane failures = 0"]
+    yield "ringplane", [("X1", 85)], ["ringplane failures = 0", "ring sparkle failures = 0"]
     yield "damage", [("X1", 620)], ["damage failures = 0"]
     yield "death", [("X1", 260), ("X7", 150)], [
         "death MAPX1 deaths 2", "death MAPX7 deaths 3", "death failures = 0"]
@@ -954,7 +954,7 @@ ALONE = {"titlemusic"}
 # ring spill, debris, goop and Flicky releases. Title demos replay their
 # own seeds, so the seed does not change them.
 RANDOM = {"lightning", "bosses", "physics", "enemies", "actorcycles", "rebound", "damage",
-          "momentum", "death", "movers", "lives", "shields", "homing", "lockon", "afterimages", "springs", "objects",
+          "momentum", "ringplane", "death", "movers", "lives", "shields", "homing", "lockon", "afterimages", "springs", "objects",
           "chain", "greenflower", "progress", "breath", "drown", "glass"}
 SPEED = 3
 SEED = 1
