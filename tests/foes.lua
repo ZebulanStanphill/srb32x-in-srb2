@@ -206,6 +206,13 @@ local function hood(p,t)
                 check(P_PlayerCanDamage(p,mo),"Facestabber protected while aiming")
                 s.frame = 2
                 check(not P_PlayerCanDamage(p,mo),"Facestabber hurl unprotected")
+                local angle = mo.angle
+                local bearing = R_PointToAngle2(mo.x,mo.y,p.mo.x-p.mo.momx,p.mo.y-p.mo.momy)
+                mo.angle = bearing+ANGLE_90
+                check(P_PlayerCanDamage(p,mo),"Facestabber blocked a side hit")
+                mo.angle = $-65536
+                check(not P_PlayerCanDamage(p,mo),"Facestabber missed a glancing frontal hit")
+                mo.angle = angle
                 s.phase, s.frame = phase, frame
                 p.pflags = old[4]
                 P_SetOrigin(p.mo,old[1],old[2],old[3])

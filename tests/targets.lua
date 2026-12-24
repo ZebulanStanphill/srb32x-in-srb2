@@ -20,6 +20,9 @@ local cases = {
     {inactive="nonspecial", shield=245, expected="shield"},
     {inactive="shield", shield=100, expected="chain"},
     {disable=true, expected="chain"},
+    {behind=true, shield=245, expected="shield"},
+    {inactive="fret", shield=100, expected="chain"},
+    {fret=true, shield=155, expected="shield"},
 }
 local chain,shield,anchor
 local failures = 0
@@ -49,6 +52,7 @@ local function setup(p,c)
     P_SetOrigin(mo,-48*F,-272*F,0)
     mo.momx,mo.momy,mo.momz = 0,0,0
     local x,y = mo.x+155*F,mo.y+(c.offset or 0)*F
+    if c.behind then x,y = mo.x-F/10,mo.y+155*F end
     anchor = P_SpawnMobj(x,y,240*F,MT_THOK)
     anchor.tics,anchor.flags = -1,MF_NOTHINK|MF_NOGRAVITY
     if c.first then addShield(mo,c.shield) end
@@ -60,6 +64,7 @@ local function setup(p,c)
     if c.inactive == "nonspecial" then chain.flags = $ & ~MF_SPECIAL end
     if c.inactive == "timeout" then p.powers[pw_ignorelatch] = (1<<15)|40 end
     if c.shield and not c.first then addShield(mo,c.shield) end
+    if c.inactive == "fret" then shield.flags2 = $|MF2_FRET end
     if c.inactive == "shield" then shield.flags = $|MF_NOCLIPTHING end
 end
 
@@ -72,6 +77,7 @@ addHook("PreThinkFrame",function()
     -- PlayerThink runs after it and must keep the new lock.
     if c.switch and t == 5 then R_SetPlayerSkin(p,"sonic") end
     if t == 5 then setup(p,c) end
+    if c.fret and t == 30 then shield.flags2 = $|MF2_FRET end
     if c.disable and t == 30 then chain.flags = $|MF_NOCLIPTHING end
     if c.switch and t == 28 then R_SetPlayerSkin(p,"sonic32x") end
     p.cmd.forwardmove,p.cmd.sidemove,p.cmd.angleturn = 0,0,0
@@ -84,7 +90,7 @@ addHook("PreThinkFrame",function()
     if t == 28 or (t == 31 and not c.expected) then
         check(p.pflags & PF_JUMPED and not (p.pflags & PF_THOKKED),"jump setup")
         local native = shield
-        if c.inactive == "shield" then native = nil end
+        if c.inactive == "shield" or c.inactive == "fret" then native = nil end
         check(P_LookForEnemies(p,true,false) == native,"native target")
     end
 end)
@@ -95,6 +101,7 @@ addHook("PostThinkFrame",function()
     local n,p = leveltime/60+1,consoleplayer
     local c,mo = cases[n],p.mo
     if t == 32 and c.expected then
+        if c.fret then check(not mo.x32lock, "kept steering toward flashing shield") end
         if c.disable then check(not mo.x32lock,"kept steering toward disabled chain") end
     elseif t == 32 or c.expected == "native" then
         check(p.homing and mo.tracer == shield and mo.momx > 0,"native homing")

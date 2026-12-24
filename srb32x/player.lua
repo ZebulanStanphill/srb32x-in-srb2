@@ -90,7 +90,7 @@ end
 -- Match SRB2's collision exclusions when acquiring and following a lock.
 local function available(t,p)
     if t.health <= 0 or t.flags & MF_NOCLIPTHING then return false end
-    if not isChain(t) then return true end
+    if not isChain(t) then return not (t.flags2 & MF2_FRET) end
     if not t.tracer or not (t.flags & MF_SPECIAL) then return false end
     -- SRB2's latch timeout covers hanging chains. Its high bit extends
     -- the restriction to spinning chains (P_TouchSpecialThing).
@@ -111,6 +111,13 @@ end
 
 local function canMove(p,mo)
     return active(p,mo) and not p.homing and not mo.standingslope
+end
+
+-- The side itself belongs to the front. The fine cosine table rounds
+-- some angles just beyond a quarter turn to zero, including back hits
+-- that SRB2 would then shatter with native momentum and timing.
+local function inFront(angle)
+    return angle >= -ANGLE_90 and angle <= ANGLE_90
 end
 
 -- Cartridge homing targets that P_LookForEnemies leaves out: the grab ends
@@ -151,7 +158,7 @@ local function cartTarget(mo, target)
         -- or guard just because its thinker runs later.
         if dist == nil or dist >= reach then continue end
         if (dist < limit or (dist == limit and t == target))
-        and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
+        and inFront(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) then
             best, limit = t,dist
         end
     end
@@ -383,7 +390,7 @@ addHook("TouchSpecial",function(shield,mo)
         mo.x32jump = {recoil=true,cut=true,left=TICRATE,remainder=0}
     end
     p.homing = 0
-    local front = cos(R_PointToAngle2(shield.x,shield.y,mo.x,mo.y)-shield.angle) >= 0
+    local front = inFront(R_PointToAngle2(shield.x,shield.y,mo.x,mo.y)-shield.angle)
     if front and not broken then
         -- The engine pushes, reverses Z and makes the guard recoil.
         mo.momz = $/2

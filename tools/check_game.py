@@ -139,7 +139,7 @@ def cases():
     for name, slot, roster in (("elemental", "01", skins[:3]), ("elemental-combined", "X1", skins)):
         yield name, [(slot, 200)]*len(roster), [f"elemental {skin} failures = 0" for skin in roster]
     yield "homing", [("X1", 280)], ["homing failures = 0"]
-    yield "targets", [("X1", 1080)], ["targets failures = 0"]
+    yield "targets", [("X1", 1260)], ["targets failures = 0"]
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
     yield "effects", [("X1", 45)], ["effects failures = 0"]
     yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]

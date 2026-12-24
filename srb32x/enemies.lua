@@ -38,7 +38,10 @@ local function look(mo, limit, around)
         if p.spectator or not live(t) then continue end
         local d = distance(mo,t)
         if limit and (d > limit or abs(t.z-mo.z) > limit) then continue end
-        if not around and d > 70*F and cos(facing(mo,t)-mo.angle) < 0 then continue end
+        if not around and d > 70*F then
+            local turn = facing(mo,t)-mo.angle
+            if turn < -ANGLE_90 or turn > ANGLE_90 then continue end
+        end
         if sees(mo,t) then
             mo.target = t
             return true
@@ -577,9 +580,9 @@ end,MT_FACESTABBER)
 -- the aiming tick before it.
 addHook("PlayerCanDamage",function(p,mo)
     if mo and mo.valid and mo.type == MT_FACESTABBER and mo.x32
-    and mo.x32.phase == "charge" and mo.x32.frame == 2 and p.mo and p.mo.valid
-    and cos(R_PointToAngle2(mo.x,mo.y,p.mo.x-p.mo.momx,p.mo.y-p.mo.momy)-mo.angle) > 0 then
-        return false
+    and mo.x32.phase == "charge" and mo.x32.frame == 2 and p.mo and p.mo.valid then
+        local turn = R_PointToAngle2(mo.x,mo.y,p.mo.x-p.mo.momx,p.mo.y-p.mo.momy)-mo.angle
+        if turn > -ANGLE_90 and turn < ANGLE_90 then return false end
     end
 end)
 
