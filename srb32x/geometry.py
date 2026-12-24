@@ -226,7 +226,7 @@ def fof_sides(vertices, lines, flags, sides, textures, sectors):
 
 
 def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=None, platforms=None,
-                scrollers=None, conveyors=None, movers=None, wall_heights=None):
+                scrollers=None, conveyors=None, movers=None, wall_heights=None, *, layouts=None):
     """wall_heights gives each wall texture's height in map units, if known, so
     that middle textures no opening can show are left out."""
     def translate(table, kind, code):
@@ -695,6 +695,8 @@ def convert_map(slot, parts, walls, flats, warnings, breakables=None, secrets=No
             segs.append((b, a, line, 1-side))
     tree = nodes.xnod(vertices, [(a, b) for a, b, *_ in ends], segs,
                       lambda line, side: sides[ends[line][2+side]][0])
+    if layouts is not None:
+        layouts["MAP"+slot] = len(ends), len(sectors)
     # Empty BLOCKMAP asks SRB2 to build a fresh collision grid on load.
     return pwad({
         "MAP" + slot: b"", "THINGS": thing_data, "LINEDEFS": linedefs,

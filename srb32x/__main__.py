@@ -217,6 +217,12 @@ def header(name, fields):
     return f"Level {slot}\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
 
 
+def map_script(layouts):
+    """Include the final counts after conversion adds lines and sectors."""
+    rows = [f"    {name}={{{lines},{sectors}}}," for name, (lines, sectors) in layouts.items()]
+    return ("local layouts = {\n" + "\n".join(rows) + "\n}\n").encode() + (HERE/"maps.lua").read_bytes()
+
+
 def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     stages = maps(lumps)
     info = metadata(lumps)
@@ -228,6 +234,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     files = {}
     patches = dict(art.sprite_pairs(lumps))
     walls, flats = art.materials(lumps, files, palette, patches)
+    layouts = {}
     triggers = []
     secrets = []
     platforms = []
@@ -241,7 +248,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
         breaks, contacts, lifts, scrollers, carriers, movers = [], [], [], [], {}, []
         files[f"Maps/MAP{slot}.wad"] = convert_map(slot, stages[name], walls, flats, warnings,
                                                    breaks, contacts, lifts, scrollers, carriers,
-                                                   movers, heights)
+                                                   movers, heights, layouts=layouts)
         if carriers:
             belts.append(f"MAP{slot}={{" + ",".join(
                 f"[{n}]={{{x},{y}}}" for n, (x, y) in sorted(carriers.items())) + "}")
@@ -264,8 +271,10 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     storms = [f"MAP{SLOTS[name]}={{" + ",".join(f"{{{n},{level}}}" for n, level in sky_lights(stages[name]))
               + "}" for name in SLOTS if "weather" in info[name]]
     data += "local stormlights = {\n" + ",\n".join(storms) + "\n}\n"
+    # Reuse the title backdrop's empty play area behind the full-screen cards.
+    files["Maps/MAPXC.wad"] = convert_map("XC", stages["MAP30"], walls, flats, warnings, [], layouts=layouts)
     # First, so every later script can use x32level.
-    files["Lua/maps.lua"] = (HERE/"maps.lua").read_bytes()
+    files["Lua/maps.lua"] = map_script(layouts)
     # Before every other HUD hook, which SRB2 would draw over its own HUD.
     files["Lua/hud.lua"] = (HERE/"hud.lua").read_bytes()
     files["Lua/world.lua"] = data.encode() + (HERE/"world.lua").read_bytes()
@@ -283,8 +292,6 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
     # After every script that moves 30 Hz objects (see smooth.lua).
     files["Lua/smooth.lua"] = (HERE/"smooth.lua").read_bytes()
-    # Reuse the title backdrop's empty play area behind the full-screen cards.
-    files["Maps/MAPXC.wad"] = convert_map("XC", stages["MAP30"], walls, flats, warnings, [])
     files["Lua/credits.lua"] = (HERE/"credits.lua").read_bytes()
     cards(lookup, files, palette)
     # The credits cover MAP30's geometry. Name its sky so no vanilla sky

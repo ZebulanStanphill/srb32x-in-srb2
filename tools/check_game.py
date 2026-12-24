@@ -76,6 +76,8 @@ def cases():
     slots = ("XC", "X5", "X2", "Y5", "XT")
     yield "replacements", [(m, 15) for m in slots] + [("X1", 25)], [
         f"replacement MAP{m}" for m in slots] + ["replacement secret checked"]
+    yield "replacements-bare", [("X5", 15), ("X2", 15), ("XC", 15)], [
+        "replacement MAPX5", "replacement MAPX2", "replacement MAPXC"]
     yield "replacements-seventh", [("01", 15)], ["replacement MAP01"]
     yield "secrets", [("X1", 30), ("X2", 52), ("XC", 12), ("X1", 235)], ["secrets failures = 0"]
     yield "credits", [("XC", 15)], ["emerald masks passed"]
@@ -312,10 +314,13 @@ def run(args, name, maps, markers, home, env, log_name):
         seventh = base == "replacements-seventh"
         headers = [] if seventh else ["MainCfg\nSStage_Start = 50\nSMPStage_Start = 50"]
         with zipfile.ZipFile(args.levels) as src, zipfile.ZipFile(addon, "w") as dst:
-            room = src.read("Maps/MAPXC.wad")
+            bare = base == "replacements-bare"
+            room = src.read("Maps/MAPX1.wad" if bare else "Maps/MAPXC.wad")
             slots = ["Y6"] if seventh else [slot for slot, _ in maps if slot != "X1"]
             for slot in slots:
                 dst.writestr(f"Maps/MAP{slot}.wad", room)
+                if bare:
+                    continue
                 headers.append(f"Level {slot}\nLevelName = Room\nMusic = 32CRED\nTypeOfLevel = Singleplayer,Co-op")
             dst.writestr("SOC/ROOMS.soc", "\n\n".join(headers)+"\n")
         files.insert(-1, addon)

@@ -1327,9 +1327,10 @@ class DemoTests(unittest.TestCase):
         stages = maps(lumps)
         walls = {i: b"XW%03d" % i for i in range(256)}
         flats = {**{i: b"XF%03d" % i for i in range(255)}, 255: b"F_SKY1"}
-        converted, seen = {}, Counter()
+        converted, seen, layouts = {}, Counter(), {}
         for name in SLOTS:
-            m = read_pwad(convert_map(SLOTS[name], stages[name], walls, flats, set()))
+            m = read_pwad(convert_map(SLOTS[name], stages[name], walls, flats, set(), layouts=layouts))
+            self.assertEqual(layouts["MAP"+SLOTS[name]], (len(m["LINEDEFS"])//14, len(m["SECTORS"])//26))
             sides = [[n.rstrip(b"\0") for n in struct.unpack_from("<8s8s8s", m["SIDEDEFS"], i+4)]
                      + [struct.unpack_from("<H", m["SIDEDEFS"], i+28)[0]]
                      for i in range(0, len(m["SIDEDEFS"]), 30)]

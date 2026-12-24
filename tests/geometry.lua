@@ -45,6 +45,7 @@ addHook("ThinkFrame",function()
     if not name or not p or not p.mo then return end
     local t = leveltime
     if t == 3 then
+        check(x32level.slot() == name,"converted layout not recognized")
         local springs = 0
         for mt in mapthings.iterate do
             local mo = mt.mobj

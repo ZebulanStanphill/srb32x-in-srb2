@@ -79,15 +79,15 @@ end,"game")
 -- save slot for that one exit (g_game.c:4003-4008); Lua cannot change it.
 -- Nothing reads it: the slot keeps its completion mark, shows CLEAR! and
 -- opens the level select when loaded (m_menu.c:8665-8668).
-local function special(map) return x32level.which(map) == "stage" end
+local function special() return x32level.which() == "stage" end
 local origin, cleared
 addHook("IntermissionThinker",function()
     -- Carry the cleared act forward across chained special stages when more
     -- than one token was collected in the same act.
-    cleared = special(gamemap) and origin or gamemap
+    cleared = special() and origin or gamemap
 end)
 addHook("MapLoad",function()
-    if special(gamemap) then origin = cleared
+    if special() then origin = cleared
     else origin = gamemap end
     cleared = nil
 end)
@@ -97,7 +97,7 @@ addHook("GameQuit",function() origin, cleared = nil, nil end)
 addHook("ThinkFrame",function()
     if gamestate != GS_LEVEL or modeattacking then return end
     -- Signs and the capsule exit through SRB2, which reads this override.
-    if special(gamemap) and origin == nil then
+    if special() and origin == nil then
         G_SetCustomExitVars(x32level.map("act",1))
     elseif origin != nil and origin == x32level.map("act",6) and (emeralds & 63) == 63
     and (x32level.act(6) or x32level.stage()) then

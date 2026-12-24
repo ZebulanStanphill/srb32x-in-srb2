@@ -19,8 +19,13 @@ local function which(map)
         -- Geometry and recordings use fixed slots. A later add-on may
         -- replace a slot or put a different converted map there.
         local name = G_BuildMapName(gamemap)
+        -- A WAD-only replacement inherits the old header. Never use
+        -- indices for the original layout in a differently sized map.
+        local layout = layouts[name]
         slot = nil
-        if (kind == "act" and number and name == "MAPX"..number)
+        if layout and (#lines != layout[1] or #sectors != layout[2]) then
+            kind,number = nil,nil
+        elseif (kind == "act" and number and name == "MAPX"..number)
         or (kind == "stage" and number and name == "MAPY"..(number-1))
         or (kind == "title" and name == "MAPXT")
         or (kind == "credits" and name == "MAPXC") then slot = name end
@@ -28,7 +33,11 @@ local function which(map)
     return kind,number
 end
 -- A later add-on can rewrite level headers.
-addHook("AddonLoaded",function() current = nil end)
+local function invalidate() current = nil end
+addHook("AddonLoaded",invalidate)
+-- A header can be queried before the new geometry is ready.
+addHook("MapLoad",invalidate)
+addHook("MapChange",invalidate)
 
 local found = {}
 rawset(_G,"x32level",{
