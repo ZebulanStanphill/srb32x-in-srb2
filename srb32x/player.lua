@@ -87,6 +87,17 @@ local function isChain(t)
     return t.type == MT_SMALLGRABCHAIN or t.type == MT_BIGGRABCHAIN
 end
 
+-- Match SRB2's collision exclusions when acquiring and following a lock.
+local function available(t,p)
+    if t.health <= 0 or t.flags & MF_NOCLIPTHING then return false end
+    if not isChain(t) then return true end
+    if not t.tracer or not (t.flags & MF_SPECIAL) then return false end
+    -- SRB2's latch timeout covers hanging chains. Its high bit extends
+    -- the restriction to spinning chains (P_TouchSpecialThing).
+    local ignore = p.powers[pw_ignorelatch]
+    return not ignore or not (ignore & (1<<15) or t.tracer.flags2 & MF2_STRONGBOX)
+end
+
 -- P_PlayerThink kills the controls while exiting, but movement goes on.
 local function active(p, mo)
     return mo.health and not p.spectator
@@ -129,17 +140,12 @@ local function cartTarget(mo, target)
         if d != nil then limit = min(limit,d) end
     end
     for t in mobjs.iterate() do
-        if isChain(t) then
-            if not t.tracer then continue end
-        elseif not guards then
-            continue
-        elseif t.type == MT_EGGGUARD then
+        if not isChain(t) then
+            if not guards then continue end
             -- An unshielded guard is shootable, so SRB2 already finds it.
-            if t.health <= 0 or t.flags & MF_SHOOTABLE then continue end
-        elseif t.type != MT_EGGSHIELD or t.health <= 0 then
-            continue
+            if t.type != MT_EGGSHIELD and (t.type != MT_EGGGUARD or t.flags & MF_SHOOTABLE) then continue end
         end
-        if t.z > mo.z+mo.height then continue end
+        if t.z > mo.z+mo.height or not available(t,mo.player) then continue end
         local dist = distance(t)
         -- The native pick wins ties, but cannot displace a closer chain
         -- or guard just because its thinker runs later.
@@ -480,13 +486,9 @@ end,MT_SPINFIRE)
 -- on descent, then let the engine move the player with the chain.
 local function grab(chain, mo)
     local p = mo.player
-    if not p or mo.skin != "sonic32x" or not chain.tracer or not mo.health
+    if not p or mo.skin != "sonic32x" or not available(chain,p) or not mo.health
     or p.spectator or p.powers[pw_carry] or p.powers[pw_flashing]
     or mo.momz*P_MobjFlip(mo) > 0 or mo.z > chain.z+chain.height or mo.z+mo.height < chain.z then return end
-    -- SRB2's latch timeout covers hanging chains. Its high bit extends
-    -- the restriction to spinning chains (P_TouchSpecialThing).
-    local ignore = p.powers[pw_ignorelatch]
-    if ignore and (ignore & (1<<15) or chain.tracer.flags2 & MF2_STRONGBOX) then return end
     P_ResetPlayer(p)
     mo.tracer, mo.x32lock = chain,nil
     -- p_inter.c:270-271 locks the controls for TICRATE>>2 ticks, so a
@@ -503,14 +505,14 @@ addHook("TouchSpecial",grab,MT_BIGGRABCHAIN)
 addHook("TouchSpecial",grab,MT_SMALLGRABCHAIN)
 
 -- p_user.c:1041-1082 P_HomingAttack: 30 units a tick toward the target's
--- base. A chain end must still swing; anything else must keep its health.
+-- base. Drop a lock if the target dies or the chain stops accepting grabs.
 local function homeToLock(p,mo)
     local target = mo.x32lock
     local spin = p.cmd.buttons & BT_SPIN
     local cancel = spin and not mo.x32spinheld
     mo.x32spinheld = spin
     if not (target and target.valid and (p.pflags & PF_THOKKED) and (p.pflags & PF_JUMPED)
-    and (isChain(target) and target.tracer or not isChain(target) and target.health > 0))
+    and available(target,p))
     or P_IsObjectOnGround(mo) or cancel or leveltime >= mo.x32lockend then
         if cancel then S_StartSound(mo,sfx_x32ngs) end
         mo.x32lock = nil

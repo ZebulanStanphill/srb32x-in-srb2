@@ -14,6 +14,12 @@ local cases = {
     {small=true},
     {expected="chain"},
     {switch=true, expected="chain"},
+    {inactive="dead", shield=245, expected="shield"},
+    {inactive="noclip", shield=245, expected="shield"},
+    {inactive="timeout", shield=245, expected="shield"},
+    {inactive="nonspecial", shield=245, expected="shield"},
+    {inactive="shield", shield=100, expected="chain"},
+    {disable=true, expected="chain"},
 }
 local chain,shield,anchor
 local failures = 0
@@ -49,7 +55,12 @@ local function setup(p,c)
     chain = P_SpawnMobj(x,y,40*F,MT_SMALLGRABCHAIN)
     chain.tracer = anchor
     chain.flags = $|MF_NOTHINK
+    if c.inactive == "dead" then chain.health = 0 end
+    if c.inactive == "noclip" then chain.flags = $|MF_NOCLIPTHING end
+    if c.inactive == "nonspecial" then chain.flags = $ & ~MF_SPECIAL end
+    if c.inactive == "timeout" then p.powers[pw_ignorelatch] = (1<<15)|40 end
     if c.shield and not c.first then addShield(mo,c.shield) end
+    if c.inactive == "shield" then shield.flags = $|MF_NOCLIPTHING end
 end
 
 addHook("PreThinkFrame",function()
@@ -61,6 +72,7 @@ addHook("PreThinkFrame",function()
     -- PlayerThink runs after it and must keep the new lock.
     if c.switch and t == 5 then R_SetPlayerSkin(p,"sonic") end
     if t == 5 then setup(p,c) end
+    if c.disable and t == 30 then chain.flags = $|MF_NOCLIPTHING end
     if c.switch and t == 28 then R_SetPlayerSkin(p,"sonic32x") end
     p.cmd.forwardmove,p.cmd.sidemove,p.cmd.angleturn = 0,0,0
     p.cmd.buttons = ((t >= 10 and t <= 25) or t == 28) and BT_JUMP or 0
@@ -71,7 +83,9 @@ addHook("PreThinkFrame",function()
     end
     if t == 28 or (t == 31 and not c.expected) then
         check(p.pflags & PF_JUMPED and not (p.pflags & PF_THOKKED),"jump setup")
-        check(P_LookForEnemies(p,true,false) == shield,"native target")
+        local native = shield
+        if c.inactive == "shield" then native = nil end
+        check(P_LookForEnemies(p,true,false) == native,"native target")
     end
 end)
 
@@ -80,8 +94,9 @@ addHook("PostThinkFrame",function()
     if t != 29 and t != 32 then return end
     local n,p = leveltime/60+1,consoleplayer
     local c,mo = cases[n],p.mo
-    if t == 32 and c.expected then return end
-    if t == 32 or c.expected == "native" then
+    if t == 32 and c.expected then
+        if c.disable then check(not mo.x32lock,"kept steering toward disabled chain") end
+    elseif t == 32 or c.expected == "native" then
         check(p.homing and mo.tracer == shield and mo.momx > 0,"native homing")
     elseif c.expected then
         local target = c.expected == "chain" and chain or shield
@@ -89,7 +104,7 @@ addHook("PostThinkFrame",function()
     else
         check(not (p.pflags & PF_THOKKED) and not mo.x32lock,"wasted homing attack")
     end
-    if n == #cases then
+    if n == #cases and t == 32 then
         print("32X targets failures = "..failures)
         COM_BufInsertText(nil,"quit")
     end
