@@ -23,7 +23,7 @@ local press = {}
 local function at(t,buttons,last)
     for i = t,last or t do press[i] = buttons end
 end
-local pre
+local pre,turnUntil
 addHook("PreThinkFrame",function()
     local p = consoleplayer
     if not p or not p.mo or gamemap != spstage_start then return end
@@ -32,6 +32,7 @@ addHook("PreThinkFrame",function()
     -- Face +y, toward the chains.
     cmd.forwardmove,cmd.sidemove,cmd.angleturn = 0,0,16384
     cmd.buttons = press[leveltime] or 0
+    if turnUntil and leveltime < turnUntil then cmd.sidemove = 50 end
 end)
 
 local chain,center,ceiling
@@ -147,8 +148,11 @@ local steps = {
             check(not (p.pflags & PF_JUMPED) and mo.height == 48*F,"falling uncurled")
         elseif t > base and p.powers[pw_carry] then
             grabbed(p,mo,"big")
-            mark = t
-            at(t,BT_JUMP,t+12)
+            -- A steerable chain reads the raw side command in SRB2.
+            center.flags = $|MF_SLIDEME
+            center.angle = 0
+            mark,turnUntil = t,t+9
+            at(t+9,BT_JUMP,t+12)
             return true
         elseif t > base+30 then
             check(false,"never grabbed the big chain")
@@ -158,10 +162,13 @@ local steps = {
     function(p,mo,t)
         if t == mark+7 then
             check(p.powers[pw_carry],"big let go during the grab lock")
+            check(center.angle == 0,"steered during the grab lock")
         elseif t == mark+8 then
+            check(center.angle != 0,"steering did not resume")
+        elseif t == mark+10 then
             released(p,mo,"big")
             drop()
-        elseif t > mark+8 and P_IsObjectOnGround(mo) then
+        elseif t > mark+10 and P_IsObjectOnGround(mo) then
             return true
         elseif t > mark+90 then
             check(false,"no landing")

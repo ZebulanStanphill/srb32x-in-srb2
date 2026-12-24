@@ -544,7 +544,12 @@ frame("PreThinkFrame",function()
             -- p_user.c:619-627: a spring's justSprung lock clears every
             -- button too, so Jump, Spin and the pedal wait for it, and a
             -- button still held afterwards counts as a fresh press.
-            if inputLocked(mo) then cmd.buttons = $ & ~(BT_JUMP|BT_SPIN|BT_CUSTOM1) end
+            if inputLocked(mo) then
+                -- Steerable grab chains and native movement (e.g. after
+                -- a size change) read these axes before steer() runs.
+                cmd.forwardmove,cmd.sidemove = 0,0
+                cmd.buttons = $ & ~(BT_JUMP|BT_SPIN|BT_CUSTOM1)
+            end
         end
         if p.exiting and mo and mo.valid and mo.skin == "sonic32x" then
             cmd.forwardmove,cmd.sidemove,cmd.buttons = 0,0,0

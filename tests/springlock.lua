@@ -38,7 +38,15 @@ addHook("ThinkFrame",function()
     elseif not hit and t > 8 and mo.momz > 0 then
         hit = t
         check(abs(mo.momy) < F/16 and mo.momx < -F,"launch along the spring")
-    elseif hit and not free then
+    elseif hit then
+        -- Hand the launch to SRB2 for ten tics and back again. Its
+        -- movement code must observe the same steering lock.
+        if t-hit == 6 or t-hit == 16 then
+            mo.destscale = t-hit == 6 and F/2 or F
+            P_SetScale(mo,mo.destscale,true)
+        end
+    end
+    if hit and not free then
         local held = abs(mo.momy) < F/16
         if t-hit <= 33 then
             if not held then
