@@ -87,6 +87,21 @@ local function isChain(t)
     return t.type == MT_SMALLGRABCHAIN or t.type == MT_BIGGRABCHAIN
 end
 
+-- P_PlayerThink kills the controls while exiting, but movement goes on.
+local function active(p, mo)
+    return mo.health and not p.spectator
+        and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
+        and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
+        and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
+        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell or mo.x32jump and mo.x32jump.launch != nil)
+        and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD)
+        and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
+end
+
+local function canMove(p,mo)
+    return active(p,mo) and not p.homing and not mo.standingslope
+end
+
 -- Cartridge homing targets that P_LookForEnemies leaves out: the grab ends
 -- of swinging chains, Egg Guards still behind their shields and the
 -- shields themselves, even shattered ones. p_user.c:920-991
@@ -109,7 +124,10 @@ local function cartTarget(mo, target)
         return P_AproxDistance(P_AproxDistance(dx,dy),dz)
     end
     local best, limit = nil,reach
-    if target then limit = min(limit,distance(target) or reach) end
+    if target then
+        local d = distance(target)
+        if d != nil then limit = min(limit,d) end
+    end
     for t in mobjs.iterate() do
         if isChain(t) then
             if not t.tracer then continue end
@@ -123,12 +141,11 @@ local function cartTarget(mo, target)
         end
         if t.z > mo.z+mo.height then continue end
         local dist = distance(t)
-        if dist == nil then
-            if t != target then continue end
-            dist = limit
-        end
-        -- SRB2 itself aims at shields (MF2_INVERTAIMABLE), so keep its pick.
-        if (dist < limit or t == target) and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
+        -- The native pick wins ties, but cannot displace a closer chain
+        -- or guard just because its thinker runs later.
+        if dist == nil or dist >= reach then continue end
+        if (dist < limit or (dist == limit and t == target))
+        and cos(R_PointToAngle2(mo.x,mo.y,t.x,t.y)-mo.angle) >= 0 then
             best, limit = t,dist
         end
     end
@@ -140,7 +157,12 @@ addHook("AbilitySpecial", function(p)
     if not (p.mo and p.mo.valid and p.mo.skin == "sonic32x") then return end
     if p.pflags & PF_THOKKED then return end
     local enemy = P_LookForEnemies(p, true, false)
-    local lock = cartTarget(p.mo,enemy)
+    -- Only spend a custom lock when PlayerThink can move Sonic this tic.
+    -- Otherwise leave SRB2's own target available, including in 2D.
+    local lock
+    if canMove(p,p.mo) then
+        lock = cartTarget(p.mo,enemy)
+    end
     if lock then
         -- p_user.c:1108-1115: 2*TICRATE*2 ticks of homing.
         p.mo.x32lock = lock
@@ -464,17 +486,6 @@ local function homeToLock(p,mo)
     mo.momz = FixedMul(FixedDiv(dz,dist),speed)
     p.drawangle = R_PointToAngle2(mo.x,mo.y,target.x,target.y)
     return true
-end
-
--- P_PlayerThink kills the controls while exiting, but movement goes on.
-local function active(p, mo)
-    return mo.health and not p.spectator
-        and not p.powers[pw_carry] and not p.powers[pw_nocontrol]
-        and not (p.pflags & (PF_SLIDING|PF_STASIS|PF_SHIELDABILITY|PF_NOJUMPDAMAGE))
-        and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER))
-        and (not (mo.eflags & MFE_SPRUNG) or mo.x32shell or mo.x32jump and mo.x32jump.launch != nil)
-        and not (mo.flags & MF_NOGRAVITY) and not (mo.flags2 & MF2_TWOD)
-        and not twodlevel and mo.scale == FRACUNIT and not P_PlayerInPain(p)
 end
 
 local function inputLocked(mo)
@@ -1054,7 +1065,7 @@ frame("PlayerThink", function(p)
             end
         end
     end
-    if not active(p, mo) or p.homing or mo.standingslope then
+    if not canMove(p,mo) then
         if p.pflags & PF_STARTDASH and not mo.x32replay then dashDust(p,mo) end
         mo.x32jump, mo.x32move, mo.x32charge, mo.x32ground = nil, nil, nil, nil
         mo.x32shell, mo.x32lock, mo.x32dash, mo.x32skid = nil, nil, nil, nil
