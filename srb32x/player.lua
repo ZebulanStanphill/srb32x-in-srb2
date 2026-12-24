@@ -371,6 +371,10 @@ addHook("TouchSpecial",function(shield,mo)
     return true
 end,MT_EGGSHIELD)
 
+local function diving(mo)
+    return mo.x32jump and mo.x32jump.slam and mo.momz*P_MobjFlip(mo) < 0
+end
+
 -- S_SKIN disables SRB2's shield actions, its Attraction dash and its
 -- second-jump Whirlwind. These are P_MovePlayer's, all on a fresh Spin
 -- while curled. Skip SRB2's piercing stomp and ground fire. An ordinary
@@ -403,7 +407,7 @@ local function shieldAction(p, mo)
         S_StartSound(mo,sfx_ngskid)
         local flash = P_SpawnMobjFromMobj(mo,0,0,0,MT_GHOST)
         if flash and flash.valid then flash.state = S_FORC21 end
-    elseif shield == SH_ELEMENTAL and not (mo.x32jump and mo.x32jump.slam and mo.momz < 0) then
+    elseif shield == SH_ELEMENTAL and not diving(mo) then
         -- Elemental can stomp again after a rebound, even with homing spent.
         p.pflags = ($ & ~(PF_SPINNING|PF_STARTJUMP|PF_NOJUMPDAMAGE))|PF_THOKKED
         mo.momx,mo.momy,p.rmomx,p.rmomy,mo.x32move = 0,0,0,0,nil
@@ -1077,7 +1081,17 @@ frame("PlayerThink", function(p)
     end
     if not canMove(p,mo) then
         if p.pflags & PF_STARTDASH and not mo.x32replay then dashDust(p,mo) end
-        mo.x32jump, mo.x32move, mo.x32charge, mo.x32ground = nil, nil, nil, nil
+        -- Keep the dive pose and block a second stomp until rebound.
+        -- If cartridge movement resumes mid-dive, sample the current
+        -- velocity instead of continuing the arc from before the switch.
+        if diving(mo) and p.pflags & PF_JUMPED and not p.powers[pw_carry]
+        and (p.powers[pw_shield] & SH_NOSTACK) == SH_ELEMENTAL then
+            local j = mo.x32jump
+            j.v,j.expected,j.left,j.remainder = nil,nil,TICRATE,0
+        else
+            mo.x32jump = nil
+        end
+        mo.x32move, mo.x32charge, mo.x32ground = nil, nil, nil
         mo.x32shell, mo.x32lock, mo.x32dash, mo.x32skid = nil, nil, nil, nil
         hurt(p, mo)
         mo.x32hurt = nil

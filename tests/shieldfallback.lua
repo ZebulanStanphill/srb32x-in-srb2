@@ -13,6 +13,10 @@ local cases = {
     {small=true},
     {flip=true},
     {flip=true,small=true,force=true},
+    {plane=true,slam=true},
+    {small=true,slam=true},
+    {flip=true,slam=true},
+    {plane=true,slam=true,resume=true},
 }
 local function current()
     local t = leveltime-6
@@ -35,9 +39,15 @@ addHook("PreThinkFrame",function()
         if c.flip then z = mo.ceilingz-mo.height end
         P_SetOrigin(mo,mo.x,mo.y,z)
         mo.momx,mo.momy,mo.momz = 0,0,0
-        P_SwitchShield(p,c.force and (SH_FORCE|1) or SH_WHIRLWIND)
+        P_SwitchShield(p,c.slam and SH_ELEMENTAL or c.force and (SH_FORCE|1) or SH_WHIRLWIND)
     end
     p.cmd.buttons = 0
+    if c.slam then
+        if t >= 4 and t <= 20 then p.cmd.buttons = BT_JUMP end
+        if t == 21 or t == 24 then p.cmd.buttons = BT_SPIN end
+        if c.resume and t == 23 then mo.flags2 = $ & ~MF2_TWOD end
+        return
+    end
     if t >= 4 and t <= 7 then p.cmd.buttons = BT_JUMP end
     if t == 24 then
         check(P_MobjFlip(mo)*mo.momz < 0 and p.pflags & PF_JUMPED,"expected descent")
@@ -49,7 +59,7 @@ addHook("ThinkFrame",function()
     if not p or not p.mo or leveltime < 6 then return end
     local mo = p.mo
     local c,t = current()
-    if not c or t != 24 then return end
+    if not c or c.slam or t != 24 then return end
     check(p.pflags & PF_THOKKED,"ability not spent")
     if c.force then
         local found = false
@@ -65,5 +75,30 @@ addHook("ThinkFrame",function()
             and p.pflags & PF_NOJUMPDAMAGE,
             "Whirlwind failed to lift Sonic "..mo.momz)
     end
-    if c == cases[#cases] then print("32X shieldfallback failures = "..failures) end
+end)
+
+-- A second press during the dive must not restart it. Include a handoff
+-- from SRB2 to cartridge movement with the stomp already underway.
+local speed
+addHook("PostThinkFrame",function()
+    local p = consoleplayer
+    if not p or not p.mo then return end
+    local c,t = current()
+    if not c or not c.slam then return end
+    local mo = p.mo
+    if t >= 22 and t <= 25 then
+        local down = -P_MobjFlip(mo)*mo.momz
+        check(down >= 24*mo.scale and (t == 22 or down >= speed),"dive restarted "..down)
+        speed = down
+        if gamemap != 1 then
+            local diving = false
+            for orb in mobjs.iterate() do
+                if orb.type == MT_ELEMENTAL_ORB and orb.target == mo then diving = orb.frame == 4 end
+            end
+            check(diving,"missing Elemental descent pose")
+        end
+    elseif t == 31 then
+        check(P_IsObjectOnGround(mo) and not mo.momz,"stomp landing")
+        if c == cases[#cases] then print("32X shieldfallback failures = "..failures) end
+    end
 end)

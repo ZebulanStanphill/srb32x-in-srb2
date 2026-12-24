@@ -132,7 +132,7 @@ def cases():
     for case in ("lifesound", "lifesound-stock"):
         yield case, [("X1", 30)], ["score sound checked"]
     yield "lives", [("X1", 150)], ["lives failures = 0"]
-    yield "shieldfallback", [("X1", 145)], ["shieldfallback failures = 0"]
+    yield "shieldfallback", [("X1", 295)], ["shieldfallback failures = 0"]
     yield "shields", [("X1", 330)], ["shields failures = 0"]
     skins = ("sonic", "tails", "knuckles", "amy", "fang", "metalsonic")
     # A fresh SRB2 home has the first three skins. The campaign unlocks all six.
