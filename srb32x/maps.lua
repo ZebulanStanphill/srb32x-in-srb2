@@ -4,7 +4,7 @@
 -- spstage_start and sstage_start ranges would also follow another
 -- add-on's MAINCFG onto SRB2's own maps. This file loads first, so every
 -- script in the level pack and the character pack can use x32level.
-local current, kind, number, slot
+local current, kind, number, slot, pending
 local function lookup(map)
     local info = map and mapheaderinfo[map]
     if not info then return end
@@ -13,8 +13,10 @@ end
 -- The kind and number of a map, the current one by default.
 local function which(map)
     if map != nil then return lookup(map) end
-    if gamemap != current then
-        current = gamemap
+    -- A demo can query its header before loading geometry, then run two
+    -- tic-zero frames before MapLoad. Retry as soon as its layout arrives.
+    if gamemap != current or (pending and #lines == pending[1] and #sectors == pending[2]) then
+        current,pending = gamemap,nil
         kind,number = lookup(gamemap)
         -- Geometry and recordings use fixed slots. A later add-on may
         -- replace a slot or put a different converted map there.
@@ -24,7 +26,7 @@ local function which(map)
         local layout = layouts[name]
         slot = nil
         if layout and (#lines != layout[1] or #sectors != layout[2]) then
-            kind,number = nil,nil
+            kind,number,pending = nil,nil,layout
         elseif (kind == "act" and number and name == "MAPX"..number)
         or (kind == "stage" and number and name == "MAPY"..(number-1))
         or (kind == "title" and name == "MAPXT")
