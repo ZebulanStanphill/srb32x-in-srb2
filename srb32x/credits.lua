@@ -1,7 +1,7 @@
 -- Use a hidden map for the cartridge sequence so the live emerald count
 -- is available and SRB2 can still run its normal Credits destination.
 local function active()
-    return gamestate == GS_LEVEL and G_BuildMapName(gamemap) == "MAPXC"
+    return gamestate == GS_LEVEL and x32level.slot() == "MAPXC"
 end
 
 -- F_Ticker counts each card down from 240 through zero, the first from

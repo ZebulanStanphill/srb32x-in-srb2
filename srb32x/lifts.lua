@@ -61,7 +61,7 @@ local lifts, mover, covered = {}, {}, {}
 local last = -1
 addHook("MapLoad",function()
     lifts, last = {}, -1
-    for _,spec in ipairs(platforms[G_BuildMapName(gamemap)] or {}) do
+    for _,spec in ipairs(platforms[x32level.slot()] or {}) do
         local id,low,high,speed,delay,up,both = unpack(spec)
         local sec = sectors[id]
         local diff
@@ -153,7 +153,7 @@ local function stepMover(m)
 end
 addHook("MapLoad",function()
     mover = {}
-    for _,spec in ipairs(movers[G_BuildMapName(gamemap)] or {}) do
+    for _,spec in ipairs(movers[x32level.slot()] or {}) do
         local m
         if spec[2] >= 61 then
             local id,kind,up,down,bottom,top = unpack(spec)
@@ -240,6 +240,7 @@ addHook("MapLoad",function() drops, dropped = nil, {} end)
 addHook("MapChange",function() drops, dropped = nil, {} end)
 addHook("NetVars",function(net) drops, dropped = net(drops), net(dropped) end)
 addHook("LinedefExecute",function(line)
+    if not x32level.act(5) then return end
     local n = clock()
     for sec in sectors.iterate do
         if sec.tag != line.tag or dropped[#sec] then continue end

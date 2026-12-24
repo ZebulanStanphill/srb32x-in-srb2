@@ -12,7 +12,7 @@ mobjinfo[MT_XMBROWN] = {
 local cleared = false
 local map, used, started
 addHook("MapLoad",function()
-    map = G_BuildMapName(gamemap)
+    map = x32level.slot()
     if map == "MAPXC" then cleared = true end
     used,started = {},nil
 end)

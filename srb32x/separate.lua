@@ -84,7 +84,7 @@ addHook("MusicChange",function(old,new)
         -- The title screen and its menus are the pack's while MAPXT is
         -- the title map (MAINCFG TitleMap). SRB2 never plays a title map's
         -- own level music (p_setup.c P_SetupLevel), so redirect the song.
-        if gamestate != GS_LEVEL and titlemap and G_BuildMapName(titlemap) == "MAPXT" then
+        if gamestate != GS_LEVEL and titlemap and level.which(titlemap) == "title" then
             return "32NTRO"
         end
     elseif jingles[name] and (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)

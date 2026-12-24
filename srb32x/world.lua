@@ -13,7 +13,7 @@ addHook("MapChange",function()
 end)
 -- The map's breakable walls, by line and by the sector each one opens.
 local function load()
-    walls,bysector = breakables[G_BuildMapName(gamemap)],nil
+    walls,bysector = breakables[x32level.slot()],nil
     if not walls then return end
     bysector = {}
     for _,wall in pairs(walls) do bysector[wall[1]] = wall end
@@ -190,7 +190,7 @@ local function wrap(n) return ((n & 4095) ^^ 2048) - 2048 end
 local scrolled = -1
 addHook("MapLoad",function()
     scrolling, scrolled = nil, -1
-    local list = wallscrollers[G_BuildMapName(gamemap)]
+    local list = wallscrollers[x32level.slot()]
     if not list then return end
     scrolling = {}
     for _,i in ipairs(list) do
@@ -243,7 +243,7 @@ local function belt(map, sec, z, found)
 end
 addHook("PreThinkFrame",function()
     if gamestate != GS_LEVEL then return end
-    local map = conveyors[G_BuildMapName(gamemap)]
+    local map = conveyors[x32level.slot()]
     if not map then return end
     for p in players.iterate do
         local mo = p.mo
@@ -298,7 +298,7 @@ addHook("MapLoad",function()
     storm = nil
     flash(nil)
     local info = mapheaderinfo[gamemap]
-    local skies = stormlights[G_BuildMapName(gamemap)]
+    local skies = stormlights[x32level.slot()]
     if not (info and info.x32lightning and skies) then return end
     storm = {count=0,fading=false,skies={}}
     for _,sky in ipairs(skies) do
@@ -542,7 +542,7 @@ local titleSong, titleDraw, syncFlash
 local titleStart = 0 -- The Addons menu can load this script mid-title.
 addHook("MusicChange",function(old,new,flags,loop)
     if old == "" and new:upper() == "_TITLE" and not menuactive
-    and gamestate != GS_TITLESCREEN and titlemap and G_BuildMapName(titlemap) == "MAPXT" then
+    and gamestate != GS_TITLESCREEN and titlemap and level.which(titlemap) == "title" then
         titleSong = {flags, loop}
         return true
     end
@@ -633,7 +633,7 @@ local idleStart = intro
 local titleTick,sonic,tails,knuckles,fist = 0,110,25,76,5
 hud.add(function(v)
     -- Leave another add-on's title screen alone.
-    if G_BuildMapName(gamemap) != "MAPXT" then return end
+    if x32level.slot() != "MAPXT" then return end
     local age = titleAge()
     local t = max(0,(age-intro)*20/TICRATE)
     if t < titleTick then

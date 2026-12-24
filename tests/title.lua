@@ -16,10 +16,7 @@ local view = {
 }
 -- The HUD draws only on its own title map. Present the credits map as it.
 local mapName = G_BuildMapName
-local function G_BuildMapName(map)
-    local name = mapName(map)
-    return name == "MAPXC" and "MAPXT" or name
-end
+local x32level = {slot=function() return "MAPXT" end}
 local function checkTitle(draw)
     addHook("MapLoad",function()
         if mapName(gamemap) != "MAPXC" then return end

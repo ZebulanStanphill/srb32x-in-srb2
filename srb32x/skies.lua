@@ -3,7 +3,7 @@
 -- four flash sets (see world.lua). SRB2 shares one sky between views.
 addHook("PostThinkFrame",function()
     if gamestate != GS_LEVEL or isdedicatedserver or not displayplayer then return end
-    local plan = skies[G_BuildMapName(gamemap)]
+    local plan = skies[x32level.slot()]
     if not plan then return end
     local base,first,step,low,high,flash = unpack(plan)
     local last = first+high-low

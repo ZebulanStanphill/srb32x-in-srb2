@@ -73,6 +73,10 @@ def cases():
     yield "movers", [("X5", 700)] + [("X5", 300)]*3, [
         "movers steps 590 failures = 0"] + [f"movers crush {kind} " for kind in (61, 53, 54)]
     yield "lightning", [("X7", 1400)], ["lightning "]
+    slots = ("XC", "X5", "X2", "Y5", "XT")
+    yield "replacements", [(m, 15) for m in slots] + [("X1", 25)], [
+        f"replacement MAP{m}" for m in slots] + ["replacement secret checked"]
+    yield "replacements-seventh", [("01", 15)], ["replacement MAP01"]
     yield "secrets", [("X1", 30), ("X2", 52), ("XC", 12), ("X1", 235)], ["secrets failures = 0"]
     yield "credits", [("XC", 15)], ["emerald masks passed"]
     yield "creditskip", [("XC", 3300)], ["creditskip passed"]
@@ -302,6 +306,19 @@ def run(args, name, maps, markers, home, env, log_name):
         script = home / "provenancecheck.lua"
         script.write_bytes(data)
     files = [*loaded, script]
+    if kind == "replacements":
+        # Reuse the small credits room so the old maps' sector indices are invalid.
+        addon = home / "rooms.pk3"
+        seventh = base == "replacements-seventh"
+        headers = [] if seventh else ["MainCfg\nSStage_Start = 50\nSMPStage_Start = 50"]
+        with zipfile.ZipFile(args.levels) as src, zipfile.ZipFile(addon, "w") as dst:
+            room = src.read("Maps/MAPXC.wad")
+            slots = ["Y6"] if seventh else [slot for slot, _ in maps if slot != "X1"]
+            for slot in slots:
+                dst.writestr(f"Maps/MAP{slot}.wad", room)
+                headers.append(f"Level {slot}\nLevelName = Room\nMusic = 32CRED\nTypeOfLevel = Singleplayer,Co-op")
+            dst.writestr("SOC/ROOMS.soc", "\n\n".join(headers)+"\n")
+        files.insert(-1, addon)
     if kind == "tally":
         # Inspect the private tally without exporting test hooks in the add-on.
         instrumented = home / args.levels.name

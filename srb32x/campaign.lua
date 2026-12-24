@@ -122,8 +122,11 @@ end)
 -- special stages on every map (g_game.c:4101-4117), and the demo has no
 -- seventh, so a token collected anywhere with emeralds 1-6 held would
 -- lead to the missing MAPY6 and stop the game. Clear surplus tokens on
--- every map, including any queued while earning emerald six. With all
--- seven, after Castle Eggman 1, SRB2 clears them itself.
+-- every map, including any queued while earning emerald six. Respect
+-- another pack's stage range or a seventh stage added at MAPY6.
+local firstStage = M_MapNumber("Y0")
 addHook("ThinkFrame", function()
-    if (emeralds & 63) == 63 then token = 0 end
+    if not token or (emeralds & 63) != 63 then return end
+    local start = (netgame or multiplayer) and smpstage_start or sstage_start
+    if start == firstStage and not mapheaderinfo[start+6] then token = 0 end
 end)

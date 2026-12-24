@@ -4,7 +4,7 @@
 -- spstage_start and sstage_start ranges would also follow another
 -- add-on's MAINCFG onto SRB2's own maps. This file loads first, so every
 -- script in the level pack and the character pack can use x32level.
-local current, kind, number
+local current, kind, number, slot
 local function lookup(map)
     local info = map and mapheaderinfo[map]
     if not info then return end
@@ -16,6 +16,14 @@ local function which(map)
     if gamemap != current then
         current = gamemap
         kind,number = lookup(gamemap)
+        -- Geometry and recordings use fixed slots. A later add-on may
+        -- replace a slot or put a different converted map there.
+        local name = G_BuildMapName(gamemap)
+        slot = nil
+        if (kind == "act" and number and name == "MAPX"..number)
+        or (kind == "stage" and number and name == "MAPY"..(number-1))
+        or (kind == "title" and name == "MAPXT")
+        or (kind == "credits" and name == "MAPXC") then slot = name end
     end
     return kind,number
 end
@@ -25,6 +33,10 @@ addHook("AddonLoaded",function() current = nil end)
 local found = {}
 rawset(_G,"x32level",{
     which = which,
+    slot = function()
+        which()
+        return slot
+    end,
     -- A converted act, MAPX1-X7 (or only act n), where the world hooks run.
     act = function(n)
         local k,i = which()

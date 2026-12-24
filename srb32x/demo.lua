@@ -7,7 +7,7 @@
 local function watching()
     return gamestate == GS_LEVEL and not multiplayer and not consoleplayer
         and displayplayer and displayplayer.name == "SRB32X Demo"
-        and routes[G_BuildMapName(gamemap)]
+        and routes[x32level.slot()]
 end
 
 -- Select the original animation without changing the player's physics state.
@@ -143,9 +143,9 @@ addHook("PostThinkFrame",function()
         if row[12] == sfx_thok then S_StartSound(mo,sfx_thok) end
         if row[11] == 1 then P_SpawnGhostMobj(mo) end
     end
-    if not driven.bound then bind(robots[G_BuildMapName(gamemap)]) end
+    if not driven.bound then bind(robots[x32level.slot()]) end
     drive()
-    replayEvents(p,mo,events[G_BuildMapName(gamemap)])
+    replayEvents(p,mo,events[x32level.slot()])
     P_TeleportCameraMove(camera,row[5]*F,row[6]*F,row[7]*F-camera.height/2)
     camera.angle,camera.aiming = row[8]<<16,row[9]<<16
     camera.momx,camera.momy,camera.momz = 0,0,0
