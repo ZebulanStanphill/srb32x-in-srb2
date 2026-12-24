@@ -582,11 +582,18 @@ local function roll(p,mo)
     mo.height = P_GetPlayerSpinHeight(p)
 end
 
--- The host compares speed to five units per *host* tic before PlayerThink.
--- Intercept only the narrow band in which it would charge instead of roll.
 addHook("SpinSpecial",function(p)
     local mo = p.mo
-    if not mo or mo.skin != "sonic32x" or p.speed < rollSpeed or p.speed > 5*FRACUNIT
+    if not mo or mo.skin != "sonic32x" then return end
+    if p.pflags & PF_STARTDASH then
+        -- Silence SRB2's revs only on tics where we replace its charge.
+        -- Leaving this minimum set would force a full charge on a switch
+        -- to native movement (p_user.c:4764-4774).
+        if mo.x32charge and canMove(p,mo) then p.mindash = p.maxdash end
+        return
+    end
+    -- Intercept only the narrow band in which SRB2 charges instead of rolling.
+    if p.speed < rollSpeed or p.speed > 5*FRACUNIT
     or p.pflags & (PF_SPINDOWN|PF_SPINNING|PF_JUMPED)
     or mo.momz or not P_IsObjectOnGround(mo) or mo.standingslope or not active(p,mo) then return end
     -- P_DoSpinDash uses strict comparisons on both sides of five.
@@ -1088,7 +1095,7 @@ frame("PlayerThink", function(p)
     -- The stretched countdown passes 104 again; only stretch a new lock.
     if p.homing == 3*TICRATE-1 and p.x32homing != 3*TICRATE then p.homing = 4*TICRATE-1 end
     p.x32homing = p.homing
-    if not (p.pflags & PF_STARTDASH) then p.mindash = skins[mo.skin].mindash end
+    p.mindash = skins[mo.skin].mindash
     if p.powers[pw_carry] == CR_MACESPIN then
         mo.x32carried = true
     elseif mo.x32carried then
@@ -1140,13 +1147,18 @@ frame("PlayerThink", function(p)
         -- p_user.c:748 starts the charge at conveyor speed. SRB2's autobrake
         -- pushes back after P_DoSpinAbility does the same, if forward was
         -- released on this tic.
-        if not mo.x32charge then mo.momx,mo.momy = p.cmomx,p.cmomy end
-        mo.x32charge = (mo.x32charge or 0) + 1
+        if not mo.x32charge then
+            mo.momx,mo.momy = p.cmomx,p.cmomy
+            -- SRB2 starts at one unit and may already have charged for
+            -- several tics in 2D or at another scale. Resume at the first
+            -- host tic for the corresponding whole cartridge charge.
+            local elapsed = max(0,min(60,60*p.dashspeed/MAX_DASH)-1)
+            mo.x32charge = (elapsed*TICRATE+HZ-1)/HZ
+        end
+        mo.x32charge = $+1
         local ticks = (mo.x32charge - 1)*HZ/TICRATE
         local charge = min(60, 1 + ticks)
         p.dashspeed = charge*FRACUNIT*HZ/TICRATE
-        -- SRB2 revs at its own sixths of the dash range. Silence those.
-        p.mindash = p.maxdash
         local rev = mo.x32charge > 1 and ticks != (mo.x32charge - 2)*HZ/TICRATE
         if not (p.pflags & PF_ANALOGMODE) then
             -- In Manual mode, the mouse/turn angle aims the spindash directly.
