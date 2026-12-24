@@ -261,15 +261,18 @@ local function deton(mo, s)
     end
     if s.chasing and not detonMove(mo) then return true end
     s.chasing = true
-    local d = distance(mo,mo.target)
-    local dz = mo.target.z-mo.z
+    local dx,dy,dz = mo.target.x-mo.x,mo.target.y-mo.y,mo.target.z-mo.z
+    local d = P_AproxDistance(dx,dy)
     local pitch = R_PointToAngle2(0,0,d,dz)
     mo.angle = facing(mo,mo.target)
     P_InstaThrust(mo,mo.angle,FixedMul(cos(pitch),15*F/2))
     double(mo)
     mo.momz = FixedMul(sin(pitch),15*F/2)
-    if d < 256*F and s.age % max(1,P_AproxDistance(d,dz)/(64*F)) == 0 then
-        S_StartSound(mo,sfx_deton)
+    -- A_DetonChase (p_enemy.c:2298-2308) combines Y and Z first for
+    -- the warning interval, then checks the level clock, not the bot's age.
+    if d < 256*F then
+        local interval = max(1,P_AproxDistance(dx,P_AproxDistance(dy,dz))/(64*F))
+        if (leveltime*30/TICRATE)%interval == 0 then S_StartSound(mo,sfx_deton) end
     end
     if d < 16*F then
         mineExplode(mo)

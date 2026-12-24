@@ -171,6 +171,7 @@ def cases():
         "Eggmobile center beams 3", "Egg Slimer goop ", "capsule exit ", "capsule exit ",
         "boss music MAPX3 32BOSS then 32GFZ1", "boss music MAPX6 32BOSS then 32THZ1",
         "capsule MAPX3 animals 16 explosions 16", "capsule MAPX6 animals 16 explosions 16"]
+    yield "deton", [("X1", 88)], ["deton failures = 0"]
     foes = [("X1", 200), ("X5", 500), ("X5", 60), ("X7", 400), ("X3", 420), ("X6", 720)]
     yield "foes", foes, [f"foes {kind} MAP{m} failures = 0" for kind, m in (
         ("sight", "X1"), ("turret", "X5"), ("deton", "X5"), ("hood", "X7"),
@@ -359,7 +360,7 @@ def run(args, name, maps, markers, home, env, log_name):
     if kind == "lifesound":
         cmd += ["+1upsound", "Sound"]
     if kind not in ("lifesound", "music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
-                    "dash", "actorcycles", "foes"):
+                    "dash", "actorcycles", "deton", "foes"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
         cmd += ["+wait", "105"]
