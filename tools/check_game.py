@@ -137,7 +137,7 @@ def cases():
     skins = ("sonic", "tails", "knuckles", "amy", "fang", "metalsonic")
     # A fresh SRB2 home has the first three skins. The campaign unlocks all six.
     for name, slot, roster in (("elemental", "01", skins[:3]), ("elemental-combined", "X1", skins)):
-        yield name, [(slot, 180)]*len(roster), [f"elemental {skin} failures = 0" for skin in roster]
+        yield name, [(slot, 200)]*len(roster), [f"elemental {skin} failures = 0" for skin in roster]
     yield "homing", [("X1", 280)], ["homing failures = 0"]
     yield "targets", [("X1", 660)], ["targets failures = 0"]
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]

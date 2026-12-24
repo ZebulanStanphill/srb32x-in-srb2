@@ -56,6 +56,9 @@ addHook("PreThinkFrame",function()
         if t >= 152 and t < 158 then cmd.buttons = BT_JUMP end
         if t == 158 then cmd.buttons = BT_SPIN end
     end
+    if t >= 170 and t <= 185 then cmd.buttons = BT_JUMP end
+    if t == 186 then cmd.buttons = BT_SPIN end
+    if t == 187 then P_SwitchShield(p,SH_FORCE|1) end
     if t == 67 then enemy = target(p.mo,MT_BLUECRAWLA) end
     if t == 83 then box = target(p.mo,MT_RING_BOX) end
 end)
@@ -129,7 +132,16 @@ addHook("PostThinkFrame",function()
         check(mo.eflags & MFE_UNDERWATER and mo.momz <= -24*F,"underwater dive")
     elseif t == 164 and run == 2 and gamemap != 1 then
         check(P_IsObjectOnGround(mo) and not mo.momz and not fires,"underwater landing")
-    elseif t == 165 then
+    elseif t == 168 then
+        reset(p,SH_ELEMENTAL)
+    elseif t == 187 then
+        check(mo.momz < 0 and p.pflags & PF_JUMPED and not (p.pflags & PF_NOJUMPDAMAGE),
+            "interrupted stomp setup")
+    elseif t == 188 then
+        -- A shield monitor can award its power during the descent.
+        check(p.pflags & PF_JUMPED and p.powers[pw_shield] == (SH_FORCE|1),"shield swap in midair")
+        check((p.pflags & PF_NOJUMPDAMAGE != 0) == (p.charflags & SF_NOJUMPDAMAGE != 0),
+            "jump damage after interrupted stomp")
         print("32X elemental "..mo.skin.." failures = "..failures)
     end
 end)

@@ -5,6 +5,15 @@ local function elemental(p)
         and not (p.charflags & SF_NOSHIELDABILITY) and not p.powers[pw_super]
 end
 
+-- Amy and Fang attack only for the duration of the dive. A monitor
+-- can replace the shield while the same jump is still in progress.
+local function endDive(p,mo,phase)
+    if mo.x32elemental == DIVING and p.pflags & PF_JUMPED and p.charflags & SF_NOJUMPDAMAGE then
+        p.pflags = $|PF_NOJUMPDAMAGE
+    end
+    mo.x32elemental = phase
+end
+
 -- Let SRB2 start the stomp. Before movement, turn it into an attacking
 -- jump so contacts reverse the full fall speed and landing ends the move.
 -- PF_THOKKED stays set so the bounce doesn't refund a character ability.
@@ -14,7 +23,7 @@ addHook("PlayerThink",function(p)
     if not (p.pflags & PF_SHIELDABILITY) and not mo.x32elemental then return end
     if not elemental(p) or not (p.pflags & PF_JUMPED) or not (p.pflags & PF_THOKKED)
     or not mo.health or p.powers[pw_carry] or P_IsObjectOnGround(mo) then
-        mo.x32elemental = nil
+        endDive(p,mo)
         return
     end
     if p.pflags & PF_SHIELDABILITY then
@@ -33,13 +42,11 @@ addHook("ThinkFrame",function()
         local mo = p.mo
         if not mo or not mo.valid or mo.x32elemental != DIVING then continue end
         if not mo.health or p.powers[pw_carry] or not elemental(p) then
-            mo.x32elemental = nil
+            endDive(p,mo)
         elseif mo.momz*P_MobjFlip(mo) > 0 then
-            mo.x32elemental = REBOUND
-            -- Amy and Fang attack during the dive only.
-            if p.charflags & SF_NOJUMPDAMAGE then p.pflags = $|PF_NOJUMPDAMAGE end
+            endDive(p,mo,REBOUND)
         elseif mo.eflags & MFE_JUSTHITFLOOR then
-            mo.x32elemental = nil
+            endDive(p,mo)
             if mo.eflags & (MFE_UNDERWATER|MFE_TOUCHWATER) then
                 S_StartSound(mo,sfx_s3k4c)
             else
