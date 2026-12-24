@@ -1129,6 +1129,27 @@ map "MAP60" "Special Stage 1"
             with self.assertRaisesRegex(ValueError, r"no srb2.pk3 in .*data$"):
                 offscreen.resolve_engine(program, folder/"data", "--data")
 
+    def test_engine_bundle_with_damaged_metadata(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder)/"SRB2.app"
+            contents = app/"Contents"
+            (contents/"MacOS").mkdir(parents=True)
+            (contents/"Resources").mkdir()
+            (contents/"Resources"/"srb2.pk3").touch()
+            program = contents/"MacOS"/"srb2"
+            program.touch(mode=0o755)
+            for data in (b'<?xml version="1.0"?><plist>', plistlib.dumps([]),
+                         plistlib.dumps({"CFBundleExecutable": 123}),
+                         plistlib.dumps({"CFBundleExecutable": "../other"})):
+                with self.subTest(data=data):
+                    (contents/"Info.plist").write_bytes(data)
+                    self.assertEqual(offscreen.resolve_engine(app),
+                                     (program.resolve(), (contents/"Resources").resolve()))
+            program.unlink()
+            result = converter("missing.zip", "--engine", app)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("is an app without Contents/MacOS/srb2", result.stderr)
+
     def test_pk3_order(self):
         files = {"Maps/A": b"", "Textures/B": b"", "Maps/C": b"",
                  "Skins/32X/S_SKIN": b"", "Skins/32X/DEADA0": b""}

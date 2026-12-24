@@ -11,6 +11,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+from xml.parsers.expat import ExpatError
 
 PRELOAD = Path(__file__).resolve().parents[1] / "tools" / "preload.c"
 # The library prints this when it has replaced -[NSAlert runModal].
@@ -38,12 +39,15 @@ def resolve_engine(engine, data=None, option="--engine-data"):
     if path.suffix.lower() == ".app" or (path / "Contents" / "MacOS").is_dir():
         if not path.is_dir():
             raise ValueError(f"no SRB2 app at {path}")
-        name = "srb2"
         try:
-            name = plistlib.loads((path / "Contents" / "Info.plist").read_bytes()).get(
-                "CFBundleExecutable", name)
-        except (OSError, ValueError, plistlib.InvalidFileException):
-            pass
+            info = plistlib.loads((path / "Contents" / "Info.plist").read_bytes())
+        except (OSError, ValueError, plistlib.InvalidFileException, ExpatError):
+            info = {}
+        # CFBundleExecutable is a filename inside MacOS. Use the same
+        # fallback for damaged metadata as for a missing Info.plist.
+        name = info.get("CFBundleExecutable") if isinstance(info, dict) else None
+        if not isinstance(name, str) or not name or Path(name).name != name or name == ".." or "\0" in name:
+            name = "srb2"
         inner = path / "Contents" / "MacOS" / name
         if not inner.is_file():
             raise ValueError(f"{path} is an app without Contents/MacOS/{name}; "
