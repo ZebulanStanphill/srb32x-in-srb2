@@ -16,6 +16,8 @@ end
 freeslot("S_X32SIGN")
 states[S_X32SIGN] = {sprite=SPR_PLAY, frame=SPR2_SIGN|FF_PAPERSPRITE, tics=-1, var2=29}
 addHook("MobjThinker",function(mo)
+    -- A title replay can end before the last overlay thinker runs.
+    if gamestate != GS_LEVEL then return end
     if mo.state == S_PLAY_SIGN and mo.skin == "sonic32x" then
         mo.state = S_X32SIGN
         mo.frame = ($ & ~FF_FRAMEMASK)|B
