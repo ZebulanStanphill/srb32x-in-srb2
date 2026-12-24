@@ -48,12 +48,14 @@ addHook("MobjThinker",function(jet)
         or P_AproxDistance(mo.x-jet.x,mo.y-jet.y) > jet.radius+mo.radius then continue end
         P_ResetPlayer(p)
         local sonic = mo.skin == "sonic32x" and rawget(_G,"x32sonic")
-        if sonic then
-            -- 20 units per cartridge tick on 32X Sonic's own jump clock.
+        -- Only start a 30 Hz arc when the character can keep sampling it.
+        -- Otherwise SRB2 would apply native gravity to a cartridge launch.
+        if sonic and mo.scale == FRACUNIT and jet.scale == FRACUNIT
+        and not (mo.eflags & (MFE_VERTICALFLIP|MFE_GOOWATER) or jet.eflags & MFE_VERTICALFLIP)
+        and not (twodlevel or mo.flags2 & MF2_TWOD or mo.standingslope or mo.flags & MF_NOGRAVITY) then
             sonic.steam(mo)
         else
-            -- The vent fires on the cartridge's cycle. Its push on other
-            -- characters is SRB2's own (p_inter.c:413-433).
+            -- SRB2's push follows the vent's gravity and both scales (p_inter.c:413-433).
             mo.eflags = $|MFE_SPRUNG
             mo.momz = P_MobjFlip(jet)*FixedMul(jet.info.mass,FixedSqrt(FixedMul(jet.scale,mo.scale)))
             if p.panim != PA_FALL then mo.state = S_PLAY_FALL end

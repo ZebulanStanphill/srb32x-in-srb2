@@ -61,7 +61,7 @@ def cases():
     yield "sign-stock", [("X1", 88)], ["sign MAPX1 peak 150 final 3"]
     yield "vanillasign-vanilla", [("01", 23)], ["vanilla sign frame B"]
     yield "castle", [("X7", 144)], ["Castle failures = 0"]
-    yield "steam", [("X4", 125)], ["steam failures = 0"]
+    yield "steam", [("X4", 220)], ["steam failures = 0"]
     yield "greenflower", [("X1", 195), ("X2", 195)], ["GFZ1 failures = 0", "GFZ2 failures = 0"]
     walls = ["X1"]*7 + ["X4"] + ["X1"]*2 + ["X4"] + ["X1"]*3
     yield "walls", [(m, 115) for m in walls], [f"walls {skin} " for skin in (

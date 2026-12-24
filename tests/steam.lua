@@ -2,6 +2,7 @@
 local F = FRACUNIT
 local peak, launch, first, bursts, start = 0,nil,0,0,nil
 local failures = 0
+local stock, small, twod
 
 local function check(ok, label)
     if not ok then
@@ -45,7 +46,30 @@ addHook("ThinkFrame",function()
             check(bursts == 3,"steam burst count")
             -- 40 ascending steps of 20, 19.5, ... 0.5 map units.
             check(peak == (576+410)*F,"steam apex")
-            print("32X steam failures = "..failures)
         end
+    end
+    -- Compare three more bursts on the same vent, while SRB2 handles
+    -- movement. Keep the first launch step separate from gravity.
+    if t == 110 or t == 145 or t == 180 then
+        local p = consoleplayer
+        P_ResetPlayer(p)
+        if t == 110 then R_SetPlayerSkin(p,"sonic") end
+        if t == 145 then R_SetPlayerSkin(p,"sonic32x") end
+        mo.destscale = t == 180 and F or F/2
+        P_SetScale(mo,mo.destscale,true)
+        if t == 180 then mo.flags2 = $|MF2_TWOD end
+        P_SetOrigin(mo,160*F,5184*F,576*F)
+        mo.momx,mo.momy,mo.momz = 0,0,0
+    elseif t > 110 and mo.momz > 0 then
+        local step = mo.z-576*F
+        if t < 145 then stock = $ or step
+        elseif t < 180 then small = $ or step
+        else twod = $ or step end
+    end
+    if t == 210 then
+        check(stock == FixedMul(mobjinfo[MT_STEAM].mass,FixedSqrt(F/2)), "stock steam "..tostring(stock))
+        check(small == stock, "half-size steam "..tostring(small))
+        check(twod == mobjinfo[MT_STEAM].mass, "2D steam "..tostring(twod))
+        print("32X steam failures = "..failures)
     end
 end)

@@ -309,7 +309,7 @@ srb2 -opengl -file build/SL_SRB32X.pk3 tests/palette_sky.lua +cheats on +showhud
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/movement.lua +cheats on +skin sonic32x +map MAPX1 +wait 315 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/curl.lua +cheats on +skin sonic32x +map MAPX1 +wait 235 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/castle.lua +cheats on +skin sonic32x +map MAPX7 +wait 144 +quit
-srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/steam.lua +cheats on +skin sonic32x +map MAPX4 +wait 125 +quit
+srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/steam.lua +cheats on +skin sonic32x +map MAPX4 +wait 220 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/sounds.lua +cheats on +skin sonic +map MAPX1 +wait 30 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/sounds.lua +cheats on +skin sonic32x +map MAPX1 +wait 30 +quit
 srb2 -file build/SL_SRB32X.pk3 build/CL_SRB32X-Sonic.pk3 tests/objects.lua +cheats on +skin sonic32x +map MAPX1 +wait 125 +quit
@@ -342,7 +342,7 @@ Leave the controls untouched. Look for zero failures in each log and check for `
 | Spheres | Each stage counts as SRB2’s special stage, all six timers on dry ground, at the surface and underwater, the last sphere and jingle, and surplus tokens after emerald six |
 | Special-stage time-up (`sstimeout`) | Enable sound and music. In Special Stages 1 and 6, the stage music carries on past 10 seconds left although SRB2 asks for the drowning song, and running the timer out ends the stage on SRB2’s tic with the cartridge’s time-up sound instead of SRB2’s |
 | Castle Eggman | Chain piece counts, grabs and releases in two different planes |
-| Steam | Vent period, every frame of the 29-tick steam cycle and the 410-unit launch in Techno Hill |
+| Steam | Vent period, every frame of the 29-tick steam cycle and the 410-unit launch in Techno Hill, then SRB2’s launch speed at half size and in 2D |
 | Sounds | Enable sound effects. Check seven character slots, then sink into real water (the Greenflower pool, or the first deep water on SRB2’s own Greenflower 1 in `sounds-vanilla`) and let SRB2’s air countdown ring the 25-second warning and the first number. 32X Sonic must get the cartridge’s warning and countdown sounds and the other characters SRB2’s. |
 | Objects | Shield cycles frame by frame from the first frame, Force strength and stop, Force waiting for its first frame before the one-hit frames, Elemental slam, monitor rewards and their 4-unit rise per cartridge tick drawn part of the way on each tic, ring pickup, sparkles, springs and starposts |
 | Sign | The real exit sectors on all five signpost maps, every pose of the 150-unit arc, drawn rising or falling on every tic but at the top, and the final face after landing |
