@@ -63,6 +63,8 @@ def _indexed_png(rows, colors, origin=None, transparent=False):
 
 
 def png(rows, palette, origin=None, transparent=False, zoom=1, wide=1):
+    if not rows or not rows[0] or zoom < 1 or wide < 1:
+        raise ValueError("bad PNG dimensions")
     width = len(rows[0])
     if len(palette) != 768 or any(len(row) != width for row in rows):
         raise ValueError("bad PNG dimensions or palette")

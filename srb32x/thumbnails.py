@@ -47,23 +47,40 @@ def read_png(data):
         raise ValueError("not a PNG")
     pos, chunks, idat = 8, {}, b""
     while pos < len(data):
+        if len(data)-pos < 12:
+            raise ValueError("truncated PNG chunk")
         size, kind = struct.unpack_from(">I4s", data, pos)
+        if size > len(data)-pos-12:
+            raise ValueError("truncated PNG chunk")
         body = data[pos+8:pos+8+size]
+        if zlib.crc32(kind+body) != struct.unpack_from(">I", data, pos+8+size)[0]:
+            raise ValueError("invalid PNG checksum")
         if kind == b"IDAT":
             idat += body
         else:
             chunks[kind] = body
         pos += 12+size
-    width, height, depth, kind, _, _, interlace = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+    if len(chunks.get(b"IHDR", b"")) != 13 or b"IEND" not in chunks:
+        raise ValueError("incomplete PNG")
+    width, height, depth, kind, compression, filtering, interlace = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+    if not width or not height or compression or filtering:
+        raise ValueError("invalid PNG header")
     channels = {2: 3, 3: 1, 6: 4}.get(kind)
     if not channels or interlace or (depth != 8 and not (kind == 3 and depth in (1, 2, 4))):
         raise ValueError("unsupported screenshot format")
-    raw = zlib.decompress(idat)
+    try:
+        raw = zlib.decompress(idat)
+    except zlib.error as exc:
+        raise ValueError("invalid PNG image data") from exc
     stride = (width*channels*depth+7)//8
+    if len(raw) != height*(stride+1):
+        raise ValueError("incorrect PNG scanline length")
     rows, prev = [], bytearray(stride)
     for y in range(height):
         start = y*(stride+1)
         mode, line = raw[start], bytearray(raw[start+1:start+1+stride])
+        if mode > 4:
+            raise ValueError("invalid PNG row filter")
         for i in range(stride):
             a = line[i-channels] if i >= channels else 0
             b = prev[i]
@@ -81,11 +98,13 @@ def read_png(data):
         rows.append(line)
         prev = line
     if kind == 3:
-        colors = chunks[b"PLTE"]
+        colors = chunks.get(b"PLTE", b"")
         if depth < 8:
             mask = (1 << depth)-1
             rows = [[(row[i//8] >> (8-depth-i%8)) & mask for i in range(0, width*depth, depth)]
                     for row in rows]
+        if len(colors) % 3 or any(max(row) >= len(colors)//3 for row in rows):
+            raise ValueError("invalid PNG palette or color index")
         return width, height, [b"".join(colors[3*v:3*v+3] for v in row) for row in rows]
     return width, height, [b"".join(row[i:i+3] for i in range(0, stride, channels)) for row in rows]
 

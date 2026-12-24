@@ -388,6 +388,11 @@ map "MAP01" "Greenflower" {
             if masked:
                 self.assertEqual([i == 0 for i in scanline], [i == 0 for i in row for _ in range(2)])
 
+    def test_empty_png(self):
+        for rows, zoom, wide in (([], 1, 1), ([b""], 1, 1), ([b"x"], 0, 1), ([b"x"], 1, 0)):
+            with self.assertRaisesRegex(ValueError, "dimensions"):
+                png(rows, bytes(768), zoom=zoom, wide=wide)
+
     def test_png_depth_selection(self):
         palette = bytes(range(256))*3
         for count, depths in [(2, [1, 2, 4, 8]), (3, [2, 4, 8]), (16, [4, 8]), (17, [8])]:
@@ -467,6 +472,15 @@ map "MAP01" "Greenflower" {
                                                  b"\x11\x21\x31\x13\x23\x33"]))
         indexed = encode(3, 1, [(0, b"\x00\x02"), (3, b"\x00\x01")])
         self.assertEqual(read_png(indexed)[2], [b"\0\1\2\6\7\x08", b"\0\1\2\6\7\x08"])
+        for bad, reason in (
+                (data[:-1], "truncated"),
+                (data[:-12], "incomplete"),
+                (data[:-1]+bytes([data[-1]^1]), "checksum"),
+                (encode(2, 3, [(5, b"abc")]), "filter"),
+                (encode(2, 3, [(0, b"abc"), (0, b"ab")]), "scanline"),
+                (encode(3, 1, [(0, b"\x03")]), "color index")):
+            with self.assertRaisesRegex(ValueError, reason):
+                read_png(bad)
 
     @unittest.skipIf(os.name == "nt", "the stand-in engine is a script with a shebang line")
     def test_special_stage_capture(self):
