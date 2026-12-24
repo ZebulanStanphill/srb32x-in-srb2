@@ -382,6 +382,12 @@ local function shieldAction(p, mo)
         -- The cartridge detonates even after a homing attack.
         P_BlackOw(p)
     elseif shield == SH_WHIRLWIND and not (p.pflags & PF_THOKKED) then
+        -- The movement fallback clears x32jump before it can lift Sonic.
+        -- SRB2's jump shield accounts for scale, 2D and inverted gravity.
+        if not canMove(p,mo) then
+            P_DoJumpShield(p)
+            return true
+        end
         -- An uncurled 12-unit jump at 30 Hz, vulnerable and without homing.
         p.pflags = ($ & ~(PF_JUMPED|PF_SPINNING|PF_STARTJUMP))|PF_THOKKED
         mo.state = S_PLAY_FALL
@@ -395,7 +401,7 @@ local function shieldAction(p, mo)
         mo.momx,mo.momy,p.rmomx,p.rmomy,mo.x32move = 0,0,0,0,nil
         if mo.x32jump then mo.x32jump.recoil = true end
         S_StartSound(mo,sfx_ngskid)
-        local flash = P_SpawnMobj(mo.x,mo.y,mo.z,MT_GHOST)
+        local flash = P_SpawnMobjFromMobj(mo,0,0,0,MT_GHOST)
         if flash and flash.valid then flash.state = S_FORC21 end
     elseif shield == SH_ELEMENTAL and not (mo.x32jump and mo.x32jump.slam and mo.momz < 0) then
         -- Elemental can stomp again after a rebound, even with homing spent.
