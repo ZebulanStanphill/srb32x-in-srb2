@@ -68,13 +68,26 @@ addHook("ThinkFrame", function()
         P_RemoveMobj(spring)
         P_SetOrigin(mo, x, y, 128*F)
         mo.momx, mo.momy, mo.momz = 0, 0, -F
-        P_SpawnMobj(x, y, 120*F, MT_YELLOWHORIZ)
+        p.scoreadd = 4
+        spring = P_SpawnMobj(x, y, 120*F, MT_YELLOWHORIZ)
     elseif t == 142 then
         check((p.pflags & PF_SPINNING) and mo.sprite2 == SPR2_ROLL
             and mo.z > mo.floorz, "horizontal spring rolls immediately")
+        check(not p.scoreadd, "horizontal spring kept the score chain")
     elseif t == 147 then
         check(mo.y == y and mo.momx > 34*F and mo.z/F == 112,
             "horizontal spring holds its line and falls at cartridge rate")
+        P_RemoveMobj(spring)
+        P_ResetPlayer(p)
+        shell = P_SpawnMobj(x, y, 0, MT_SPRINGSHELL)
+        shell.flags = $|MF_NOTHINK
+        -- Move sideways into contact right at the top while descending.
+        P_SetOrigin(mo, x-shell.radius-mo.radius-F, y, shell.z+shell.height)
+        mo.momx, mo.momy, mo.momz = 5*F, 0, -5*F
+    elseif t == 149 then
+        check(mo.health and mo.momz > 17*F and mo.state == S_PLAY_SPRING, "landing exactly on the shell top")
+    elseif t == 202 then
+        check(mo.momz < 0 and curled(p, mo), "no curl after landing exactly on the shell top")
         print("32X curl failures = "..failures)
     end
 end)

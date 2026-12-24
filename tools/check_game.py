@@ -48,7 +48,7 @@ REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airbo
 def cases():
     # Require positive completion markers. SRB2 can return success even if
     # a Lua script fails to load or a +wait ends before the last assertion.
-    for name, ticks in (("movement", 315), ("handling", 520), ("curl", 155),
+    for name, ticks in (("movement", 315), ("handling", 520), ("curl", 210),
                         ("chain", 220), ("objects", 125), ("pedal", 90)):
         yield name, [("X1", ticks)], [name + " failures = 0"]
     yield "poses", [("X1", 455)], ["poses 400 failures = 0"]

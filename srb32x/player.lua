@@ -290,6 +290,7 @@ local function horizontalSpring(spring, mo)
     if not canSpring(spring, mo) or not (spring.flags & MF_SPRING)
     or mo.z > spring.z + spring.height or mo.z + mo.height < spring.z then return end
     if not P_DoSpring(spring, mo) then return end
+    P_ResetScore(mo.player) -- p_inter.c:130 starts a new roll here.
     mo.player.pflags = $ | PF_SPINNING
     mo.state = S_PLAY_ROLL
     mo.height = P_GetPlayerSpinHeight(mo.player)
@@ -311,7 +312,9 @@ addHook("MobjCollide", horizontalSpring, MT_REDHORIZ)
 addHook("MobjCollide", function(shell, mo)
     if not canSpring(shell, mo) then return end
     local gap = mo.z - (shell.z + shell.height)
-    if not ((gap > 0 and gap + mo.momz <= 0)
+    -- A horizontal move can reach the shell exactly at its top. Count
+    -- that contact only on descent (p_inter.c:302-310).
+    if not ((gap >= 0 and mo.momz < 0 and gap + mo.momz <= 0)
         or (gap > -12*FRACUNIT and gap < 0)) then return end
     local homing = mo.player.homing
     if not P_DoSpring(shell, mo) then return end
