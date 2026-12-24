@@ -152,10 +152,32 @@ local function cartTarget(mo, target)
     return best
 end
 
+-- 32X Sonic's movement state. Fields on player_t outlive map loads and
+-- deaths, and fields on his object outlive a skin change, so start both
+-- afresh whenever either happens.
+local cartFields = {"x32jump","x32move","x32charge","x32ground","x32shell","x32lock",
+    "x32lockend","x32lockuntil","x32spinheld","x32dash","x32skid","x32pain","x32hurt",
+    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet","x32pmomz","x32fallz","x32jumped","x32dead"}
+addHook("PlayerSpawn",function(p)
+    p.x32homing = nil
+    if p.mo and p.mo.valid then p.mo.x32skin = p.mo.skin end
+end)
+-- Another add-on can change skins in PreThinkFrame. The ability hooks
+-- run before PlayerThink, so clear the old skin's fields before those
+-- hooks write this tic's lock or shield jump.
+local function syncSkin(p)
+    local mo = p.mo
+    if not (mo and mo.valid) or mo.x32skin == mo.skin then return end
+    for _,field in ipairs(cartFields) do mo[field] = nil end
+    mo.x32skin,p.x32homing = mo.skin,nil
+end
+frame("PlayerThink",syncSkin)
+
 -- Keep an unsuccessful second jump available until a target comes into reach.
 addHook("AbilitySpecial", function(p)
     if not (p.mo and p.mo.valid and p.mo.skin == "sonic32x") then return end
     if p.pflags & PF_THOKKED then return end
+    syncSkin(p)
     local enemy = P_LookForEnemies(p, true, false)
     -- Only spend a custom lock when PlayerThink can move Sonic this tic.
     -- Otherwise leave SRB2's own target available, including in 2D.
@@ -424,6 +446,7 @@ end
 addHook("JumpSpinSpecial",function(p)
     local mo = p.mo
     if mo.skin != "sonic32x" or p.pflags & PF_SPINDOWN then return end
+    syncSkin(p)
     local used = shieldAction(p, mo)
     if p.homing or mo.x32lock then
         p.homing,mo.tracer,mo.x32lock = 0,nil,nil
@@ -1012,23 +1035,6 @@ local function hurt(p, mo)
     end
     advanceVertical(mo,j,P_GetMobjGravity(mo))
 end
-
--- 32X Sonic's movement state. Fields on player_t outlive map loads and
--- deaths, and fields on his object outlive a skin change, so start both
--- afresh whenever either happens.
-local cartFields = {"x32jump","x32move","x32charge","x32ground","x32shell","x32lock",
-    "x32lockend","x32lockuntil","x32spinheld","x32dash","x32skid","x32pain","x32hurt",
-    "x32hurtz","x32hurtwater","x32carried","x32pose","x32pedal","x32shield","x32wet","x32pmomz","x32fallz","x32jumped","x32dead"}
-addHook("PlayerSpawn",function(p)
-    p.x32homing = nil
-    if p.mo and p.mo.valid then p.mo.x32skin = p.mo.skin end
-end)
-frame("PlayerThink",function(p)
-    local mo = p.mo
-    if not (mo and mo.valid) or mo.x32skin == mo.skin then return end
-    for _,field in ipairs(cartFields) do mo[field] = nil end
-    mo.x32skin,p.x32homing = mo.skin,nil
-end)
 
 -- p_inter.c:496-499 P_KillMobj tosses Sonic up at 14 units a tick, or
 -- floats a drowned Sonic up at 1/8, and p_user.c:385-393 then moves him and

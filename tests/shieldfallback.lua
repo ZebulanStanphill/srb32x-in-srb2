@@ -13,6 +13,7 @@ local cases = {
     {small=true},
     {flip=true},
     {flip=true,small=true,force=true},
+    {switch=true},
     {plane=true,slam=true},
     {small=true,slam=true},
     {flip=true,slam=true},
@@ -29,6 +30,7 @@ addHook("PreThinkFrame",function()
     local c,t = current()
     if not c then return end
     if t == 0 then
+        if c.switch then R_SetPlayerSkin(p,"sonic") end
         P_ResetPlayer(p)
         mo.flags2 = $ & ~(MF2_TWOD|MF2_OBJECTFLIP)
         if c.plane then mo.flags2 = $|MF2_TWOD end
@@ -50,6 +52,7 @@ addHook("PreThinkFrame",function()
     end
     if t >= 4 and t <= 7 then p.cmd.buttons = BT_JUMP end
     if t == 24 then
+        if c.switch then R_SetPlayerSkin(p,"sonic32x") end
         check(P_MobjFlip(mo)*mo.momz < 0 and p.pflags & PF_JUMPED,"expected descent")
         p.cmd.buttons = BT_SPIN
     end
@@ -70,6 +73,8 @@ addHook("ThinkFrame",function()
             end
         end
         check(found,"missing Force flash")
+    elseif c.switch then
+        check(mo.momz > 9*F and not (p.pflags & PF_JUMPED),"Whirlwind lost on skin change")
     else
         check(P_MobjFlip(mo)*mo.momz > 9*mo.scale and mo.state == S_PLAY_FALL
             and p.pflags & PF_NOJUMPDAMAGE,

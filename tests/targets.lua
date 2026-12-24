@@ -13,6 +13,7 @@ local cases = {
     {twod=true, offset=100},
     {small=true},
     {expected="chain"},
+    {switch=true, expected="chain"},
 }
 local chain,shield,anchor
 local failures = 0
@@ -56,7 +57,11 @@ addHook("PreThinkFrame",function()
     if not (p and p.mo and gamestate == GS_LEVEL) then return end
     local t,c = leveltime%60,cases[leveltime/60+1]
     if not c then return end
+    -- A skin switch by a later add-on precedes AbilitySpecial, but
+    -- PlayerThink runs after it and must keep the new lock.
+    if c.switch and t == 5 then R_SetPlayerSkin(p,"sonic") end
     if t == 5 then setup(p,c) end
+    if c.switch and t == 28 then R_SetPlayerSkin(p,"sonic32x") end
     p.cmd.forwardmove,p.cmd.sidemove,p.cmd.angleturn = 0,0,0
     p.cmd.buttons = ((t >= 10 and t <= 25) or t == 28) and BT_JUMP or 0
     -- A miss must leave the air move available for a fresh press.
