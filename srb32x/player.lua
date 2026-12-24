@@ -289,17 +289,24 @@ end
 local function horizontalSpring(spring, mo)
     if not canSpring(spring, mo) or not (spring.flags & MF_SPRING)
     or mo.z > spring.z + spring.height or mo.z + mo.height < spring.z then return end
+    -- p_inter.c:160-174 keeps the jump and spent air move on a
+    -- sideways launch. SRB2 restores the jump but clears PF_THOKKED.
+    local p = mo.player
+    local spent = p.pflags & PF_THOKKED
     if not P_DoSpring(spring, mo) then return end
-    P_ResetScore(mo.player) -- p_inter.c:130 starts a new roll here.
-    mo.player.pflags = $ | PF_SPINNING
+    P_ResetScore(p) -- p_inter.c:130 starts a new roll here.
+    p.pflags = $ | PF_SPINNING | spent
+    mo.x32lock = nil
     mo.state = S_PLAY_ROLL
-    mo.height = P_GetPlayerSpinHeight(mo.player)
+    mo.height = P_GetPlayerSpinHeight(p)
     mo.z, mo.momz = spring.z, 0
     mo.x32move,mo.x32ground,mo.x32shell = nil,false,nil
     mo.x32lockuntil = leveltime+shortLock
     -- A sideways launch over a pit starts with one zero-velocity step.
-    -- The engine applies double gravity to that step.
-    mo.x32jump = {v=0,left=TICRATE-HZ,remainder=0,cut=true,
+    -- The engine applies double gravity to that step. Mark a spent
+    -- attack as recoil so vertical() keeps this arc instead of starting
+    -- a new fall from the engine's doubled gravity.
+    mo.x32jump = {v=0,left=TICRATE-HZ,remainder=0,cut=true,recoil=spent != 0,
         launch=0,expected=2*P_GetMobjGravity(mo)}
     local speed = spring.type == MT_YELLOWHORIZ and 40 or 60
     P_InstaThrust(mo, spring.angle, speed*FRACUNIT*HZ/TICRATE)

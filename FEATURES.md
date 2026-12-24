@@ -106,7 +106,7 @@ Sonic rolls automatically in gaps that fit his 31-unit rolling height but block 
 | Contact | 32X Sonic’s response |
 | --- | --- |
 | Spring Shell from above | Rises upright, curls as he starts falling and can home in again, including when his feet land exactly level with the shell’s top |
-| Horizontal spring | Ends the enemy score chain and rolls immediately, including in midair |
+| Horizontal spring | Ends the enemy score chain and rolls immediately. In midair, Sonic can still home in if he hasn’t used the attack yet. Hitting the spring during a homing attack ends the lock and leaves the attack spent. |
 | Vertical spring | Stays upright without the Spring Shell’s delayed curl |
 | Diagonal or horizontal launch | [Briefly ignores steering, Jump and Spin](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L619-L627) so held input does not spoil the launch path. The lock persists if Sonic changes size during the launch. A button still held when the lock ends counts as a new press. |
 | Swinging grab chain | Can home in or land on the end, curls while attached and carries momentum into a curled release jump. Grabs respect SRB2’s latch restrictions and the direction of gravity. The [grab locks the controls for 7 ticks](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c#L270-L271), so a Jump pressed at once lets go as the lock ends. A steerable chain can turn only after the lock ends. |

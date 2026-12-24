@@ -3,7 +3,7 @@
 local F = FRACUNIT
 local failures = 0
 local shell, box, nextBox, spring
-local x, y
+local x, y, launchHeight
 
 local function check(ok, label)
     if not ok then
@@ -26,7 +26,11 @@ end
 addHook("PreThinkFrame", function()
     if not consoleplayer then return end
     local cmd = consoleplayer.cmd
-    if leveltime >= 142 then cmd.angleturn,cmd.sidemove = 0,-50 end
+    if leveltime >= 142 and leveltime < 202 then cmd.angleturn,cmd.sidemove = 0,-50 end
+    if leveltime >= 202 then
+        cmd.angleturn,cmd.forwardmove,cmd.sidemove = 0,0,0
+        cmd.buttons = (leveltime == 213 or leveltime == 225) and BT_JUMP or 0
+    end
     if leveltime == 59 or leveltime == 67 then cmd.buttons = $|BT_JUMP end
 end)
 
@@ -86,8 +90,32 @@ addHook("ThinkFrame", function()
         mo.momx, mo.momy, mo.momz = 5*F, 0, -5*F
     elseif t == 149 then
         check(mo.health and mo.momz > 17*F and mo.state == S_PLAY_SPRING, "landing exactly on the shell top")
-    elseif t == 202 then
-        check(mo.momz < 0 and curled(p, mo), "no curl after landing exactly on the shell top")
+    elseif t == 202 or t == 214 then
+        -- Use the curl from the shell, then repeat during the homing
+        -- attack. Start at the west end so both targets are in sight.
+        if t == 202 then
+            check(mo.momz < 0 and curled(p, mo), "no curl after landing exactly on the shell top")
+            P_RemoveMobj(shell)
+        else
+            check(p.homing and mo.tracer == box, "lost unused homing attack")
+        end
+        P_SetOrigin(mo, x-270*F, y, 160*F)
+        mo.momx, mo.momy, mo.momz = 0, 0, -F
+        spring = P_SpawnMobj(mo.x, y, 152*F, MT_YELLOWHORIZ)
+    elseif t == 204 or t == 216 then
+        check(p.pflags & PF_SPINNING and mo.momx > 30*F, "sideways launch during jump")
+        check(p.pflags & PF_JUMPED and not p.homing, "sideways spring did not end steering in mid-jump")
+        check(((p.pflags & PF_THOKKED) != 0) == (t == 216), "changed spent homing flag")
+        P_RemoveMobj(spring)
+        if t == 216 and box.valid then P_RemoveMobj(box) end
+    elseif t == 212 or t == 224 then
+        if t == 212 then launchHeight = mo.z
+        else check(mo.z == launchHeight, "spent attack changed the spring arc") end
+        box = P_SpawnMobj(mo.x+140*F,mo.y,mo.z-40*F,MT_RING_BOX)
+        box.flags = $|MF_NOGRAVITY
+        check(P_LookForEnemies(p,true,false) == box, "monitor out of reach")
+    elseif t == 226 then
+        check(not p.homing and p.pflags & PF_THOKKED, "refunded homing attack")
         print("32X curl failures = "..failures)
     end
 end)
