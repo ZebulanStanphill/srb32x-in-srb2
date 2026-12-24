@@ -39,7 +39,7 @@ VARIANTS = {
 # own enemies, monitors, rings, springs and grab chains there. The launch
 # case uses Arid Canyon 1 with either loadout.
 VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "lifesound", "shields",
-           "homing", "lockon", "afterimages", "dash", "pickups", "ringplane", "springlock", "launch", "chaincap", "chaincap-stock")
+           "homing", "lockon", "afterimages", "effects", "dash", "pickups", "ringplane", "springlock", "launch", "chaincap", "chaincap-stock")
 REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airborne", "camera-auto", "springs",
             "bosses", "progress")
 
@@ -139,6 +139,7 @@ def cases():
     yield "homing", [("X1", 280)], ["homing failures = 0"]
     yield "targets", [("X1", 660)], ["targets failures = 0"]
     yield "lockon", [("X1", 175)], ["lockon failures = 0"]
+    yield "effects", [("X1", 45)], ["effects failures = 0"]
     yield "afterimages", [("X1", 130)], ["afterimages failures = 0"]
     yield "dash", [("X1", 640)], ["dash failures = 0"]
     yield "airborne", [("X1", 475)], ["airborne failures = 0"]

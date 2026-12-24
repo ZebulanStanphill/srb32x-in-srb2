@@ -842,8 +842,10 @@ end
 -- moves an object twice its momentum each tick, and p_base.c:385-411
 -- slows it by 0xd240 on the floor.
 local SKID_DUST,DASH_DUST = {3,8,11,13},{5,9,11,13}
-local function puff(x,y,z,frames,angle,speed)
-    local dust = P_SpawnMobj(x,y,z,MT_DUST)
+-- Offsets are relative to Sonic's feet. SRB2 scales them and measures
+-- from the ceiling when gravity is reversed.
+local function puff(mo,dx,dy,frames,angle,speed)
+    local dust = P_SpawnMobjFromMobj(mo,dx,dy,0,MT_DUST)
     if not (dust and dust.valid) then return end
     dust.tics,dust.frame = -1,0
     dust.x32puff = {tick=leveltime*HZ/TICRATE,frames=frames,angle=angle or 0,v=speed or 0}
@@ -853,7 +855,7 @@ addHook("MobjThinker",function(dust)
     local f = dust.x32puff
     if not f then return end
     local now = leveltime*HZ/TICRATE
-    if f.last != nil and f.last != now and f.v and dust.z <= dust.floorz then
+    if f.last != nil and f.last != now and f.v and P_IsObjectOnGround(dust) then
         f.v = FixedMul(f.v,0xd240)
         if abs(f.v) < FRACUNIT/30 then f.v = 0 end
     end
@@ -881,8 +883,8 @@ local function dashDust(p,mo)
     local radius = 16*FRACUNIT
     for _,turn in ipairs({ANGLE_135,-ANGLE_135}) do
         local a = mo.angle+turn
-        puff(mo.x+P_ReturnThrustX(a,radius),mo.y+P_ReturnThrustY(a,radius),mo.z,
-            DASH_DUST,mo.angle,-4*FRACUNIT)
+        puff(mo,P_ReturnThrustX(a,radius),P_ReturnThrustY(a,radius),
+            DASH_DUST,mo.angle,-4*mo.scale)
     end
 end
 
@@ -895,7 +897,7 @@ local function skid(p, mo)
     if P_IsObjectOnGround(mo) and not (p.pflags & (PF_JUMPED|PF_SPINNING)) then
         if t > 0 then
             if t & 1 then
-                local dust = puff(mo.x,mo.y,mo.z,SKID_DUST)
+                local dust = puff(mo,0,0,SKID_DUST)
                 if dust then P_SetObjectMomZ(dust,FRACUNIT*HZ/TICRATE,false) end
             end
         -- ControlDirection ignores the pedal's added forward input.
@@ -1224,7 +1226,7 @@ addHook("NetVars",function(net) ghosts = net(ghosts) end)
 function sonic.afterimage(p,pose)
     local mo = p.mo
     if mo.sprite != SPR_PLAY or not step() then return end
-    local ghost = P_SpawnMobj(mo.x,mo.y,mo.z,MT_GHOST)
+    local ghost = P_SpawnMobjFromMobj(mo,0,0,0,MT_GHOST)
     if not (ghost and ghost.valid) then return end
     ghost.skin, ghost.color = mo.skin, mo.color
     ghost.sprite = SPR_PLAY
