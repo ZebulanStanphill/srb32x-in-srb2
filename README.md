@@ -2,7 +2,7 @@
 
 # SRB32X in SRB2
 
-Play the **SRB32X v0.2a demo** in **SRB2 2.2.15**. Explore Greenflower, Techno Hill, six timed special stages and the hidden Castle Eggman act. You can also take 32X Sonic into SRB2’s own levels or play the 32X campaign with your favorite character.
+Play the **SRB32X v0.2a demo** in **SRB2 2.2.15**. Explore Greenflower, Techno Hill and six timed special stages. You can also take 32X Sonic into SRB2’s own levels or play the 32X campaign with your favorite character.
 
 ## Play
 
@@ -27,7 +27,7 @@ Select **32X Sonic** when starting a game.
 - **Gas pedal** — Bind **Custom 1** in Controls. Hold it to accelerate, or to coast while rolling. Use directional input for tighter turns.
 - **Camera** — Choose **Automatic** in the play style settings to steer with the cartridge chase camera. **Manual** keeps SRB2’s usual camera.
 
-See [springs and grab chains](FEATURES.md#springs-and-grab-chains) for tips on chaining attacks in Techno Hill and Castle Eggman.
+See [springs and grab chains](FEATURES.md#springs-and-grab-chains) for tips on chaining attacks.
 
 ### Elemental Shield stomp
 
@@ -38,11 +38,19 @@ Jump with the shield and press **Spin**. Landing on dry ground stops you and sen
 ## Campaign and unlocks
 
 - Collect tokens to enter the six special stages. Gather the required blue spheres before time runs out to earn each emerald.
-- Finish Techno Hill Act 3 with all six emeralds to reach Castle Eggman Act 1. Otherwise the credits roll. Clearing Castle Eggman awards the seventh emerald.
-- Clear Greenflower Act 3 to unlock **Record Attack**. Finish the game to unlock **Level Select** in Extras. Special stages and Castle Eggman appear as “???” until you visit them.
-- After the credits, revisit Greenflower Act 1 for a [secret shortcut](FEATURES.md#greenflower-secrets). Reaching Castle Eggman by either route unlocks it in Level Select across all saves. The route from Techno Hill still requires six emeralds on that save.
+- Clear Greenflower Act 3 to unlock **Record Attack**.
+- Finish the game to unlock **Level Select** in Extras. Special stages appear as “???” until you visit them.
 
-See the [map list](FEATURES.md#campaign-and-special-stages) and [credits controls](FEATURES.md#credits) for details.
+<details>
+<summary>Spoilers for the end of the campaign</summary>
+
+Finish Techno Hill Act 3 with all six emeralds to reach **Castle Eggman Act 1**. Otherwise the credits roll. Clearing Castle Eggman awards the seventh emerald.
+
+After the credits, revisit Greenflower Act 1 for a [secret shortcut](FEATURES.md#greenflower-secrets). Castle Eggman appears as “???” in Level Select until you reach it by either route. That unlocks it across all saves. The route from Techno Hill still requires six emeralds on that save.
+
+See the [full map list](FEATURES.md#campaign-and-special-stages) and [credits controls](FEATURES.md#credits) for details.
+
+</details>
 
 ## Title demos
 
