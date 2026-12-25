@@ -264,7 +264,7 @@ The transition from the opening movie stays black until the winged ring and oran
 
 #### Demos
 
-With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2. Robots follow their recorded paths. Sonic destroys the cartridge's six Greenflower Crawlas for 800 points and the Techno Hill Spring Shell, collects the same rings and spheres at the same moments and leaves solid homing afterimages at 30 Hz. The recordings cue 32X Sonic’s jump, roll and homing sounds. Spring launches play their sound even if SRB2 misses the contact. Without the [character pack](#the-core-add-ons), SRB2’s Sonic takes his place on the same route.
+With rolling demos enabled, 18 seconds of inactivity starts the three 30-second recordings in order. They visit Greenflower Act 1, Techno Hill Act 1 and Special Stage 2. SRB2 resumes its intro cycle after the third replay. Robots follow their recorded paths. Sonic destroys the cartridge's six Greenflower Crawlas for 800 points and the Techno Hill Spring Shell, collects the same rings and spheres at the same moments and leaves solid homing afterimages at 30 Hz. The recordings cue 32X Sonic’s jump, roll and homing sounds. Spring launches play their sound even if SRB2 misses the contact. Without the [character pack](#the-core-add-ons), SRB2’s Sonic takes his place on the same route.
 
 #### Audio
 

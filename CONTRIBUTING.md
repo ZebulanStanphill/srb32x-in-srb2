@@ -2,19 +2,6 @@
 
 Follow the [build instructions](README.md#rebuild) to generate all three packs from your local copy of the demo, or use `--elemental-only` to build the standalone stomp without it. Keep ROMs and generated add-ons out of Git.
 
-<details>
-<summary>To agents</summary>
-
-## Keeping the [feature list](FEATURES.md) current
-
-Update the relevant section in the same change as a new feature or behavior change. Describe what the pack does and why it differs from SRB32X. Leave converter history in Git. Keep unresolved issues under known gaps until a fix or a design decision settles them.
-
-## Commit attribution
-
-Include an `AI-Model: <model> (<provider>)` trailer for each model that contributed to the change. Use the actual model identifier from the session. Preserve attribution when splitting or combining commits. Use `AI-Model: none` for work done without AI.
-
-</details>
-
 ## Where to make changes
 
 Edit the sources below and rebuild the packs to test your changes.
@@ -44,6 +31,8 @@ The two core packs talk only through two globals, read with `rawget` so either p
 | Title cards, HUD and results on the converted maps, drawn with the private `HUD_GRAPHICS` names | [hud.lua](srb32x/hud.lua) and [art.py](srb32x/art.py) |
 
 ## Regenerating title demos
+
+The cartridge steers relative to its camera, so replaying the same inputs with a slightly different camera changes Sonic’s route. During title demos, [demo.lua](srb32x/demo.lua) corrects positions, angles and animation using recorded tracks from v0.2a. Use the [gameplay checks](#behavior-checks) to test live physics. A correct replay can mask a movement bug.
 
 Each `srb32x/routes/MAPxx.csv` row contains the source tic, player x/y/z and yaw, view x/y/z, yaw and pitch, player animation state and whether a homing attack is running (1 or 0). `MAPxx-events.csv` lists each ring and sphere the cartridge collects and each robot it destroys, as tic, cartridge object type, x/y/z and points scored. `MAPxx-robots.csv` holds the tic, an object id, its type, x/y/z and yaw for every robot whenever it moves, until it is destroyed. Angles use 65536 units per turn. The converter checks the IDMO hashes and interpolates the samples at 35 Hz. It combines button presses with the captured pose, height and homing flag to cue jumps, rolls, missed locks and homing attacks. The character pack draws the same 30 Hz afterimages during playback as it does in live play. Playback moves each robot along its path, destroys it at the recorded tic and position with the recorded score, and collects the recorded pickups. The host's own contacts, damage, dust and splashes are suppressed. To regenerate the tracks, compile `tools/capture.c` against the [PicoDrive libretro core](https://github.com/libretro/picodrive/tree/1890c2932234c9d30f4cd3851d02228baae8f09e) with its libretro-common include directory. Run the executable with a raw v0.2a ROM path and an empty output directory. The sampler uses the v0.2a SH-2 memory layout and is optional for normal builds.
 
@@ -77,7 +66,7 @@ For each indexed PNG, the converter trims the palette, reserves the transparent 
 
 The level-title font lacks the digits and question mark SRB2 needs. `TITLE_GLYPHS` in `art.py` lists, for each new glyph, rectangles copied from cartridge letters. Where a copied stroke meets another or ends at a cut, the converter recasts the shadow as the cartridge letters fall: on the next row directly below each face pixel and one to its right, and two rows down one or two to its right. Shadow pixels copied together with everything that casts them keep the artist’s version.
 
-The repository holds no artwork derived from the ROM, so the special-stage thumbnails are photographed at build time. With `--engine`, the converter writes a draft level pack, runs SRB2 with `thumbnails.lua` and SDL’s dummy video and audio drivers in a temporary home directory, and adds the pictures to the final pack. Each camera in `SHOTS` (`thumbnails.py`) gives a position, angle and downward aim. The script hides the player and holds a cutaway view there while SRB2 saves a 320×240 software screenshot. The converter averages it to 96×72, matches each pixel to the nearest cartridge palette color and stretches the result to 160×100 exactly as for the campaign pictures. The session loads the same [preload library](#speed-parallel-sessions-and-seeds) as the test runner, at real speed and unseeded, only to keep SRB2’s error box off the screen, so a failed start ends at once with SRB2’s error in the converter’s message. `srb32x/offscreen.py` holds the code both share: the engine and data checks, which accept a macOS app, the compiler and the session environment. To try a camera, edit `SHOTS` and rebuild with `--engine`. Use the `thumbnails` check below to confirm the pack has all 13 pictures.
+The ROM only supplies level-select pictures for campaign acts. The converter photographs the six special stages at build time. With `--engine`, the converter writes a draft level pack, runs SRB2 with `thumbnails.lua` and SDL’s dummy video and audio drivers in a temporary home directory, and adds the pictures to the final pack. Each camera in `SHOTS` (`thumbnails.py`) gives a position, angle and downward aim. The script hides the player and holds a cutaway view there while SRB2 saves a 320×240 software screenshot. The converter averages it to 96×72, matches each pixel to the nearest cartridge palette color and stretches the result to 160×100 exactly as for the campaign pictures. The session loads the same [preload library](#speed-parallel-sessions-and-seeds) as the test runner, at real speed and unseeded, only to keep SRB2’s error box off the screen, so a failed start ends at once with SRB2’s error in the converter’s message. `srb32x/offscreen.py` holds the code both share: the engine and data checks, which accept a macOS app, the compiler and the session environment. To try a camera, edit `SHOTS` and rebuild with `--engine`. Use the `thumbnails` check below to confirm the pack has all 13 pictures.
 
 See [enemies and bosses](FEATURES.md#enemies-and-bosses) for examples of 32X enemy behavior and [inactive linedef specials](FEATURES.md#inactive-linedef-specials) for the PC map actions left unused by SRB32X.
 
@@ -96,6 +85,12 @@ Game Music Emu renders FM and PSG while FFmpeg decodes the separate 32X ADPCM ba
 `musicdef.py` writes the `MUSICDEF` lump in the 2.2.0 syntax of SRB2’s own, one word per value with underscores for spaces, and refuses a value that would not survive it or SRB2’s field sizes. It takes each title from `DMAPINFO` and fails if a track has none or two, and the alternative titles and authors from the GD3 tags of the VGM files. Its `Stoppingtime` for each song played once is the length of the encoded track, read from the last Ogg page, so both codecs give the same lump. Its `BPM` for each track comes from `bpm()`, which reads the onsets of the VGM file’s FM key-ons and drum hits at the 44.1 kHz VGM clock the Ogg tracks play at. It picks the tempo between 110 and 220 BPM whose beats, eighths and sixteenths those onsets keep to most closely, then refines it on the sixteenths of the whole track. On the decoded tracks longer than 20 seconds, the periodicity of the audio’s onsets at the sixteenths agrees with it to 0.03 % and their autocorrelation over a bar to 0.2 %. The archive test holds each track’s value.
 
 SRB2’s **Jingle** setting plays the 1-up music track. **Sound** uses a Vorbis effect with either music codec. In SRB2 2.2.15 playback tests, macOS and Ubuntu 24.04 (SDL_mixer 2.8.0) played Opus music and effects. The [Windows release](https://github.com/STJr/SRB2/releases/tag/SRB2_release_2.2.15) under Wine 11 rejected Opus music and played a silent Opus effect. Vorbis passed both Windows release tests under Wine. Native Windows playback remains unverified.
+
+## Format references
+
+The enemy implementation follows the [cartridge actor and animation definitions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/info.c), [enemy routines](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_enemy.c) and [contact rules](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_inter.c).
+
+The technical references include the [32X map record definitions](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/doomdata.h), [32X level loader](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_setup.c), [player behavior](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c), [chase camera](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_camera.c), [WAD appender](https://github.com/dgrove727/srb32x-wad-appender), and SRB2's [PK3](https://www.wiki.srb2.org/wiki/PK3) and [level header](https://www.wiki.srb2.org/wiki/Level_header) documentation.
 
 ## Tests
 
