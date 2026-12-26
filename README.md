@@ -12,7 +12,7 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 | --- | --- |
 | `SL_SRB32X.pk3` | The campaign, enemies, graphics, music, title demos and credits |
 | `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves and his chase camera on any map |
-| `L_SRB32X-Elemental-Shield.pk3` | Optional change to the vanilla Elemental Shield’s stomp on all maps |
+| `L_SRB32X-Elemental-Shield.pk3` | Changes the vanilla Elemental Shield’s stomp so you land without a hop and bounce off enemies and monitors |
 
 Release filenames include a version before `.pk3`, as in `CL_SRB32X-Sonic_v1.0.pk3`. Load only one version of each pack.
 
@@ -33,9 +33,12 @@ See [springs and grab chains](FEATURES.md#springs-and-grab-chains) for tips on c
 
 ### SRB32X Elemental Shield
 
-This optional add-on changes **SRB2’s vanilla Elemental Shield** on every map for characters that use the standard shield abilities. It works on its own or alongside the campaign. 32X Sonic already has this move.
+With **SRB2’s vanilla Elemental Shield**, press **Spin** in midair to dive straight down. This optional add-on changes what happens on impact.
 
-Jump with the shield and press **Spin**. Landing on dry ground stops you and sends out a ring of fire. Hit an enemy or monitor and you’ll bounce back up at full impact speed without releasing fire. Release and press Spin again to stomp during the rebound. Rolling still leaves a fire trail.
+- **Ground** — You come to a stop without the usual hop. Dry ground still triggers a ring of fire.
+- **Enemy or monitor** — You bounce back up at full impact speed without releasing fire. Release Spin and press it again to chain another stomp.
+
+Rolling still leaves a fire trail. The add-on works on every map for characters that use the standard shield abilities, with or without the campaign. 32X Sonic already has this move.
 
 ## Campaign and unlocks
 
