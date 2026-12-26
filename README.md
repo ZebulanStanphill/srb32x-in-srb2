@@ -12,7 +12,7 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 | --- | --- |
 | `SL_SRB32X.pk3` | The campaign, enemies, graphics, music, title demos and credits |
 | `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves and his chase camera on any map |
-| `L_SRB32X-Elemental.pk3` | Optional change to the vanilla Elemental Shield’s stomp on all maps |
+| `L_SRB32X-ElementShield.pk3` | Optional change to the vanilla Elemental Shield’s stomp on all maps |
 
 Load the **campaign and character packs** in either order for the full experience. [Each also works alone](FEATURES.md#the-core-add-ons).
 
@@ -29,7 +29,7 @@ Select **32X Sonic** when starting a game. He uses the cartridge’s 1-up jingle
 
 See [springs and grab chains](FEATURES.md#springs-and-grab-chains) for tips on chaining attacks.
 
-### Elemental Shield stomp
+### SRB32X Element Shield
 
 This optional add-on changes **SRB2’s vanilla Elemental Shield** on every map for characters that use the standard shield abilities. It works on its own or alongside the campaign. 32X Sonic already has this move.
 
@@ -68,7 +68,7 @@ On macOS, switching from Software to OpenGL in fullscreen can stall. Switch in w
 
 Run these commands from the repository root with **Python 3.10 or newer**. No pip packages are required. The converter writes to `build/` and replaces existing packs of the same name. Use `-o path/to/directory` to choose another folder.
 
-### Standalone stomp
+### SRB32X Element Shield only
 
 This needs only Python.
 

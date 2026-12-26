@@ -32,7 +32,7 @@ VARIANTS = {
     "levels": "levels",
     # Both packs, the character pack first.
     "reversed": "reversed",
-    # Both core packs and the optional Elemental stomp.
+    # Both core packs and SRB32X Element Shield.
     "combined": "combined",
 }
 # MAP01 starts on the same open ground as MAPX1. These tests spawn their
@@ -1016,8 +1016,8 @@ def main():
                         help="level pack (default: %(default)s)")
     parser.add_argument("--character", type=Path, default=ROOT/"build/CL_SRB32X-Sonic.pk3",
                         help="character pack (default: %(default)s)")
-    parser.add_argument("--elemental", type=Path, default=ROOT/"build/L_SRB32X-Elemental.pk3",
-                        help="standalone Elemental stomp (default: %(default)s)")
+    parser.add_argument("--elemental", type=Path, default=ROOT/"build/L_SRB32X-ElementShield.pk3",
+                        help="SRB32X Element Shield (default: %(default)s)")
     parser.add_argument("--order", choices=("levels-first", "character-first"), default="levels-first",
                         help="load order of the two packs (default: %(default)s); "
                              "the -reversed cases always load the character first")

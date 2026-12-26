@@ -25,9 +25,9 @@ The converter writes a level pack, `SL_SRB32X.pk3` (`SL_SRB32X-Opus.pk3` with Op
 
 The packs share no freeslots. Each holds the sounds its own scripts name, so the one sound both use, `DSX32B6`, appears in both. Earlier versions wrote one combined pack, `SCL_SRB32X.pk3`. Don’t load it with these, since it defines the same character.
 
-### Optional standalone Elemental Shield stomp
+### SRB32X Element Shield
 
-`L_SRB32X-Elemental.pk3` works on its own or alongside either core pack. For characters using SRB2’s shield abilities, pressing Spin during a jump with the Elemental Shield stops horizontal movement and sends the player straight down. Landing on dry ground stops the player without a hop and releases SRB2’s usual ring of eight flames. If the player is touching water or submerged at impact, SRB2 plays the muffled landing sound and creates no flames. An enemy or monitor hit from above reverses the full descent speed without releasing fire. A fresh Spin after a rebound starts another stomp without restoring the character’s air move. Amy and Fang lose the stomp’s attack when they rebound or switch shields in midair.
+`L_SRB32X-ElementShield.pk3` works on its own or alongside either core pack. For characters using SRB2’s shield abilities, pressing Spin during a jump with the Elemental Shield stops horizontal movement and sends the player straight down. Landing on dry ground stops the player without a hop and releases SRB2’s usual ring of eight flames. If the player is touching water or submerged at impact, SRB2 plays the muffled landing sound and creates no flames. An enemy or monitor hit from above reverses the full descent speed without releasing fire. A fresh Spin after a rebound starts another stomp without restoring the character’s air move. Amy and Fang lose the stomp’s attack when they rebound or switch shields in midair.
 
 The add-on keeps SRB2’s gravity, shield sounds and fire trail while rolling. On the converted maps the shield shows the cartridge’s downward frame during a stomp. Elsewhere it keeps its native animation. Other shields and characters that disable SRB2’s shield abilities, including 32X Sonic, keep their own behavior.
 
@@ -505,7 +505,7 @@ The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) runs SRB2 in temporar
 
 - **Pack combinations.** Selected tests load the core packs in reverse order, run the title demos and token checks with the level pack alone, or play SRB2’s Greenflower Act 1 and Arid Canyon Act 1 with the character pack alone.
 - **Base game.** [Stock character tests](tests/stock.lua) compare Sonic, Tails and Knuckles tick by tick under identical input in both versions of Greenflower Act 1. [Isolation tests](tests/isolation.lua) run the first acts of Greenflower, Techno Hill and Deep Sea with and without the packs. They compare player and object states, music, HUD, screenshots, results and credits.
-- **Elemental Shield.** The standalone stomp test covers Sonic, Tails and Knuckles. With all three packs loaded, it covers all six base characters.
+- **SRB32X Element Shield.** The standalone stomp test covers Sonic, Tails and Knuckles. With all three packs loaded, it covers all six base characters.
 
 #### Coverage limits
 

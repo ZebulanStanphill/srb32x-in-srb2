@@ -1,4 +1,4 @@
--- Standalone 32X Elemental stomp for characters using SRB2's shield actions.
+-- SRB32X Element Shield changes the stomp for characters using SRB2’s shield actions.
 local DIVING, REBOUND = 1, 2
 local function elemental(p)
     return (p.powers[pw_shield] & SH_NOSTACK) == SH_ELEMENTAL
