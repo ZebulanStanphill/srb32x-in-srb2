@@ -14,7 +14,7 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 | `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves and his chase camera on any map |
 | `L_SRB32X-Elemental.pk3` | Optional Elemental Shield stomp for characters that use SRB2’s shield abilities |
 
-Load the **campaign and character packs** in either order for the full experience. [Each also works alone](FEATURES.md#the-core-add-ons). If you have the old combined `SCL_SRB32X.pk3`, leave it unloaded to avoid a duplicate skin.
+Load the **campaign and character packs** in either order for the full experience. [Each also works alone](FEATURES.md#the-core-add-ons).
 
 The campaign uses its own save data (`srb32x.dat`) and title screen. Its [1-up sound effect and Game Over slide](FEATURES.md#shared-resources) also apply outside the campaign. The character pack replaces no shared resources.
 
