@@ -34,7 +34,7 @@ local function shield(mo,entry)
         mo.x32tick = t
         if mo.x32weak then frame = $+4 end
     elseif mo.type == MT_ELEMENTAL_ORB
-    -- The standalone stomp keeps the native descent pose without piercing.
+    -- The Elemental stomp keeps the native descent pose without piercing.
     and (mo.state == S_ELEM13 or p.pflags & PF_SHIELDABILITY or owner.x32jump and owner.x32jump.slam)
     and owner.momz*P_MobjFlip(owner) < 0 then
         frame = 4

@@ -33,12 +33,12 @@ See [springs and grab chains](FEATURES.md#springs-and-grab-chains) for tips on c
 
 ### SRB32X Elemental Shield
 
-With **SRB2’s vanilla Elemental Shield**, press **Spin** in midair to dive straight down. This optional add-on changes what happens on impact.
+**Elemental Shields in 32X levels always use the cartridge behavior**, even with the campaign pack alone. 32X Sonic uses it on every map. Press **Spin** in midair to dive straight down.
 
-- **Ground** — You come to a stop without the usual hop. Dry ground still triggers a ring of fire.
+- **Ground** — You come to a stop without a hop or a burst of fire. Rolling leaves no fire trail.
 - **Enemy or monitor** — You bounce back up at full impact speed without releasing fire. Release Spin and press it again to chain another stomp.
 
-Rolling still leaves a fire trail. The add-on works on every map for characters that use the standard shield abilities, with or without the campaign. 32X Sonic already has this move.
+On other maps, the optional **SRB32X Elemental Shield** add-on gives **SRB2’s vanilla Elemental Shield** the same stomp and rebounds. You still release a ring of fire when you land on dry ground and leave a fire trail when you roll. The add-on works on its own for characters that use SRB2’s standard shield abilities.
 
 ## Campaign and unlocks
 

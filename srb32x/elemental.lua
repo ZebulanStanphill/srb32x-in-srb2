@@ -1,4 +1,19 @@
 -- SRB32X Elemental Shield changes the stomp for characters using SRB2’s shield actions.
+-- Both packs include this script. Register the hooks once, in either load
+-- order. Only the standalone pack extends the stomp to non-campaign maps.
+local rules = rawget(_G,"x32elemental")
+if rules then
+    if standalone then rules.standalone = true end
+    return
+end
+rules = {standalone=standalone}
+rawset(_G,"x32elemental",rules)
+
+local function campaign()
+    local level = rawget(_G,"x32level")
+    return level and (level.act() or level.stage())
+end
+
 local DIVING, REBOUND = 1, 2
 local function elemental(p)
     return (p.powers[pw_shield] & SH_NOSTACK) == SH_ELEMENTAL
@@ -21,6 +36,7 @@ addHook("PlayerThink",function(p)
     local mo = p.mo
     if not mo or not mo.valid then return end
     if not (p.pflags & PF_SHIELDABILITY) and not mo.x32elemental then return end
+    if not rules.standalone and not campaign() then return end
     if not elemental(p) or not (p.pflags & PF_JUMPED) or not (p.pflags & PF_THOKKED)
     or not mo.health or p.powers[pw_carry] or P_IsObjectOnGround(mo) then
         endDive(p,mo)
@@ -35,8 +51,8 @@ addHook("PlayerThink",function(p)
     end
 end)
 
--- Resolve the stomp after movement, on the impact tic. Keep SRB2's
--- P_PlayerHitFloor effects without its upward kick.
+-- Resolve the stomp on the impact tic. Only the vanilla shield has
+-- P_PlayerHitFloor's fire burst and landing sounds.
 addHook("ThinkFrame",function()
     for p in players.iterate do
         local mo = p.mo
@@ -47,6 +63,7 @@ addHook("ThinkFrame",function()
             endDive(p,mo,REBOUND)
         elseif mo.eflags & MFE_JUSTHITFLOOR then
             endDive(p,mo)
+            if campaign() then continue end
             if mo.eflags & (MFE_UNDERWATER|MFE_TOUCHWATER) then
                 S_StartSound(mo,sfx_s3k4c)
             else
@@ -56,6 +73,16 @@ addHook("ThinkFrame",function()
         end
     end
 end)
+
+-- SRB2 assigns the rolling fire's owner after spawning it.
+addHook("MobjThinker",function(fire)
+    if not fire.valid or not campaign() then return end
+    local owner = fire.target
+    if owner and owner.valid and owner.player and elemental(owner.player) then
+        P_RemoveMobj(fire)
+        return true
+    end
+end,MT_SPINFIRE)
 
 -- The engine skips ShieldSpecial once an air move is spent. Only a new
 -- Spin after a rebound can start another stomp in the same jump.

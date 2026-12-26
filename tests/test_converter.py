@@ -1032,7 +1032,8 @@ map "MAP60" "Special Stage 1"
             self.assertEqual(list(Path(folder).iterdir()), [pack])
             with zipfile.ZipFile(pack) as archive:
                 self.assertEqual(archive.namelist(), ["Lua/elemental.lua"])
-                self.assertEqual(archive.read("Lua/elemental.lua"), (ROOT/"srb32x/elemental.lua").read_bytes())
+                self.assertEqual(archive.read("Lua/elemental.lua"),
+                                 b"local standalone = true\n" + (ROOT/"srb32x/elemental.lua").read_bytes())
             result = converter("--elemental-only", "--release-version", "1.2", "-o", folder)
             self.assertEqual(result.returncode, 0, result.stderr)
             release = Path(folder)/"L_SRB32X-Elemental-Shield_v1.2.pk3"
@@ -1381,6 +1382,8 @@ class DemoTests(unittest.TestCase):
                                        "Lua/secrets.lua", "Lua/lifts.lua", "Lua/chains.lua", "Lua/32X.lua",
                                        "Lua/enemies.lua"])
         self.assertFalse(set(scripts) & set(CHARACTER_LUA))
+        self.assertEqual(levels["Lua/stomp.lua"],
+                         b"local standalone = false\n" + (ROOT/"srb32x/elemental.lua").read_bytes())
         self.assertEqual([k for k in character if k.startswith("Lua/")], list(CHARACTER_LUA))
         self.assertEqual(set(levels) & set(character), {"Sounds/DSX32B6.wav"})
         self.assertEqual(levels["Sounds/DSX32B6.wav"], character["Sounds/DSX32B6.wav"])

@@ -1,5 +1,5 @@
--- Real Spin presses on stock MAP01 with just the optional pack, and on
--- MAPX1 alongside the two core packs. Both starts have flat ground here.
+-- Real Spin presses on MAP01 and MAPX1, separately and with all packs.
+-- Both starts have flat ground here.
 local F = FRACUNIT
 local skins = {"sonic","tails","knuckles","amy","fang","metalsonic"}
 local run,failures,fires = 0,0,0
@@ -85,7 +85,11 @@ addHook("PostThinkFrame",function()
         if P_IsObjectOnGround(mo) then landed = true end
         if landed then
             check(not mo.momz and P_IsObjectOnGround(mo),"floor bounce")
-            check(fires == 8,"expected one ring of eight flames, got "..fires)
+            if gamemap == 1 then
+                check(fires == 8,"expected one ring of eight flames, got "..fires)
+            else
+                check(not fires,"campaign landing fire")
+            end
         else
             check(not fires,"fire before landing")
         end
@@ -122,7 +126,12 @@ addHook("PostThinkFrame",function()
         mo.momy = 12*F
         fires = 0
     elseif t == 161 and run == 1 then
-        check(p.pflags & PF_SPINNING and fires,"vanilla rolling fire")
+        check(p.pflags & PF_SPINNING and fires,"rolling fire setup")
+        local trail = false
+        for flame in mobjs.iterate() do
+            if flame.type == MT_SPINFIRE and flame.target == mo then trail = true break end
+        end
+        check(trail == (gamemap == 1),"rolling fire on wrong map")
     elseif t == 149 and run == 2 and gamemap != 1 then
         -- Jump and stomp on the bottom of MAPX1's deep pool.
         reset(p,SH_ELEMENTAL)

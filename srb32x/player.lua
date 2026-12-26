@@ -492,6 +492,7 @@ frame("PostThinkFrame",function()
     end
 end)
 addHook("MobjThinker",function(fire)
+    if not fire.valid then return end
     local owner = fire.target
     if owner and owner.valid and owner.player and owner.skin == "sonic32x" then
         P_RemoveMobj(fire)

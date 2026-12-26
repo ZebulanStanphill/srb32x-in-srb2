@@ -117,7 +117,7 @@ def cases():
     yield "opengl", [(m, 40) for m in every], [f"opengl polygons MAP{m}" for m in every]
     yield "actorcycles", [("X1", 170), ("X5", 265), ("X7", 540)], [
         "cycles MAPX1", "cycles MAPX5", "cycles MAPX7"]
-    yield "rebound-stock", [("X1", 90)], ["stock rebound failures = 0"]
+    yield "rebound-stock", [("01", 90)], ["stock rebound failures = 0"]
     yield "rebound", [("X1", 560), ("X3", 70), ("X6", 70), ("X7", 200)], [
         f"rebound MAP{m} failures = 0" for m in ("X1", "X3", "X6", "X7")]
     # Behavior checks driven by real input (see CONTRIBUTING.md).
@@ -144,7 +144,11 @@ def cases():
     yield "shields", [("X1", 330)], ["shields failures = 0"]
     skins = ("sonic", "tails", "knuckles", "amy", "fang", "metalsonic")
     # A fresh SRB2 home has the first three skins. The campaign unlocks all six.
-    for name, slot, roster in (("elemental", "01", skins[:3]), ("elemental-combined", "X1", skins)):
+    for name, slot, roster in (("elemental", "01", skins[:3]),
+                               ("elemental-levels", "X1", skins),
+                               ("elemental-combined", "X1", skins),
+                               ("elemental-first-combined", "X1", skins),
+                               ("elemental-base-combined", "01", skins[:3])):
         yield name, [(slot, 200)]*len(roster), [f"elemental {skin} failures = 0" for skin in roster]
     yield "homing", [("X1", 280)], ["homing failures = 0"]
     yield "targets", [("X1", 1260)], ["targets failures = 0"]
@@ -232,6 +236,8 @@ def packs(args, name):
     pair = [args.levels, args.character]
     if variant == "reversed" or args.order == "character-first":
         pair.reverse()
+    if name == "elemental-first-combined":
+        return [args.elemental, *pair]
     if variant == "combined":
         pair.append(args.elemental)
     return pair

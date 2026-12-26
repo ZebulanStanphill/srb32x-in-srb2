@@ -290,6 +290,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     files["Lua/chains.lua"] = data.encode() + (HERE/"chains.lua").read_bytes()
     files["Lua/32X.lua"] = (HERE/"campaign.lua").read_bytes()
     files["Lua/enemies.lua"] = (HERE/"enemies.lua").read_bytes()
+    files["Lua/stomp.lua"] = elemental_script(standalone=False)
     # After every script that moves 30 Hz objects (see smooth.lua).
     files["Lua/smooth.lua"] = (HERE/"smooth.lua").read_bytes()
     files["Lua/credits.lua"] = (HERE/"credits.lua").read_bytes()
@@ -379,8 +380,13 @@ def pack_name(filename, version):
     return f"{filename.removesuffix('.pk3')}_{version}.pk3"
 
 
+def elemental_script(*, standalone):
+    mode = "true" if standalone else "false"
+    return f"local standalone = {mode}\n".encode() + (HERE/"elemental.lua").read_bytes()
+
+
 def write_elemental(path):
-    write_pk3({"Lua/elemental.lua": (HERE/"elemental.lua").read_bytes()}, path)
+    write_pk3({"Lua/elemental.lua": elemental_script(standalone=True)}, path)
     print(f"Built {path} (SRB32X Elemental Shield)")
 
 

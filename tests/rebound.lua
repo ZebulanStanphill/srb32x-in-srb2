@@ -597,9 +597,8 @@ addHook("PostThinkFrame",function()
     local t,mo = leveltime,p.mo
     if name == "MAPX7" then return guardSteps(p,mo,t) end
     if boss then return bossSteps(p,mo,t) end
-    if gamemap != spstage_start then return end
     if mo.skin == "sonic" then
-        -- SRB2's own Elemental stomp pierces enemies.
+        -- On MAP01 the core packs leave SRB2's piercing stomp alone.
         if t == 8 then
             reset(p)
             P_SwitchShield(p,SH_ELEMENTAL)
@@ -621,7 +620,7 @@ addHook("PostThinkFrame",function()
         end
         return
     end
-    if t < base then return end
+    if gamemap != spstage_start or t < base then return end
     local f = steps[step]
     if not f then return end
     if f(p,mo,t) then
