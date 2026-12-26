@@ -12,7 +12,9 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 | --- | --- |
 | `SL_SRB32X.pk3` | The campaign, enemies, graphics, music, title demos and credits |
 | `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves and his chase camera on any map |
-| `L_SRB32X-ElementalShield.pk3` | Optional change to the vanilla Elemental Shield’s stomp on all maps |
+| `L_SRB32X-Elemental-Shield.pk3` | Optional change to the vanilla Elemental Shield’s stomp on all maps |
+
+Release filenames include a version before `.pk3`, as in `CL_SRB32X-Sonic_v1.0.pk3`. Load only one version of each pack.
 
 Load the **campaign and character packs** in either order for the full experience. [Each also works alone](FEATURES.md#the-core-add-ons).
 
@@ -89,6 +91,7 @@ Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The conve
 <details>
 <summary>Build options and troubleshooting</summary>
 
+- **Versioned filenames** — Add `--release-version 1.0` to append `_v1.0` to each pack name. Omit this option for the development filenames listed above.
 - **Inspect the demo** with `python3 -m srb32x --inspect SRB32X_v0.2a.zip`. This lists maps without writing files or requiring audio tools.
 - **Game Music Emu** must match your Python interpreter’s architecture. The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`.
 - **SRB2 data** normally sits beside the executable or in the macOS app’s Resources folder. If you keep it elsewhere, pass `--engine-data` with the directory containing `srb2.pk3`. On macOS you can use `--engine "/Applications/Sonic Robo Blast 2.app"`.

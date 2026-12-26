@@ -13,6 +13,7 @@ from unittest import mock
 import zipfile
 import zlib
 
+from srb32x import __main__ as cli
 from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
 from srb32x.art import (STAGGERED, _sky_levels, SHADOW_STEPS, TITLE_SHADOW, _wide_sky_rows, castle_tiles, flat_rows, gradient, overlay, patch,
                         player_frame, sign_badge, png, png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
@@ -1027,11 +1028,32 @@ map "MAP60" "Special Stage 1"
             result = converter("--elemental-only", "-o", folder)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("SRB32X Elemental Shield", result.stdout)
-            pack = Path(folder)/"L_SRB32X-ElementalShield.pk3"
+            pack = Path(folder)/"L_SRB32X-Elemental-Shield.pk3"
             self.assertEqual(list(Path(folder).iterdir()), [pack])
             with zipfile.ZipFile(pack) as archive:
                 self.assertEqual(archive.namelist(), ["Lua/elemental.lua"])
                 self.assertEqual(archive.read("Lua/elemental.lua"), (ROOT/"srb32x/elemental.lua").read_bytes())
+            result = converter("--elemental-only", "--release-version", "1.2", "-o", folder)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            release = Path(folder)/"L_SRB32X-Elemental-Shield_v1.2.pk3"
+            self.assertEqual(release.read_bytes(), pack.read_bytes())
+
+    def test_release_filenames(self):
+        # Exercise both build paths without a cartridge or audio tools.
+        for codec, level in (("vorbis", "SL_SRB32X_v1.2.3.pk3"), ("opus", "SL_SRB32X-Opus_v1.2.3.pk3")):
+            with self.subTest(codec=codec), tempfile.TemporaryDirectory() as folder:
+                argv = ["srb32x", "demo.zip", "--release-version", "v1.2.3", "--music-codec", codec, "-o", folder]
+                with (mock.patch.object(sys, "argv", argv), mock.patch.object(cli, "load"),
+                      mock.patch.object(cli, "check_tools"), mock.patch.object(cli, "build", return_value=({}, {}, set())),
+                      mock.patch("builtins.print")):
+                    cli.main()
+                self.assertEqual({f.name for f in Path(folder).iterdir()}, {
+                    level, "CL_SRB32X-Sonic_v1.2.3.pk3", "L_SRB32X-Elemental-Shield_v1.2.3.pk3"})
+
+        for invalid in ("v", "1_2", "1/2", "1.0 beta"):
+            result = converter("--elemental-only", "--release-version", invalid)
+            self.assertEqual(result.returncode, 2, invalid)
+            self.assertIn("--release-version", result.stderr)
 
     def test_load_archives(self):
         """load() reads a raw image or the one ROM in a ZIP and rejects the rest."""

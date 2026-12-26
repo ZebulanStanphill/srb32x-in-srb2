@@ -1016,7 +1016,7 @@ def main():
                         help="level pack (default: %(default)s)")
     parser.add_argument("--character", type=Path, default=ROOT/"build/CL_SRB32X-Sonic.pk3",
                         help="character pack (default: %(default)s)")
-    parser.add_argument("--elemental", type=Path, default=ROOT/"build/L_SRB32X-ElementalShield.pk3",
+    parser.add_argument("--elemental", type=Path, default=ROOT/"build/L_SRB32X-Elemental-Shield.pk3",
                         help="SRB32X Elemental Shield (default: %(default)s)")
     parser.add_argument("--order", choices=("levels-first", "character-first"), default="levels-first",
                         help="load order of the two packs (default: %(default)s); "

@@ -22,7 +22,7 @@ DEFAULT_MUSIC_CODEC = "vorbis"
 # SRB2's add-on prefixes: C for a character, S for single-player levels
 # and L for Lua. SRB32X Elemental Shield works on its own.
 CHARACTER_PACK = "CL_SRB32X-Sonic.pk3"
-ELEMENTAL_PACK = "L_SRB32X-ElementalShield.pk3"
+ELEMENTAL_PACK = "L_SRB32X-Elemental-Shield.pk3"
 LEVEL_PACKS = {"vorbis": "SL_SRB32X.pk3", "opus": "SL_SRB32X-Opus.pk3"}
 # Lua files in load order. The level pack's 32X.lua runs the character
 # pack's frame hooks where the single pack ran them (campaign.lua).
@@ -365,8 +365,21 @@ def _write_zip(files, output):
             z.writestr(zipfile.ZipInfo(path), data, compress_type=method)
 
 
-def write_elemental(output):
-    path = output / ELEMENTAL_PACK
+def release_version(value):
+    """Accept a version number or a v-prefixed release tag."""
+    match = re.fullmatch(r"[vV]?([0-9][A-Za-z0-9]*(?:[.-][A-Za-z0-9]+)*)", value)
+    if not match:
+        raise argparse.ArgumentTypeError("expected a version such as 1.0 or v1.2.3")
+    return "v" + match[1]
+
+
+def pack_name(filename, version):
+    if not version:
+        return filename
+    return f"{filename.removesuffix('.pk3')}_{version}.pk3"
+
+
+def write_elemental(path):
     write_pk3({"Lua/elemental.lua": (HERE/"elemental.lua").read_bytes()}, path)
     print(f"Built {path} (SRB32X Elemental Shield)")
 
@@ -379,6 +392,8 @@ def main():
                         help=f"build only {ELEMENTAL_PACK} without a ROM or audio tools")
     parser.add_argument("-o", "--output", type=Path, default=Path("build"), metavar="DIR",
                         help="directory for the generated add-ons (default: %(default)s)")
+    parser.add_argument("--release-version", type=release_version, metavar="VERSION",
+                        help="append a version to each PK3 filename, e.g. 1.0 adds _v1.0")
     parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
                         help="music encoding (default: %(default)s for cross-platform playback)")
     parser.add_argument("--no-palette-sky", action="store_true",
@@ -392,9 +407,12 @@ def main():
     if args.elemental_only and (args.inspect or args.engine or args.engine_data):
         parser.error("--inspect, --engine and --engine-data require a source archive")
     if not args.inspect:
+        character_path = args.output / pack_name(CHARACTER_PACK, args.release_version)
+        levels_path = args.output / pack_name(LEVEL_PACKS[args.music_codec], args.release_version)
+        elemental_path = args.output / pack_name(ELEMENTAL_PACK, args.release_version)
         if args.output.suffix.lower() == ".pk3":
-            names = ELEMENTAL_PACK if args.elemental_only else (
-                f"{CHARACTER_PACK}, {LEVEL_PACKS[args.music_codec]} and {ELEMENTAL_PACK}")
+            names = elemental_path.name if args.elemental_only else (
+                f"{character_path.name}, {levels_path.name} and {elemental_path.name}")
             parser.error(f"-o names a directory: the converter writes {names} there")
         if args.output.exists() and not args.output.is_dir():
             parser.error(f"{args.output} is not a directory")
@@ -406,15 +424,13 @@ def main():
                 parser.error(f"--engine: {exc}")
     try:
         if args.elemental_only:
-            write_elemental(args.output)
+            write_elemental(elemental_path)
             return
         lumps = load(args.source)
         if args.inspect:
             for name, fields in metadata(lumps).items():
                 print(name, "-> MAP" + SLOTS.get(name, "??"), fields["title"], fields["music"])
             return
-        levels_path = args.output / LEVEL_PACKS[args.music_codec]
-        character_path = args.output / CHARACTER_PACK
         check_tools(args.music_codec)
         files, character, warnings = build(lumps, args.music_codec, palette_sky=not args.no_palette_sky)
         if args.engine:
@@ -427,7 +443,7 @@ def main():
                 files.update(thumbnails.render(args.engine, draft, palette, SLOTS, args.engine_data))
         write_pk3(character, character_path)
         write_pk3(files, levels_path)
-        write_elemental(args.output)
+        write_elemental(elemental_path)
         for warning in sorted(warnings):
             print(warning, file=sys.stderr)
         print(f"Built {character_path} ({len(character)} files, 32X Sonic)")
