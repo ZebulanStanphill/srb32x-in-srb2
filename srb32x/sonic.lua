@@ -243,3 +243,54 @@ addHook("MobjDeath",function(mo,inflictor,source)
         source.player.scoreadd = max(0,min($,14-mo.info.spawnhealth))
     end
 end)
+
+-- Extra lives. The level pack redirects _1UP for everyone in converted
+-- acts and special stages. Elsewhere use the character pack's own track.
+-- SRB2 shares the music and the originless Sound cue across both views.
+local function localSonic()
+    local p = consoleplayer
+    if p and skins[p.skin].name == "sonic32x" then return p end
+    if splitscreen then
+        p = secondarydisplayplayer
+        if p and skins[p.skin].name == "sonic32x" then return p end
+    end
+end
+
+addHook("MusicChange",function(old,new)
+    if (gamestate != GS_LEVEL and gamestate != GS_INTERMISSION)
+    or new:lower() != "_1up" or not localSonic() then return end
+    local level = rawget(_G,"x32level")
+    local kind = level and level.which()
+    if kind != "act" and kind != "stage" then return "32LIFE" end
+end)
+
+-- In Sound mode SRB2 starts a singular effect with no origin. Replace
+-- that channel with a silent copy at the player so we can stop it, then
+-- use the usual jingle stack and restore timer (P_PlayLivesJingle).
+local oneup = CV_FindVar("1upsound")
+local function lifeSound()
+    if not (oneup.value or use1upSound) then return end
+    local p = localSonic()
+    if p and S_IdPlaying(sfx_oneup) and sfxinfo[sfx_oneup].singular then return p end
+end
+frame("PostThinkFrame",function()
+    local p = lifeSound()
+    if not (p and p.mo and p.mo.valid) then return end
+    S_StartSoundAtVolume(p.mo,sfx_oneup,0)
+    S_StopSoundByID(p.mo,sfx_oneup)
+    if S_IdPlaying(sfx_oneup) then return end
+    P_PlayJingle(p,JT_1UP)
+    p.powers[pw_extralife] = extralifetics+1
+end)
+
+-- The tally awards lives after the player object is gone. Let the
+-- silent replacement finish on its own and trigger once per sound.
+local quiet
+addHook("MapChange",function() quiet = nil end)
+addHook("IntermissionThinker",function()
+    if not lifeSound() then quiet = nil return end
+    if quiet then return end
+    quiet = true
+    S_StartSoundAtVolume(nil,sfx_oneup,0)
+    P_PlayJingle(nil,JT_1UP)
+end)

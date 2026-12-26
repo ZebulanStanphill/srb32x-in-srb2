@@ -52,7 +52,7 @@ def sounds(lumps):
 
 def music_id(name):
     """Every track's private six-character name. SRB2's own jingles, such as
-    _1UP, stay SRB2's: separate.lua plays the cartridge's on its maps."""
+    _1UP, keep their names. The Lua hooks choose when to substitute a track."""
     return "32" + name.removeprefix("VGM_")
 
 
@@ -179,7 +179,7 @@ def check_tools(music_codec):
                               text=True, check=True)
     except (OSError, subprocess.CalledProcessError):
         raise ValueError("FFmpeg is required: install it and put ffmpeg on PATH") from None
-    # Effects always use Vorbis. See audio() below.
+    # The character pack's 1-up jingle always uses Vorbis.
     for encoder in {"libvorbis", "lib"+music_codec}:
         if f" {encoder} " not in proc.stdout:
             raise ValueError(f"this FFmpeg build lacks the {encoder} encoder")
@@ -454,7 +454,8 @@ def audio(lumps, files, music_codec):
             song = render(gme, data, drums, music_codec, tempo, music_id(lump.name))
             files[f"Music/O_{music_id(lump.name)}.ogg"] = song
             if lump.name == "VGM_1UP":
-                # SRB2's Sound setting uses the effect decoder even for a jingle.
-                files["Sounds/DSONEUP.ogg"] = (song if music_codec == "vorbis"
+                # Give the character a private Vorbis copy even when the
+                # campaign uses Opus. Neither pack replaces SRB2's DSONEUP.
+                files["Music/O_32LIFE.ogg"] = (song if music_codec == "vorbis"
                                                else render(gme, data, drums, "vorbis", tempo, "321UP"))
     return tracks

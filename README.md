@@ -16,11 +16,11 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 
 Load the **campaign and character packs** in either order for the full experience. [Each also works alone](FEATURES.md#the-core-add-ons).
 
-The campaign uses its own save data (`srb32x.dat`) and title screen. Its [1-up sound effect and Game Over slide](FEATURES.md#shared-resources) also apply outside the campaign. The character pack replaces no shared resources.
+The campaign uses its own save data (`srb32x.dat`) and title screen. Its [Game Over slide](FEATURES.md#shared-resources) also appears outside the campaign. The character pack replaces no shared resources.
 
 ### Playing as 32X Sonic
 
-Select **32X Sonic** when starting a game.
+Select **32X Sonic** when starting a game. He uses the cartridge’s 1-up jingle on every map, even with **1-Up** set to **Sound**. Your saved setting stays the same.
 
 - **Spindash** — Hold Spin while stopped to charge, then release to launch. Press Spin while moving to roll.
 - **Homing attack** — Press Jump again near an enemy, monitor or spring. If Sonic finds no target, you can try again in the air. Press Spin before impact to cancel lock-on until you land and carry more momentum through the hit.

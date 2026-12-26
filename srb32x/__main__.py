@@ -320,7 +320,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
 def split(files, graphics, level_effects=()):
     """Move 32X Sonic out of the level files into the character pack's.
 
-    The character takes his skin, portrait, Lua and every sound that S_SKIN
+    The character takes his skin, portrait, 1-up music, Lua and sounds that S_SKIN
     or his Lua names. A sound the level Lua also names stays in both packs,
     so each works alone."""
     character = {"SOC/32XSONIC.soc": CHARACTER.encode()}
@@ -336,6 +336,7 @@ def split(files, graphics, level_effects=()):
     for key in sorted(own):
         character[key] = files[key] if key in shared else files.pop(key)
     character["Graphics/X32CHAR.png"] = files.pop("Graphics/X32CHAR.png")
+    character["Music/O_32LIFE.ogg"] = files.pop("Music/O_32LIFE.ogg")
     character.update(lua)
     # S_SKIN must precede its animation lumps.
     character["Skins/32X/S_SKIN"] = skin

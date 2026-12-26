@@ -1,8 +1,7 @@
--- Keep the cartridge's resources off SRB2's own maps. The level pack names
--- none of SRB2's sprites or music, and of its sounds only the 1-up Sound
--- setting's (FEATURES.md, Shared resources). On the converted maps this
--- file shows the private copies where the engine would use SRB2's own. It
--- loads last, after every script that sets sprites or starts sounds.
+-- Keep the cartridge's sprites, music and sound effects under private
+-- names. On converted maps this file substitutes the cartridge versions
+-- where SRB2 would use its own. Load it after every script that sets
+-- sprites or starts sounds.
 local level = x32level
 local function converted(map)
     local kind = level.which(map)
@@ -98,9 +97,9 @@ end)
 -- sounds come from mobjinfo, which names the copies while a converted map
 -- runs. For the sounds the engine starts by number, after the last thinker
 -- each SRB2 sound that started from an object or a sector is stopped and
--- its copy started from the same origin, within the same tic. A sound
--- started without an origin cannot be found or stopped (s_sound.c
--- S_StopSoundByID) and stays SRB2's own.
+-- its copy started from the same origin, within the same tic. This pass
+-- leaves sounds without origins alone. The character pack handles its
+-- own 1-up cue in sonic.lua.
 local copies = {}
 for name,copy in pairs(sounds) do
     local id = _G["sfx_"..name]

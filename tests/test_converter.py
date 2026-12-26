@@ -976,12 +976,13 @@ map "MAP60" "Special Stage 1"
         source = Path(__file__).resolve().parents[1] / "srb32x"
         files = {"Sounds/DSX3262.wav": b"jump", "Sounds/DSX32NGS.wav": b"no lock",
                  "Sounds/DSX32B6.wav": b"zoom", "Sounds/DSX324A.wav": b"enemy",
-                 "Sounds/DSPOP.wav": b"pop", "Graphics/X32CHAR.png": b"portrait",
+                 "Music/O_32LIFE.ogg": b"life", "Sounds/DSPOP.wav": b"pop", "Graphics/X32CHAR.png": b"portrait",
                  "Lua/enemies.lua": b"freeslot('sfx_x324a','sfx_x32b6')"}
         graphics = {"Skins/32X/STNDA1.png": b"stand", "Sprites/XOSSA1.png": b"crawla"}
         character = split(files, graphics)
         self.assertEqual(set(files), {"Sounds/DSX32B6.wav", "Sounds/DSX324A.wav", "Sounds/DSPOP.wav",
                                       "Lua/enemies.lua"})
+        self.assertEqual(character["Music/O_32LIFE.ogg"], b"life")
         self.assertEqual(character["Sounds/DSX32B6.wav"], files["Sounds/DSX32B6.wav"])
         for key in ("Sounds/DSX3262.wav", "Sounds/DSX32NGS.wav", "Graphics/X32CHAR.png",
                     "Skins/32X/STNDA1.png", "SOC/32XSONIC.soc", *CHARACTER_LUA):
@@ -1340,7 +1341,8 @@ class DemoTests(unittest.TestCase):
             self.assertIn(f"LOOPSTART={sample}".encode(), track)
         self.assertNotIn(b"LOOPMS=", files["Music/O_32ACLR.ogg"])
         self.assertNotIn(b"LOOPSTART=", files["Music/O_32ACLR.ogg"])
-        oneup = files["Sounds/DSONEUP.ogg"]
+        self.assertNotIn("Sounds/DSONEUP.ogg", files)
+        oneup = files["Music/O_32LIFE.ogg"]
         self.assertEqual(oneup[28:35], b"\x01vorbis")
         self.assertIn(b"LOOPPOINT=735", oneup)
         self.assertIn(b"LOOPSTART=735", oneup)
@@ -1361,7 +1363,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(levels["Sounds/DSX32B6.wav"], character["Sounds/DSX32B6.wav"])
         for key in character:
             self.assertTrue(key.startswith(("Skins/32X/", "Sounds/DSX32")) or key in {
-                "Graphics/X32CHAR.png", "SOC/32XSONIC.soc", *CHARACTER_LUA}, key)
+                "Graphics/X32CHAR.png", "Music/O_32LIFE.ogg", "SOC/32XSONIC.soc", *CHARACTER_LUA}, key)
         self.assertFalse([k for k in levels if k.startswith("Skins/") or k == "Graphics/X32CHAR.png"])
         self.assertEqual(len([k for k in character if k.startswith("Skins/32X/")]), 159)
         for event, sample in re.findall(r"^(DS\w+) = (DS\w+)$", character["Skins/32X/S_SKIN"].decode(), re.M):
@@ -1963,7 +1965,7 @@ class DemoTests(unittest.TestCase):
         self.assertIn(b"DemoDelayTime = 53", levels["SOC/32X.soc"])
         start = read_pwad(files["Maps/MAPXT.wad"])["THINGS"]
         self.assertEqual(struct.unpack_from("<H", start, 4)[0], 68)
-        songs = [data for name, data in files.items() if name.startswith("Music/")]
+        songs = [data for name, data in levels.items() if name.startswith("Music/")]
         self.assertEqual(len(songs), 16)
         self.check_track_lengths(lumps, files, 44100)
         self.check_level_music(lookup, levels)
@@ -1980,7 +1982,7 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(song[28:35], b"\x01vorbis")
             self.assertEqual(struct.unpack_from("<BI", song, 39), (2, 44100))
             self.assertNotIn(b"LOOPMS=", song)
-        self.assertEqual(files["Sounds/DSONEUP.ogg"], files["Music/O_321UP.ogg"])
+        self.assertEqual(character["Music/O_32LIFE.ogg"], levels["Music/O_321UP.ogg"])
         for key, sample in (("32GFZ1", 183902), ("32GFZ2", 297092),
                             ("32BOSS", 1100295), ("321UP", 735)):
             track = files[f"Music/O_{key}.ogg"]
@@ -2047,10 +2049,8 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(effect[44:], struct.pack(f"<{len(samples)}h", *samples))
             self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
-        # Only the 1-up Sound setting keeps an SRB2 name (FEATURES.md, Shared
-        # resources). Every other effect and track is private.
-        self.assertEqual([k for k in files if k.startswith("Sounds/") and not k.startswith("Sounds/DSX32")],
-                         ["Sounds/DSONEUP.ogg"])
+        # Every effect and track is private, including the 1-up.
+        self.assertEqual([k for k in files if k.startswith("Sounds/") and not k.startswith("Sounds/DSX32")], [])
         self.assertEqual([k for k in files if k.startswith("Music/") and not k.startswith("Music/O_32")], [])
         for event in ("SPRING", "SPRONG", "ITEMUP", "POP", "STRPST", "DMPAIN", "TOKEN", "S3K33"):
             self.assertNotIn(f"Sounds/DS{event}.wav", files)

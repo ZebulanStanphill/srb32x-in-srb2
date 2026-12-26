@@ -38,11 +38,11 @@ VARIANTS = {
 # MAP01 starts on the same open ground as MAPX1. These tests spawn their
 # own enemies, monitors, rings, springs and grab chains there. The launch
 # case uses Arid Canyon 1 with either loadout.
-VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "lifesound", "shields",
-           "shieldfallback", "homing", "lockon", "afterimages", "effects", "dash", "charge", "pickups", "ringplane",
-           "springlock", "launch", "chaincap", "chaincap-stock")
+VANILLA = ("handling", "curl", "chain", "pedal", "poses", "pedal-stock", "sounds", "lives", "lifesound",
+           "lifesound-stock", "lifejingle", "lifejingle-stock", "shields", "shieldfallback", "homing", "lockon",
+           "afterimages", "effects", "dash", "charge", "pickups", "ringplane", "springlock", "launch", "chaincap", "chaincap-stock")
 REVERSED = ("damage", "rebound", "drown", "chain", "physics", "momentum", "airborne", "camera-auto", "springs",
-            "bosses", "progress")
+            "bosses", "progress", "lifesound", "lifejingle")
 
 
 def cases():
@@ -129,8 +129,16 @@ def cases():
     yield "breath", [("X1", 425)], ["breath failures = 0"]
     yield "drown", [("X1", 560)], ["drown failures = 0"]
     yield "drownmusic", [("X1", 90)], ["drownmusic failures = 0"]
-    for case in ("lifesound", "lifesound-stock"):
-        yield case, [("X1", 30)], ["score sound checked"]
+    yield "lifesound", [("X1", 285)], ["score sound checked", "tally jingle checked"]
+    for case in ("lifesound-stock", "lifesound-levels"):
+        yield case, [("X1", 190)], ["score sound checked"]
+    for case in ("lifejingle", "lifejingle-stock", "lifejingle-levels"):
+        yield case, [("X1", 170)], ["life jingle checked"]
+    # Both packs loaded on SRB2's own Greenflower. The level pack must
+    # leave stock Sonic's audio alone, even in Sound mode.
+    yield "lifesound-base-stock", [("01", 190)], ["score sound checked"]
+    yield "lifejingle-base-stock", [("01", 170)], ["life jingle checked"]
+    yield "lifejingle-base", [("01", 170)], ["life jingle checked"]
     yield "lives", [("X1", 150)], ["lives failures = 0"]
     yield "shieldfallback", [("X1", 330)], ["shieldfallback failures = 0"]
     yield "shields", [("X1", 330)], ["shields failures = 0"]
@@ -360,8 +368,8 @@ def run(args, name, maps, markers, home, env, log_name):
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind == "lifesound":
         cmd += ["+1upsound", "Sound"]
-    if kind not in ("lifesound", "music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout", "jingles", "drown", "drownmusic",
-                    "dash", "actorcycles", "deton", "foes"):
+    if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
+                    "jingles", "drown", "drownmusic", "dash", "actorcycles", "deton", "foes"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
         cmd += ["+wait", "105"]
