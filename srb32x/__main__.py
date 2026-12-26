@@ -1,4 +1,4 @@
-"""Build SRB2 2.2 add-ons from a local SRB32X v0.2a archive or build SRB32X Element Shield on its own."""
+"""Build SRB2 2.2 add-ons from a local SRB32X v0.2a archive or build SRB32X Elemental Shield on its own."""
 import argparse
 import os
 from pathlib import Path
@@ -20,9 +20,9 @@ from .source import load, maps, metadata
 HERE = Path(__file__).parent
 DEFAULT_MUSIC_CODEC = "vorbis"
 # SRB2's add-on prefixes: C for a character, S for single-player levels
-# and L for Lua. SRB32X Element Shield works on its own.
+# and L for Lua. SRB32X Elemental Shield works on its own.
 CHARACTER_PACK = "CL_SRB32X-Sonic.pk3"
-ELEMENTAL_PACK = "L_SRB32X-ElementShield.pk3"
+ELEMENTAL_PACK = "L_SRB32X-ElementalShield.pk3"
 LEVEL_PACKS = {"vorbis": "SL_SRB32X.pk3", "opus": "SL_SRB32X-Opus.pk3"}
 # Lua files in load order. The level pack's 32X.lua runs the character
 # pack's frame hooks where the single pack ran them (campaign.lua).
@@ -368,7 +368,7 @@ def _write_zip(files, output):
 def write_elemental(output):
     path = output / ELEMENTAL_PACK
     write_pk3({"Lua/elemental.lua": (HERE/"elemental.lua").read_bytes()}, path)
-    print(f"Built {path} (SRB32X Element Shield)")
+    print(f"Built {path} (SRB32X Elemental Shield)")
 
 
 def main():

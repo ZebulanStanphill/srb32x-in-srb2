@@ -1026,8 +1026,8 @@ map "MAP60" "Special Stage 1"
         with tempfile.TemporaryDirectory() as folder:
             result = converter("--elemental-only", "-o", folder)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("SRB32X Element Shield", result.stdout)
-            pack = Path(folder)/"L_SRB32X-ElementShield.pk3"
+            self.assertIn("SRB32X Elemental Shield", result.stdout)
+            pack = Path(folder)/"L_SRB32X-ElementalShield.pk3"
             self.assertEqual(list(Path(folder).iterdir()), [pack])
             with zipfile.ZipFile(pack) as archive:
                 self.assertEqual(archive.namelist(), ["Lua/elemental.lua"])
