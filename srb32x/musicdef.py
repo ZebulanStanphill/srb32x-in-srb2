@@ -55,14 +55,11 @@ def gd3(vgm):
 
 
 def ogg_seconds(song):
-    """The length of an Ogg Vorbis or Opus file from its last granule position."""
+    """The length of an Ogg Vorbis file from its last granule position."""
     end = unpack_from("<q", song, song.rindex(b"OggS")+6)[0]
-    if song[28:36] == b"OpusHead":
-        # Opus counts 48 kHz samples, its decoder delay included.
-        return (end - unpack_from("<H", song, 38)[0]) / 48000
     if song[28:35] == b"\x01vorbis":
         return end / unpack_from("<I", song, 40)[0]
-    raise ValueError("not an Ogg Vorbis or Opus file")
+    raise ValueError("not an Ogg Vorbis file")
 
 
 def onsets(vgm):

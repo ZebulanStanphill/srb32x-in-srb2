@@ -11,7 +11,6 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VORBIS_OGG = b"OggS" + b"\x00" * 24 + b"\x01vorbis"
-OPUS_OGG = b"OggS" + b"\x00" * 24 + b"OpusHead"
 
 
 def load_tool(name):
@@ -32,7 +31,7 @@ def write_zip(path, entries):
             archive.writestr(name, data)
 
 
-def stage_full_release(folder, version="v1.0.0", *, include_special_thumbs=True, swap_codecs=False):
+def stage_full_release(folder, version="v1.0.0", *, include_special_thumbs=True, music_bytes=VORBIS_OGG):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     thumbs = list(build_release.CAMPAIGN_THUMBS)
@@ -40,15 +39,13 @@ def stage_full_release(folder, version="v1.0.0", *, include_special_thumbs=True,
         thumbs.extend(build_release.SPECIAL_THUMBS)
     level_entries = {name: b"PNG" for name in thumbs}
     packs = build_release.expected_packs(version)
-    vorbis_data, opus_data = (OPUS_OGG, VORBIS_OGG) if swap_codecs else (VORBIS_OGG, OPUS_OGG)
-    write_zip(folder / packs[0], {**level_entries, "Music/O_32GFZ1.ogg": vorbis_data})
-    write_zip(folder / packs[1], {**level_entries, "Music/O_32GFZ1.ogg": opus_data})
-    write_zip(folder / packs[2], {
+    write_zip(folder / packs[0], {**level_entries, "Music/O_32GFZ1.ogg": music_bytes})
+    write_zip(folder / packs[1], {
         "SOC/32XSONIC.soc": b"Character\n",
         "Skins/32X/S_SKIN": b"name = sonic32x\n",
         "Music/O_32LIFE.ogg": VORBIS_OGG,
     })
-    write_zip(folder / packs[3], {"Lua/elemental.lua": b"local standalone = true\n"})
+    write_zip(folder / packs[2], {"Lua/elemental.lua": b"local standalone = true\n"})
     (folder / build_release.CHECKSUMS_FILE).write_text(
         build_release.format_checksums(folder, packs),
         encoding="utf-8",
@@ -65,7 +62,6 @@ class BuildReleaseTests(unittest.TestCase):
         packs = build_release.expected_packs("v1.0.0")
         self.assertEqual(packs, [
             "SL_SRB32X_v1.0.0.pk3",
-            "SL_SRB32X-Opus_v1.0.0.pk3",
             "CL_SRB32X-Sonic_v1.0.0.pk3",
             "L_SRB32X-Elemental-Shield_v1.0.0.pk3",
         ])
@@ -81,7 +77,7 @@ class BuildReleaseTests(unittest.TestCase):
             self.assertEqual(set(recorded), set(packs))
 
             # Tampering with a pack fails verification.
-            (folder / packs[3]).write_bytes(b"tampered")
+            (folder / packs[2]).write_bytes(b"tampered")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 build_release.verify_checksums(folder, packs)
 
@@ -103,7 +99,7 @@ class BuildReleaseTests(unittest.TestCase):
             self.assertIn("SRB32X in SRB2 v1.0.0", notes)
             build_release.verify_checksums(out, [pack.name])
 
-    def test_full_build_checks_cross_codec_consistency_and_thumbnails(self):
+    def test_full_build_checks_vorbis_and_thumbnails(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             out = tmp_path / "release"
@@ -113,12 +109,9 @@ class BuildReleaseTests(unittest.TestCase):
             engine.write_bytes(b"")
 
             def fake_converter(cmd, *, env=None, label=None):
-                codec = cmd[cmd.index("--music-codec") + 1]
                 stage = Path(cmd[cmd.index("-o") + 1])
                 thumbs = {name: b"PNG" for name in build_release.CAMPAIGN_THUMBS + build_release.SPECIAL_THUMBS}
-                level_name = "SL_SRB32X_v1.0.0.pk3" if codec == "vorbis" else "SL_SRB32X-Opus_v1.0.0.pk3"
-                ogg = VORBIS_OGG if codec == "vorbis" else OPUS_OGG
-                write_zip(stage / level_name, {**thumbs, "Music/O_32GFZ1.ogg": ogg})
+                write_zip(stage / "SL_SRB32X_v1.0.0.pk3", {**thumbs, "Music/O_32GFZ1.ogg": VORBIS_OGG})
                 write_zip(stage / "CL_SRB32X-Sonic_v1.0.0.pk3", {
                     "SOC/32XSONIC.soc": b"Character\n",
                     "Skins/32X/S_SKIN": b"name = sonic32x\n",
@@ -157,37 +150,6 @@ class BuildReleaseTests(unittest.TestCase):
             ):
                 rc = build_release.main(["v1.0.0", "--elemental-only", "-o", str(out)])
             self.assertEqual(rc, 1)
-            self.assertFalse(out.exists())
-
-    def test_cross_codec_character_mismatch_fails(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            out = tmp_path / "release"
-            source = tmp_path / "SRB32X_v0.2a.zip"
-            source.write_bytes(b"PK")
-
-            def fake_mismatch(cmd, *, env=None, label=None):
-                codec = cmd[cmd.index("--music-codec") + 1]
-                stage = Path(cmd[cmd.index("-o") + 1])
-                thumbs = {name: b"PNG" for name in build_release.CAMPAIGN_THUMBS}
-                level_name = "SL_SRB32X_v1.0.0.pk3" if codec == "vorbis" else "SL_SRB32X-Opus_v1.0.0.pk3"
-                ogg = VORBIS_OGG if codec == "vorbis" else OPUS_OGG
-                write_zip(stage / level_name, {**thumbs, "Music/O_32GFZ1.ogg": ogg})
-                write_zip(stage / "CL_SRB32X-Sonic_v1.0.0.pk3", {"SOC/32XSONIC.soc": codec.encode()})
-                write_zip(stage / "L_SRB32X-Elemental-Shield_v1.0.0.pk3", {"Lua/elemental.lua": b"x"})
-
-            err = io.StringIO()
-            with (
-                mock.patch.object(build_release, "git_status_dirty", return_value=[]),
-                mock.patch.object(build_release, "run_step", side_effect=fake_mismatch),
-                mock.patch("sys.stderr", err),
-            ):
-                rc = build_release.main([
-                    "v1.0.0", "--source", str(source), "--allow-missing-thumbnails",
-                    "--skip-tests", "-o", str(out),
-                ])
-            self.assertEqual(rc, 1)
-            self.assertIn("differed between Vorbis and Opus builds", err.getvalue())
             self.assertFalse(out.exists())
 
     def test_stray_pk3_rejected(self):
@@ -267,10 +229,10 @@ class PublishReleaseTests(unittest.TestCase):
             self.assertIn("--verify-tag", text)
             self.assertNotIn("--draft", text)
 
-    def test_swapped_codecs_rejected(self):
+    def test_non_vorbis_music_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            stage_full_release(folder, "v1.0.0", swap_codecs=True)
+            stage_full_release(folder, "v1.0.0", music_bytes=b"OggS" + b"\x00" * 24 + b"OpusHead")
             err = io.StringIO()
             with (
                 mock.patch.object(publish_release, "git_status_dirty", return_value=[]),
@@ -279,7 +241,7 @@ class PublishReleaseTests(unittest.TestCase):
             ):
                 rc = publish_release.main(["v1.0.0", "--dir", str(folder), "--dry-run"])
             self.assertEqual(rc, 1)
-            self.assertIn("is not Ogg vorbis", err.getvalue())
+            self.assertIn("is not Ogg Vorbis", err.getvalue())
 
     def test_missing_special_thumbnails_rejected_by_default(self):
         with tempfile.TemporaryDirectory() as tmp:

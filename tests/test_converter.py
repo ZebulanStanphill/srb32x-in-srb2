@@ -14,7 +14,7 @@ import zipfile
 import zlib
 
 from srb32x import __main__ as cli
-from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, build, SLOTS, split, write_pk3
+from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACK, build, SLOTS, split, write_pk3
 from srb32x.art import (STAGGERED, _sky_levels, SHADOW_STEPS, TITLE_SHADOW, _wide_sky_rows, castle_tiles, flat_rows, gradient, overlay, patch,
                         player_frame, sign_badge, png, png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
 from srb32x.art import chunk as png_chunk
@@ -155,14 +155,10 @@ def rows(frames, count, drums=4):
     return bytes(commands + b"\x62"*30)
 
 
-def tiny_ogg(seconds, opus=False):
+def tiny_ogg(seconds):
     """The first and last Ogg pages' fields that give a track's length."""
-    if opus:
-        head = b"OpusHead\x01\x02" + struct.pack("<H", 312)
-        end = round(seconds*48000) + 312
-    else:
-        head = b"\x01vorbis" + bytes(5) + struct.pack("<I", 44100)
-        end = round(seconds*44100)
+    head = b"\x01vorbis" + bytes(5) + struct.pack("<I", 44100)
+    end = round(seconds*44100)
     return b"OggS" + bytes(24) + head + bytes(16) + b"OggS\0\0" + struct.pack("<q", end)
 
 
@@ -619,16 +615,12 @@ map "MAP60" "Special Stage 1"
         course, special, hidden = ["MAP01", "MAP03", "MAP10"], ["MAP60"], {"MAP10": "X7"}
         lengths = {"32ACLR": 5.2, "321UP": 3.317, "32INVC": 22.5, "32DRWN": 13.684,
                    "32CHAO": 3.85, "32OVER": 11.472, "32SHOE": 25.75}
-        defs = {}
-        for opus in (False, True):
-            files = {f"Music/O_{music_id(name)}.ogg": tiny_ogg(lengths.get(music_id(name), 60), opus)
-                     for name in songs}
-            self.assertAlmostEqual(ogg_seconds(files["Music/O_32ACLR.ogg"]), 5.2, places=4)
-            with mock.patch("srb32x.musicdef.decompress", lambda data: data):
-                defs[opus] = musicdef(lumps(), files, course, special, hidden)
-        # Both codecs list the same lengths.
-        self.assertEqual(defs[False], defs[True])
-        entries = read_musicdef(defs[False])
+        files = {f"Music/O_{music_id(name)}.ogg": tiny_ogg(lengths.get(music_id(name), 60))
+                 for name in songs}
+        self.assertAlmostEqual(ogg_seconds(files["Music/O_32ACLR.ogg"]), 5.2, places=4)
+        with mock.patch("srb32x.musicdef.decompress", lambda data: data):
+            rendered = musicdef(lumps(), files, course, special, hidden)
+        entries = read_musicdef(rendered)
         self.assertEqual(list(entries), ["32ntro", "32gfz1", "32boss", "32cez1", "32ss", "32cred", "32aclr",
                                          "321up", "32invc", "32shoe", "32drwn", "32chao", "32over"])
         self.assertEqual([e["title"] for e in entries.values()], [
@@ -1021,7 +1013,7 @@ map "MAP60" "Special Stage 1"
                                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertIn(f"-o names a directory: the converter writes {CHARACTER_PACK}, "
-                      f"{LEVEL_PACKS['vorbis']}, and {ELEMENTAL_PACK}", result.stderr)
+                      f"{LEVEL_PACK}, and {ELEMENTAL_PACK}", result.stderr)
 
     def test_elemental_without_rom_or_audio_tools(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1045,16 +1037,15 @@ map "MAP60" "Special Stage 1"
             self.assertEqual(prerelease.read_bytes(), pack.read_bytes())
 
     def test_release_filenames(self):
-        # Exercise both build paths without a cartridge or audio tools.
-        for codec, level in (("vorbis", "SL_SRB32X_v1.2.3.pk3"), ("opus", "SL_SRB32X-Opus_v1.2.3.pk3")):
-            with self.subTest(codec=codec), tempfile.TemporaryDirectory() as folder:
-                argv = ["srb32x", "demo.zip", "--release-version", "v1.2.3", "--music-codec", codec, "-o", folder]
-                with (mock.patch.object(sys, "argv", argv), mock.patch.object(cli, "load"),
-                      mock.patch.object(cli, "check_tools"), mock.patch.object(cli, "build", return_value=({}, {}, set())),
-                      mock.patch("builtins.print")):
-                    cli.main()
-                self.assertEqual({f.name for f in Path(folder).iterdir()}, {
-                    level, "CL_SRB32X-Sonic_v1.2.3.pk3", "L_SRB32X-Elemental-Shield_v1.2.3.pk3"})
+        # Exercise the build path without a cartridge or audio tools.
+        with tempfile.TemporaryDirectory() as folder:
+            argv = ["srb32x", "demo.zip", "--release-version", "v1.2.3", "-o", folder]
+            with (mock.patch.object(sys, "argv", argv), mock.patch.object(cli, "load"),
+                  mock.patch.object(cli, "check_tools"), mock.patch.object(cli, "build", return_value=({}, {}, set())),
+                  mock.patch("builtins.print")):
+                cli.main()
+            self.assertEqual({f.name for f in Path(folder).iterdir()}, {
+                "SL_SRB32X_v1.2.3.pk3", "CL_SRB32X-Sonic_v1.2.3.pk3", "L_SRB32X-Elemental-Shield_v1.2.3.pk3"})
 
         for invalid in ("v", "1", "v1", "1.0", "v1.0", "01.0.0", "1.0.0-01", "1_2_3", "1/2/3", "1.0.0 beta"):
             result = converter("--elemental-only", "--release-version", invalid)
@@ -1305,7 +1296,7 @@ class DemoTests(unittest.TestCase):
         self.assertTrue(checked)
         return blank
 
-    def check_track_lengths(self, lumps, files, rate):
+    def check_track_lengths(self, lumps, files):
         drums = drum_bank(lumps)
         for lump in lumps:
             if not lump.name.startswith("VGM_"):
@@ -1315,16 +1306,14 @@ class DemoTests(unittest.TestCase):
                 continue
             song = files[key]
             ticks, loop = song_layout(decompress(lump.read()), drums, music_id(lump.name))
-            # The final Ogg page records the exact end sample. Opus counts
-            # its decoder delay there too. A blend must not shorten a loop.
+            # The final Ogg page records the exact end sample. A blend must
+            # not shorten a loop.
             end = struct.unpack_from("<Q", song, song.rindex(b"OggS")+6)[0]
-            if rate == 48000:
-                end -= struct.unpack_from("<H", song, 38)[0]
-            self.assertEqual(end, round(ticks*rate/44100), key)
+            self.assertEqual(end, ticks, key)
             if loop is None:
                 self.assertNotIn(b"LOOPSTART=", song)
             else:
-                self.assertIn(f"LOOPSTART={round(loop*rate/44100)}".encode(), song)
+                self.assertIn(f"LOOPSTART={loop}".encode(), song)
 
     def test_rebuild_is_byte_identical(self):
         """Two conversions, with different string hashing, write the same packs."""
@@ -1338,7 +1327,7 @@ class DemoTests(unittest.TestCase):
                 output, _ = proc.communicate()
                 self.assertEqual(proc.returncode, 0, output.decode(errors="replace"))
             names = sorted(p.name for p in outputs[0].iterdir())
-            self.assertEqual(names, [CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS["vorbis"]])
+            self.assertEqual(names, [CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACK])
             self.assertEqual(names, sorted(p.name for p in outputs[1].iterdir()))
             for name in names:
                 first, second = ((out/name).read_bytes() for out in outputs)
@@ -1350,31 +1339,6 @@ class DemoTests(unittest.TestCase):
         gme = load_gme()
         tempo = clock_ratio(gme, data)
         self.assertAlmostEqual(clock_ratio(gme, data, tempo), 1, delta=2/441000)
-
-    def test_opus_music(self):
-        if b"libopus" not in subprocess.check_output(["ffmpeg", "-hide_banner", "-encoders"]):
-            self.skipTest("optional libopus encoder unavailable")
-        lumps = load(Path(os.environ["SRB32X_INPUT"]))
-        tracks = {"VGM_GFZ1", "VGM_GFZ2", "VGM_BOSS", "VGM_1UP", "VGM_ACLR"}
-        files = {}
-        audio([lump for lump in lumps if not lump.name.startswith("VGM_") or lump.name in tracks],
-              files, "opus")
-        self.check_track_lengths(lumps, files, 48000)
-        # The source loops at 160230 and 273420. Cymbal tails move them on.
-        for key, ms, sample in (("32GFZ1", 4170, 200165), ("32GFZ2", 6737, 323365),
-                                ("32BOSS", 24950, 1197600), ("321UP", 17, 800)):
-            track = files[f"Music/O_{key}.ogg"]
-            self.assertEqual(track[28:38], b"OpusHead\x01\x02")  # version 1, stereo
-            self.assertNotIn(b"LOOPPOINT=", track)
-            self.assertIn(f"LOOPMS={ms}".encode(), track)
-            self.assertIn(f"LOOPSTART={sample}".encode(), track)
-        self.assertNotIn(b"LOOPMS=", files["Music/O_32ACLR.ogg"])
-        self.assertNotIn(b"LOOPSTART=", files["Music/O_32ACLR.ogg"])
-        self.assertNotIn("Sounds/DSONEUP.ogg", files)
-        oneup = files["Music/O_32LIFE.ogg"]
-        self.assertEqual(oneup[28:35], b"\x01vorbis")
-        self.assertIn(b"LOOPPOINT=735", oneup)
-        self.assertIn(b"LOOPSTART=735", oneup)
 
     def check_packs(self, levels, character):
         """Each pack holds its own half, and only the zoom sound, which the
@@ -1998,7 +1962,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", start, 4)[0], 68)
         songs = [data for name, data in levels.items() if name.startswith("Music/")]
         self.assertEqual(len(songs), 16)
-        self.check_track_lengths(lumps, files, 44100)
+        self.check_track_lengths(lumps, files)
         self.check_level_music(lookup, levels)
         self.check_sound_test(levels)
         self.check_drum_formats(lumps)

@@ -172,17 +172,15 @@ def split_music(data):
     return bytes(music), ticks, loop, events
 
 
-def check_tools(music_codec):
+def check_tools():
     """Fail before the slow steps if an audio dependency is missing."""
     try:
         proc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True,
                               text=True, check=True)
     except (OSError, subprocess.CalledProcessError):
         raise ValueError("FFmpeg is required: install it and put ffmpeg on PATH") from None
-    # The character pack's 1-up jingle always uses Vorbis.
-    for encoder in {"libvorbis", "lib"+music_codec}:
-        if f" {encoder} " not in proc.stdout:
-            raise ValueError(f"this FFmpeg build lacks the {encoder} encoder")
+    if " libvorbis " not in proc.stdout:
+        raise ValueError("this FFmpeg build lacks the libvorbis encoder")
     load_gme()
 
 
@@ -331,7 +329,7 @@ def playable(events, drums):
     return [event for event in events if event[1] in drums]
 
 
-def render(gme, data, drums, codec, tempo, name=None):
+def render(gme, data, drums, tempo, name=None):
     music, ticks, loop, events = split_music(data)
     events = playable(events, drums)
     if name in ONCE:
@@ -349,32 +347,17 @@ def render(gme, data, drums, codec, tempo, name=None):
         # Match SRB2's music loudness (~-14 to -11 LUFS) without altering the
         # balance between tracks. A zero-latency lookahead limiter at -2.16 dBFS
         # catches only isolated drum+FM transient spikes (under 0.1% of samples)
-        # while leaving enough headroom for Vorbis and Opus codec overshoot so
-        # every decoded track stays below the archive test's -0.5 dBFS ceiling.
+        # while leaving enough headroom for Vorbis codec overshoot so every
+        # decoded track stays below the archive test's -0.5 dBFS ceiling.
         # Keep the FM bandwidth even when the second input is 22.05 kHz.
         mix = ("[1:a]aresample=44100[pwm];[0:a][pwm]"
                "amix=inputs=2:duration=first:normalize=0,volume=1.5dB,"
                "alimiter=limit=0.78:level=disabled:attack=5:release=50:latency=true")
         cmd = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "pipe:0",
                "-f", "f32le", "-ar", "22050", "-ac", "2", "-i", str(pwm), "-filter_complex",
-               mix, "-fflags", "+bitexact"]
-        if codec == "vorbis":
-            cmd += ["-c:a", "libvorbis", "-q:a", "5"]
-            if loop is not None:
-                cmd += ["-metadata", f"LOOPPOINT={loop}", "-metadata", f"LOOPSTART={loop}"]
-        elif codec == "opus":
-            # Pin the resampled length, which SRB2 loops by sample count.
-            end = round(ticks*48000/44100)
-            cmd[cmd.index(mix)] = (mix + f",aresample=48000,atrim=end_sample={end},"
-                                   f"apad=whole_len={end}")
-            cmd += ["-c:a", "libopus", "-ar", "48000", "-b:a", "112k"]
-            if loop is not None:
-                # SRB2 assumes 44.1 kHz for LOOPPOINT. Give it milliseconds
-                # and give other players the loop start in 48 kHz Opus samples.
-                cmd += ["-metadata", f"LOOPMS={round(loop*1000/44100)}",
-                        "-metadata", f"LOOPSTART={round(loop*48000/44100)}"]
-        else:
-            raise ValueError(f"unsupported music codec: {codec}")
+               mix, "-fflags", "+bitexact", "-c:a", "libvorbis", "-q:a", "5"]
+        if loop is not None:
+            cmd += ["-metadata", f"LOOPPOINT={loop}", "-metadata", f"LOOPSTART={loop}"]
         proc = subprocess.run(cmd+["-f", "ogg", "pipe:1"], input=chip, capture_output=True)
     if proc.returncode:
         raise ValueError("FFmpeg music render: " + proc.stderr.decode())
@@ -421,7 +404,7 @@ COPIES = {
 }
 
 
-def audio(lumps, files, music_codec):
+def audio(lumps, files):
     gme = load_gme()
     drums = drum_bank(lumps)
     effects = [l for l in group(lumps, "DS") if not l.name.startswith("DR")]
@@ -451,11 +434,10 @@ def audio(lumps, files, music_codec):
             data = tracks[lump.name] = decompress(lump.read())
             if tempo is None:
                 tempo = clock_ratio(gme, data)
-            song = render(gme, data, drums, music_codec, tempo, music_id(lump.name))
+            song = render(gme, data, drums, tempo, music_id(lump.name))
             files[f"Music/O_{music_id(lump.name)}.ogg"] = song
             if lump.name == "VGM_1UP":
-                # Give the character a private Vorbis copy even when the
-                # campaign uses Opus. Neither pack replaces SRB2's DSONEUP.
-                files["Music/O_32LIFE.ogg"] = (song if music_codec == "vorbis"
-                                               else render(gme, data, drums, "vorbis", tempo, "321UP"))
+                # Give the character pack its own private 1-up copy. Neither
+                # pack replaces SRB2's DSONEUP.
+                files["Music/O_32LIFE.ogg"] = song
     return tracks

@@ -18,12 +18,11 @@ from .skies import build_skies, sky_id
 from .source import load, maps, metadata
 
 HERE = Path(__file__).parent
-DEFAULT_MUSIC_CODEC = "vorbis"
 # SRB2's add-on prefixes: C for a character, S for single-player levels
 # and L for Lua. SRB32X Elemental Shield works on its own.
 CHARACTER_PACK = "CL_SRB32X-Sonic.pk3"
 ELEMENTAL_PACK = "L_SRB32X-Elemental-Shield.pk3"
-LEVEL_PACKS = {"vorbis": "SL_SRB32X.pk3", "opus": "SL_SRB32X-Opus.pk3"}
+LEVEL_PACK = "SL_SRB32X.pk3"
 # Lua files in load order. The level pack's 32X.lua runs the character
 # pack's frame hooks where the single pack ran them (campaign.lua).
 CHARACTER_LUA = {"Lua/player.lua": "player.lua", "Lua/camera.lua": "camera.lua",
@@ -223,7 +222,7 @@ def map_script(layouts):
     return ("local layouts = {\n" + "\n".join(rows) + "\n}\n").encode() + (HERE/"maps.lua").read_bytes()
 
 
-def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
+def build(lumps, *, palette_sky=True):
     stages = maps(lumps)
     info = metadata(lumps)
     if set(stages) != SLOTS.keys() or info.keys() != SLOTS.keys():
@@ -302,7 +301,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     build_skies(lookup, palette, files, stages, info, SLOTS, palette_sky=palette_sky)
-    tracks = audio(lumps, files, music_codec)
+    tracks = audio(lumps, files)
     # Castle Eggman 1, reached only with six emeralds, keeps its song
     # hidden in the Sound Test until it is beaten.
     files["MUSICDEF"] = musicdef(lumps, files, COURSE, SPECIAL, {"MAP10": SLOTS["MAP10"]}, tracks)
@@ -405,8 +404,6 @@ def main():
                         help="directory for the generated add-ons (default: %(default)s)")
     parser.add_argument("--release-version", type=release_version, metavar="VERSION",
                         help="append a semantic version to each PK3 filename, e.g. 1.0.0 adds _v1.0.0")
-    parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
-                        help="music encoding (default: %(default)s for cross-platform playback)")
     parser.add_argument("--no-palette-sky", action="store_true",
                         help="leave PalettePostprocess free for other add-ons and use dithered skies in palette mode")
     parser.add_argument("--engine", type=Path,
@@ -419,7 +416,7 @@ def main():
         parser.error("--inspect, --engine, and --engine-data require a source archive")
     if not args.inspect:
         character_path = args.output / pack_name(CHARACTER_PACK, args.release_version)
-        levels_path = args.output / pack_name(LEVEL_PACKS[args.music_codec], args.release_version)
+        levels_path = args.output / pack_name(LEVEL_PACK, args.release_version)
         elemental_path = args.output / pack_name(ELEMENTAL_PACK, args.release_version)
         if args.output.suffix.lower() == ".pk3":
             names = elemental_path.name if args.elemental_only else (
@@ -442,8 +439,8 @@ def main():
             for name, fields in metadata(lumps).items():
                 print(name, "-> MAP" + SLOTS.get(name, "??"), fields["title"], fields["music"])
             return
-        check_tools(args.music_codec)
-        files, character, warnings = build(lumps, args.music_codec, palette_sky=not args.no_palette_sky)
+        check_tools()
+        files, character, warnings = build(lumps, palette_sky=not args.no_palette_sky)
         if args.engine:
             # The ROM has no special-stage pictures. Photograph a draft of
             # the level pack with stock Sonic.

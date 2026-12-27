@@ -26,7 +26,7 @@ from build_release import (  # noqa: E402
     verify_checksums,
     verify_pk3,
 )
-from srb32x.__main__ import CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, pack_name, release_version  # noqa: E402
+from srb32x.__main__ import CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACK, pack_name, release_version  # noqa: E402
 
 
 def git(*args, check=True):
@@ -134,19 +134,14 @@ def verify_staged_release(version, folder, notes_path, *, elemental_only=False, 
     else:
         required_thumbs = CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS)
         verify_pk3(
-            folder / pack_name(LEVEL_PACKS["vorbis"], version),
+            folder / pack_name(LEVEL_PACK, version),
             required_entries=required_thumbs,
-            music_codec="vorbis",
-        )
-        verify_pk3(
-            folder / pack_name(LEVEL_PACKS["opus"], version),
-            required_entries=required_thumbs,
-            music_codec="opus",
+            require_vorbis=True,
         )
         verify_pk3(
             folder / pack_name(CHARACTER_PACK, version),
             required_entries=("SOC/32XSONIC.soc", "Skins/32X/S_SKIN", "Music/O_32LIFE.ogg"),
-            music_codec="vorbis",
+            require_vorbis=True,
         )
         verify_pk3(folder / pack_name(ELEMENTAL_PACK, version), required_entries=("Lua/elemental.lua",))
 

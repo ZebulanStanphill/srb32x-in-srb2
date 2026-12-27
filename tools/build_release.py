@@ -19,7 +19,7 @@ from srb32x.__main__ import (  # noqa: E402
     CHARACTER_PACK,
     COURSE,
     ELEMENTAL_PACK,
-    LEVEL_PACKS,
+    LEVEL_PACK,
     SLOTS,
     SPECIAL,
     pack_name,
@@ -31,16 +31,6 @@ CHECKSUMS_FILE = "SHA256SUMS.txt"
 NOTES_FILE = "RELEASE_NOTES.md"
 CAMPAIGN_THUMBS = tuple(f"Graphics/MAP{SLOTS[name]}P.png" for name in COURSE)
 SPECIAL_THUMBS = tuple(f"Graphics/MAP{SLOTS[name]}P.png" for name in SPECIAL)
-OPUS_CASES = (
-    "music",
-    "jingles",
-    "titlemusic",
-    "soundtest",
-    "thumbnails",
-    "elemental-combined",
-    "rebound-combined",
-)
-CODEC_MARKERS = {"vorbis": b"\x01vorbis", "opus": b"OpusHead"}
 
 
 def expected_packs(version, *, elemental_only=False):
@@ -48,8 +38,7 @@ def expected_packs(version, *, elemental_only=False):
     if elemental_only:
         return [pack_name(ELEMENTAL_PACK, version)]
     return [
-        pack_name(LEVEL_PACKS["vorbis"], version),
-        pack_name(LEVEL_PACKS["opus"], version),
+        pack_name(LEVEL_PACK, version),
         pack_name(CHARACTER_PACK, version),
         pack_name(ELEMENTAL_PACK, version),
     ]
@@ -120,7 +109,7 @@ def verify_checksums(folder, filenames):
     return recorded
 
 
-def verify_pk3(path, *, required_entries=(), music_codec=None):
+def verify_pk3(path, *, required_entries=(), require_vorbis=False):
     """Verify that a PK3 exists, is a valid ZIP archive, and contains required lumps."""
     path = Path(path)
     if not path.is_file():
@@ -138,15 +127,14 @@ def verify_pk3(path, *, required_entries=(), music_codec=None):
                 raise ValueError(
                     f"{path.name} is missing {len(missing)} required entry(s): {', '.join(missing[:4])}"
                 )
-            if music_codec is not None:
+            if require_vorbis:
                 tracks = sorted(name for name in names if name.startswith("Music/") and name.endswith(".ogg"))
                 if not tracks:
                     raise ValueError(f"{path.name} contains no Music/*.ogg tracks")
-                marker = CODEC_MARKERS[music_codec]
                 for track in tracks:
                     header = archive.read(track)[:64]
-                    if not header.startswith(b"OggS") or marker not in header:
-                        raise ValueError(f"{path.name}: {track} is not Ogg {music_codec}")
+                    if not header.startswith(b"OggS") or b"\x01vorbis" not in header:
+                        raise ValueError(f"{path.name}: {track} is not Ogg Vorbis")
     except zipfile.BadZipFile as exc:
         raise ValueError(f"invalid PK3 {path}: {exc}") from exc
 
@@ -194,12 +182,8 @@ def render_release_notes(version, folder, filenames, *, elemental_only=False, mi
     """Render draft GitHub release notes for the staged PK3 files."""
     folder = Path(folder)
     descriptions = {
-        pack_name(LEVEL_PACKS["vorbis"], version): (
-            "Campaign, enemies, graphics, Vorbis music (recommended for Windows and mixed-platform groups), "
-            "title demos, and credits"
-        ),
-        pack_name(LEVEL_PACKS["opus"], version): (
-            "Smaller campaign pack with Opus music (requires an SRB2 2.2.15 build with Opus support)"
+        pack_name(LEVEL_PACK, version): (
+            "The campaign, enemies, graphics, music, title demos, and credits"
         ),
         pack_name(CHARACTER_PACK, version): (
             "32X Sonic, his moves, sounds, 1-up jingle, and chase camera on any map"
@@ -236,8 +220,8 @@ def render_release_notes(version, folder, filenames, *, elemental_only=False, mi
         lines.extend([
             "## Quick start",
             "",
-            "- Load **one** level pack (`SL_SRB32X` or `SL_SRB32X-Opus`) and the character pack "
-            "(`CL_SRB32X-Sonic`) in either order for the full experience. Each pack also works on its own.",
+            "- Load the campaign pack (`SL_SRB32X`) and the character pack (`CL_SRB32X-Sonic`) in either order "
+            "for the full experience. Each pack also works on its own.",
             "- Load only one version of each pack.",
             "- Elemental Shields in 32X levels always use the 32X behavior. Load `L_SRB32X-Elemental-Shield` "
             "only if you also want the stomp changes on vanilla Elemental Shields outside 32X maps.",
@@ -280,21 +264,13 @@ def stage_packs(version, stage_root, *, source=None, engine=None, engine_data=No
     required_level_thumbs = CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS)
 
     if elemental_only:
-        stage = Path(stage_root) / "elemental"
-        stage.mkdir()
         run_step(
             [sys.executable, "-m", "srb32x", "--elemental-only",
-             "--release-version", version, "-o", str(stage)],
+             "--release-version", version, "-o", str(ready)],
             label=f"Building {expected[0]}",
         )
-        elem_name = expected[0]
-        verify_pk3(stage / elem_name, required_entries=("Lua/elemental.lua",))
-        staged_files = {elem_name: stage / elem_name}
+        verify_pk3(ready / expected[0], required_entries=("Lua/elemental.lua",))
     else:
-        vorbis_stage = Path(stage_root) / "vorbis"
-        opus_stage = Path(stage_root) / "opus"
-        vorbis_stage.mkdir()
-        opus_stage.mkdir()
         engine_args = []
         if engine:
             engine_args.extend(["--engine", str(engine)])
@@ -303,42 +279,22 @@ def stage_packs(version, stage_root, *, source=None, engine=None, engine_data=No
 
         run_step(
             [sys.executable, "-m", "srb32x", str(source), "--release-version", version,
-             "--music-codec", "vorbis", "-o", str(vorbis_stage), *engine_args],
-            label=f"Building Vorbis release packs ({version})",
-        )
-        run_step(
-            [sys.executable, "-m", "srb32x", str(source), "--release-version", version,
-             "--music-codec", "opus", "-o", str(opus_stage), *engine_args],
-            label=f"Building Opus release pack ({version})",
+             "-o", str(ready), *engine_args],
+            label=f"Building release packs ({version})",
         )
 
-        vorbis_name = pack_name(LEVEL_PACKS["vorbis"], version)
-        opus_name = pack_name(LEVEL_PACKS["opus"], version)
+        level_name = pack_name(LEVEL_PACK, version)
         char_name = pack_name(CHARACTER_PACK, version)
         elem_name = pack_name(ELEMENTAL_PACK, version)
 
-        for shared in (char_name, elem_name):
-            if sha256_file(vorbis_stage / shared) != sha256_file(opus_stage / shared):
-                raise ValueError(f"{shared} differed between Vorbis and Opus builds")
-
-        verify_pk3(vorbis_stage / vorbis_name, required_entries=required_level_thumbs, music_codec="vorbis")
-        verify_pk3(opus_stage / opus_name, required_entries=required_level_thumbs, music_codec="opus")
+        verify_pk3(ready / level_name, required_entries=required_level_thumbs, require_vorbis=True)
         verify_pk3(
-            vorbis_stage / char_name,
+            ready / char_name,
             required_entries=("SOC/32XSONIC.soc", "Skins/32X/S_SKIN", "Music/O_32LIFE.ogg"),
-            music_codec="vorbis",
+            require_vorbis=True,
         )
-        verify_pk3(vorbis_stage / elem_name, required_entries=("Lua/elemental.lua",))
+        verify_pk3(ready / elem_name, required_entries=("Lua/elemental.lua",))
 
-        staged_files = {
-            vorbis_name: vorbis_stage / vorbis_name,
-            opus_name: opus_stage / opus_name,
-            char_name: vorbis_stage / char_name,
-            elem_name: vorbis_stage / elem_name,
-        }
-
-    for name in expected:
-        shutil.copy2(staged_files[name], ready / name)
     return ready, expected
 
 
@@ -367,30 +323,18 @@ def run_tests(version, pack_dir, *, source=None, engine=None, engine_data=None,
         run_step(cmd, label="Running SRB2 Elemental Shield check")
         return
 
-    vorbis_path = pack_dir / pack_name(LEVEL_PACKS["vorbis"], version)
-    opus_path = pack_dir / pack_name(LEVEL_PACKS["opus"], version)
+    level_path = pack_dir / pack_name(LEVEL_PACK, version)
     char_path = pack_dir / pack_name(CHARACTER_PACK, version)
 
-    vorbis_cmd = [
+    cmd = [
         *base_cmd,
-        "--levels", str(vorbis_path),
+        "--levels", str(level_path),
         "--character", str(char_path),
         "--elemental", str(elem_path),
     ]
     if check_logs:
-        vorbis_cmd.extend(["--logs", str(Path(check_logs) / "vorbis")])
-    run_step(vorbis_cmd, label="Running full SRB2 check suite on Vorbis release packs")
-
-    opus_cmd = [
-        *base_cmd,
-        "--levels", str(opus_path),
-        "--character", str(char_path),
-        "--elemental", str(elem_path),
-        "--only", *OPUS_CASES,
-    ]
-    if check_logs:
-        opus_cmd.extend(["--logs", str(Path(check_logs) / "opus")])
-    run_step(opus_cmd, label="Running SRB2 Opus verification checks")
+        cmd.extend(["--logs", str(Path(check_logs))])
+    run_step(cmd, label="Running full SRB2 check suite on release packs")
 
 
 def build_parser():

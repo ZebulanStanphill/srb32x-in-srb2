@@ -8,7 +8,7 @@ This list covers the **SRB32X v0.2a demo** converted for **SRB2 2.2.15**. See th
 
 ### The core add-ons
 
-The converter writes a level pack, `SL_SRB32X.pk3` (`SL_SRB32X-Opus.pk3` with Opus music), and a character pack, `CL_SRB32X-Sonic.pk3`. With both loaded, in either order, the campaign plays as described here. The character pack also works alone on any map: SRB2’s own levels, other add-ons, and netgames, with SRB2’s objects. The level pack works alone with SRB2’s characters.
+The converter writes a level pack, `SL_SRB32X.pk3`, and a character pack, `CL_SRB32X-Sonic.pk3`. With both loaded, in either order, the campaign plays as described here. The character pack also works alone on any map: SRB2’s own levels, other add-ons, and netgames, with SRB2’s objects. The level pack works alone with SRB2’s characters.
 
 | Behavior | Where it applies |
 | --- | --- |
@@ -312,7 +312,7 @@ The fades keep pace with each card’s count. The last fade holds on black until
 | Music after jingles | After the 1-up, invincibility, and speed shoes jingles, the level song resumes at its old position plus the time the jingle took, fading in over a second, as in [SRB2](https://github.com/STJr/SRB2/blob/SRB2_release_2.2.15/src/s_sound.c#L2088-L2103). The cartridge’s [`P_RestoreMusic`](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/p_user.c#L144-L160) starts the level song over from the top ([`S_StartSong`](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marssound.c#L654-L726)). The pack keeps SRB2’s resume because hearing the song restart after every jingle is annoying. |
 | Breakable walls | The cartridge has only Sonic, and only spinning opens a wall. SRB2’s Knuckles, Amy, Fang, and Metal Sonic, and super forms, also open the walls as they would open SRB2’s own breakable walls, as described under [breakable walls](#breakable-walls). Requiring them to roll would make no sense for characters SRB2 lets break walls their own way. 32X Sonic keeps the cartridge rule. |
 | Techno Hill 1 hi-hat | Techno Hill 1’s song calls an open hi-hat on every off-beat from 14 seconds in. The cartridge never plays it: the sample is MS ADPCM with a 50-byte format chunk, and the mixer accepts only PCM and IMA ADPCM with the data chunk in the [first 60 bytes](https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marssound.c#L1088-L1146). Every other drum is IMA ADPCM, so this looks like an export slip. In PicoDrive the hits reach the SH-2 and stay silent, and the same sample re-encoded as IMA ADPCM plays. The pack plays it at the song’s volume, like the other drums. |
-| Audio | The 16 tracks and jingles use seekable stereo Vorbis at 44.1 kHz by default. [Optional Opus music](README.md#rebuild) runs at 48 kHz. The character pack keeps its own Vorbis copy of the 1-up jingle so it can play without the campaign. Sound effects use PCM. |
+| Audio | The 16 tracks and jingles use seekable stereo Vorbis at 44.1 kHz. The character pack keeps its own copy of the 1-up jingle so it can play without the campaign. Sound effects use PCM. |
 
 ## Intentional omissions
 

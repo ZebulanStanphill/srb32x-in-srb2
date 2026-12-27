@@ -99,7 +99,6 @@ Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The conve
 - **Game Music Emu** must match your Python interpreter’s architecture. The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so`, or `build/gme.dll`.
 - **SRB2 data** normally sits beside the executable or in the macOS app’s Resources folder. If you keep it elsewhere, pass `--engine-data` with the directory containing `srb2.pk3`. On macOS you can use `--engine "/Applications/Sonic Robo Blast 2.app"`.
 - **Compiler warnings** on macOS and Linux mean the converter may be unable to hide SRB2’s error dialogs. It still attempts to capture the thumbnails. On macOS, Xcode or its Command Line Tools provides the compiler.
-- **Smaller level pack** — Add `--music-codec opus` to produce `SL_SRB32X-Opus.pk3`. This requires FFmpeg’s `libopus` encoder and an SRB2 build with Opus support. Load just one level pack. The default Vorbis version is recommended for Windows and mixed-platform groups.
 
 </details>
 
