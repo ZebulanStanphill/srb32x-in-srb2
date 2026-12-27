@@ -111,4 +111,4 @@ See the [feature list](FEATURES.md) for [intentional changes](FEATURES.md#intent
 
 ## License
 
-Original code, scripts, and documentation in this repository are licensed under the [MIT License](LICENSE). Assets and content from other authors—including SRB32X cartridge artwork (such as [`assets/icon.png`](assets/icon.png)), maps, music, sound effects, and SRB2 assets—remain under whatever licenses their respective authors grant.
+Original code, scripts, and documentation in this repository are licensed under the [MIT License](LICENSE.txt). Assets and content from other authors—including SRB32X cartridge artwork (such as [`assets/icon.png`](assets/icon.png)), maps, music, sound effects, and SRB2 assets—remain under whatever licenses their respective authors grant.
