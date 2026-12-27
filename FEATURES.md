@@ -23,7 +23,7 @@ The converter writes a level pack, `SL_SRB32X.pk3` (`SL_SRB32X-Opus.pk3` with Op
 | The Greenflower visitor | The level pack. With the character pack, the Automatic camera also turns toward it. |
 | Title demos | The level pack. Without the character pack, SRB2’s Sonic follows the recorded route in his own animation frames and with SRB2’s own splashes and bubbles, and SRB2 logs that the `sonic32x` skin is missing. |
 
-The packs share no freeslots. Each holds the sounds its own scripts name, so the one sound both use, `DSX32B6`, appears in both. Earlier versions wrote one combined pack, `SCL_SRB32X.pk3`. Don’t load it with these, since it defines the same character.
+The packs share no freeslots. Each holds the sounds its own scripts name, so the one sound both use, `DSX32B6`, appears in both.
 
 ### SRB32X Elemental Shield
 

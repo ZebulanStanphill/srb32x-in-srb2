@@ -108,3 +108,7 @@ Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The conve
 The [SRB32X team](https://www.ssntails.srb2.org/srb32x/) created the original 32X adaptation. This unofficial converter reads the game assets from your copy of the demo.
 
 See the [feature list](FEATURES.md) for [intentional changes](FEATURES.md#intentional-changes), [omissions](FEATURES.md#intentional-omissions), and [known differences](FEATURES.md#known-gaps-and-verification). The [contributor guide](CONTRIBUTING.md) covers the converter, [format references](CONTRIBUTING.md#format-references), and [tests](CONTRIBUTING.md#tests).
+
+## License
+
+Original code, scripts, and documentation in this repository are licensed under the [MIT License](LICENSE). Assets and content from other authors—including SRB32X cartridge artwork (such as [`assets/icon.png`](assets/icon.png)), maps, music, sound effects, and SRB2 assets—remain under whatever licenses their respective authors grant.

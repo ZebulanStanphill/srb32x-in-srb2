@@ -217,7 +217,7 @@ def render_release_notes(version, folder, filenames, *, elemental_only=False, mi
     lines = [
         f"# SRB32X in SRB2 {version}",
         "",
-        "Play the **SRB32X v0.2a demo** in **SRB2 2.2.15**.",
+        "Play the **SRB32X v0.2a campaign** in **SRB2 2.2.15**.",
         "",
         "## Add-ons",
         "",
