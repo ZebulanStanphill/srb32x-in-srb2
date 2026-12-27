@@ -10,6 +10,8 @@ from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+VORBIS_OGG = b"OggS" + b"\x00" * 24 + b"\x01vorbis"
+OPUS_OGG = b"OggS" + b"\x00" * 24 + b"OpusHead"
 
 
 def load_tool(name):
@@ -30,7 +32,7 @@ def write_zip(path, entries):
             archive.writestr(name, data)
 
 
-def stage_full_release(folder, version="v1.0", *, include_special_thumbs=True):
+def stage_full_release(folder, version="v1.0", *, include_special_thumbs=True, swap_codecs=False):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     thumbs = list(build_release.CAMPAIGN_THUMBS)
@@ -38,9 +40,14 @@ def stage_full_release(folder, version="v1.0", *, include_special_thumbs=True):
         thumbs.extend(build_release.SPECIAL_THUMBS)
     level_entries = {name: b"PNG" for name in thumbs}
     packs = build_release.expected_packs(version)
-    write_zip(folder / packs[0], {**level_entries, "Music/O_32GFZ1.ogg": b"vorbis"})
-    write_zip(folder / packs[1], {**level_entries, "Music/O_32GFZ1.ogg": b"opus"})
-    write_zip(folder / packs[2], {"SOC/32XSONIC.soc": b"Character\n", "Skins/32X/S_SKIN": b"name = sonic32x\n"})
+    vorbis_data, opus_data = (OPUS_OGG, VORBIS_OGG) if swap_codecs else (VORBIS_OGG, OPUS_OGG)
+    write_zip(folder / packs[0], {**level_entries, "Music/O_32GFZ1.ogg": vorbis_data})
+    write_zip(folder / packs[1], {**level_entries, "Music/O_32GFZ1.ogg": opus_data})
+    write_zip(folder / packs[2], {
+        "SOC/32XSONIC.soc": b"Character\n",
+        "Skins/32X/S_SKIN": b"name = sonic32x\n",
+        "Music/O_32LIFE.ogg": VORBIS_OGG,
+    })
     write_zip(folder / packs[3], {"Lua/elemental.lua": b"local standalone = true\n"})
     (folder / build_release.CHECKSUMS_FILE).write_text(
         build_release.format_checksums(folder, packs),
@@ -110,10 +117,12 @@ class BuildReleaseTests(unittest.TestCase):
                 stage = Path(cmd[cmd.index("-o") + 1])
                 thumbs = {name: b"PNG" for name in build_release.CAMPAIGN_THUMBS + build_release.SPECIAL_THUMBS}
                 level_name = "SL_SRB32X_v1.0.pk3" if codec == "vorbis" else "SL_SRB32X-Opus_v1.0.pk3"
-                write_zip(stage / level_name, {**thumbs, "Music/O_32GFZ1.ogg": codec.encode()})
+                ogg = VORBIS_OGG if codec == "vorbis" else OPUS_OGG
+                write_zip(stage / level_name, {**thumbs, "Music/O_32GFZ1.ogg": ogg})
                 write_zip(stage / "CL_SRB32X-Sonic_v1.0.pk3", {
                     "SOC/32XSONIC.soc": b"Character\n",
                     "Skins/32X/S_SKIN": b"name = sonic32x\n",
+                    "Music/O_32LIFE.ogg": VORBIS_OGG,
                 })
                 write_zip(stage / "L_SRB32X-Elemental-Shield_v1.0.pk3", {
                     "Lua/elemental.lua": b"local standalone = true\n",
@@ -133,6 +142,23 @@ class BuildReleaseTests(unittest.TestCase):
             packs = build_release.expected_packs("v1.0")
             build_release.verify_checksums(out, packs)
 
+    def test_failed_tests_leave_output_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "release"
+            err = io.StringIO()
+            with (
+                mock.patch.object(build_release, "git_status_dirty", return_value=[]),
+                mock.patch.object(
+                    build_release,
+                    "run_tests",
+                    side_effect=subprocess.CalledProcessError(1, ["unittest"]),
+                ),
+                mock.patch("sys.stderr", err),
+            ):
+                rc = build_release.main(["v1.0", "--elemental-only", "-o", str(out)])
+            self.assertEqual(rc, 1)
+            self.assertFalse(out.exists())
+
     def test_cross_codec_character_mismatch_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -145,7 +171,8 @@ class BuildReleaseTests(unittest.TestCase):
                 stage = Path(cmd[cmd.index("-o") + 1])
                 thumbs = {name: b"PNG" for name in build_release.CAMPAIGN_THUMBS}
                 level_name = "SL_SRB32X_v1.0.pk3" if codec == "vorbis" else "SL_SRB32X-Opus_v1.0.pk3"
-                write_zip(stage / level_name, thumbs)
+                ogg = VORBIS_OGG if codec == "vorbis" else OPUS_OGG
+                write_zip(stage / level_name, {**thumbs, "Music/O_32GFZ1.ogg": ogg})
                 write_zip(stage / "CL_SRB32X-Sonic_v1.0.pk3", {"SOC/32XSONIC.soc": codec.encode()})
                 write_zip(stage / "L_SRB32X-Elemental-Shield_v1.0.pk3", {"Lua/elemental.lua": b"x"})
 
@@ -161,6 +188,7 @@ class BuildReleaseTests(unittest.TestCase):
                 ])
             self.assertEqual(rc, 1)
             self.assertIn("differed between Vorbis and Opus builds", err.getvalue())
+            self.assertFalse(out.exists())
 
     def test_stray_pk3_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -192,6 +220,17 @@ class PublishReleaseTests(unittest.TestCase):
             raise AssertionError(f"unexpected git call: {args}")
         return fake_git
 
+    def test_parse_github_repo(self):
+        self.assertEqual(publish_release.parse_github_repo("https://github.com/alice/srb32x-in-srb2.git"),
+                         "alice/srb32x-in-srb2")
+        self.assertEqual(publish_release.parse_github_repo("git@github.com:alice/srb32x-in-srb2.git"),
+                         "alice/srb32x-in-srb2")
+        self.assertEqual(publish_release.parse_github_repo("ssh://git@github.com/alice/srb32x-in-srb2"),
+                         "alice/srb32x-in-srb2")
+        self.assertEqual(publish_release.parse_github_repo("https://ghe.example.com/alice/repo.git"),
+                         "ghe.example.com/alice/repo")
+        self.assertIsNone(publish_release.parse_github_repo("/tmp/local-bare-repo"))
+
     def test_dry_run_draft_and_publish_commands(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -207,7 +246,7 @@ class PublishReleaseTests(unittest.TestCase):
                 rc = publish_release.main(["1.0", "--dir", str(folder), "--dry-run"])
             self.assertEqual(rc, 0)
             text = draft_out.getvalue()
-            self.assertIn("gh release create v1.0", text)
+            self.assertIn("gh release create v1.0 -R user/repo", text)
             self.assertIn("--draft", text)
             self.assertIn(f"--target {commit}", text)
             self.assertIn("SHA256SUMS.txt", text)
@@ -224,8 +263,23 @@ class PublishReleaseTests(unittest.TestCase):
             text = pub_out.getvalue()
             self.assertIn("git tag -a v1.0", text)
             self.assertIn("git push origin v1.0", text)
+            self.assertIn("-R user/repo", text)
             self.assertIn("--verify-tag", text)
             self.assertNotIn("--draft", text)
+
+    def test_swapped_codecs_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            stage_full_release(folder, "v1.0", swap_codecs=True)
+            err = io.StringIO()
+            with (
+                mock.patch.object(publish_release, "git_status_dirty", return_value=[]),
+                mock.patch.object(publish_release, "git", side_effect=self._mock_git()),
+                mock.patch("sys.stderr", err),
+            ):
+                rc = publish_release.main(["v1.0", "--dir", str(folder), "--dry-run"])
+            self.assertEqual(rc, 1)
+            self.assertIn("is not Ogg vorbis", err.getvalue())
 
     def test_missing_special_thumbnails_rejected_by_default(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,6 +294,26 @@ class PublishReleaseTests(unittest.TestCase):
                 rc = publish_release.main(["v1.0", "--dir", str(folder), "--dry-run"])
             self.assertEqual(rc, 1)
             self.assertIn("missing 6 required entry", err.getvalue())
+
+    def test_existing_draft_release_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            stage_full_release(folder, "v1.0")
+            err = io.StringIO()
+            with (
+                mock.patch.object(publish_release, "git_status_dirty", return_value=[]),
+                mock.patch.object(publish_release, "git", side_effect=self._mock_git()),
+                mock.patch.object(publish_release, "check_gh_ready"),
+                mock.patch.object(
+                    publish_release,
+                    "find_existing_release",
+                    return_value={"tagName": "v1.0", "isDraft": True},
+                ),
+                mock.patch("sys.stderr", err),
+            ):
+                rc = publish_release.main(["v1.0", "--dir", str(folder)])
+            self.assertEqual(rc, 1)
+            self.assertIn("a draft GitHub release for v1.0 already exists", err.getvalue())
 
     def test_mismatched_local_tag_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

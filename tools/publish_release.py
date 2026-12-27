@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Validate staged release packs and create a GitHub release via gh."""
 import argparse
+import json
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -28,15 +30,30 @@ from srb32x.__main__ import CHARACTER_PACK, ELEMENTAL_PACK, LEVEL_PACKS, pack_na
 
 
 def git(*args, check=True):
-    """Run git in the repository root and return stdout stripped."""
-    result = subprocess.run(
+    """Run git in the repository root and return CompletedProcess."""
+    return subprocess.run(
         ["git", *args],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=check,
     )
-    return result
+
+
+def parse_github_repo(remote_url):
+    """Parse a GitHub remote URL into OWNER/REPO or HOST/OWNER/REPO for gh -R."""
+    url = remote_url.strip()
+    patterns = (
+        r"^https?://(?:[^/@]+@)?([^/]+)/([^/]+/[^/]+?)(?:\.git)?/?$",
+        r"^ssh://(?:[^/@]+@)?([^/:]+)(?::\d+)?/([^/]+/[^/]+?)(?:\.git)?/?$",
+        r"^[^/@]+@([^:]+):([^/]+/[^/]+?)(?:\.git)?/?$",
+    )
+    for pattern in patterns:
+        match = re.match(pattern, url)
+        if match:
+            host, slug = match.group(1), match.group(2)
+            return slug if host.lower() == "github.com" else f"{host}/{slug}"
+    return None
 
 
 def head_commit():
@@ -88,8 +105,24 @@ def check_gh_ready():
         raise ValueError(f"gh is not authenticated: {detail}")
 
 
+def find_existing_release(version, *, repo=None):
+    """Return the existing GitHub release dict for version (including drafts), or None."""
+    cmd = ["gh", "release", "list", "--json", "tagName,isDraft", "--limit", "1000"]
+    if repo:
+        cmd.extend(["-R", repo])
+    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise ValueError(f"failed to list GitHub releases: {detail}")
+    releases = json.loads(result.stdout or "[]")
+    for release in releases:
+        if release.get("tagName") == version:
+            return release
+    return None
+
+
 def verify_staged_release(version, folder, notes_path, *, elemental_only=False, allow_missing_thumbnails=False):
-    """Verify all staged PK3s, thumbnails, checksums and release notes."""
+    """Verify all staged PK3s, codecs, thumbnails, checksums and release notes."""
     folder = Path(folder)
     if not folder.is_dir():
         raise ValueError(f"release directory does not exist: {folder}")
@@ -100,9 +133,21 @@ def verify_staged_release(version, folder, notes_path, *, elemental_only=False, 
         verify_pk3(folder / expected[0], required_entries=("Lua/elemental.lua",))
     else:
         required_thumbs = CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS)
-        verify_pk3(folder / pack_name(LEVEL_PACKS["vorbis"], version), required_entries=required_thumbs)
-        verify_pk3(folder / pack_name(LEVEL_PACKS["opus"], version), required_entries=required_thumbs)
-        verify_pk3(folder / pack_name(CHARACTER_PACK, version), required_entries=("SOC/32XSONIC.soc", "Skins/32X/S_SKIN"))
+        verify_pk3(
+            folder / pack_name(LEVEL_PACKS["vorbis"], version),
+            required_entries=required_thumbs,
+            music_codec="vorbis",
+        )
+        verify_pk3(
+            folder / pack_name(LEVEL_PACKS["opus"], version),
+            required_entries=required_thumbs,
+            music_codec="opus",
+        )
+        verify_pk3(
+            folder / pack_name(CHARACTER_PACK, version),
+            required_entries=("SOC/32XSONIC.soc", "Skins/32X/S_SKIN", "Music/O_32LIFE.ogg"),
+            music_codec="vorbis",
+        )
         verify_pk3(folder / pack_name(ELEMENTAL_PACK, version), required_entries=("Lua/elemental.lua",))
 
     verify_checksums(folder, expected)
@@ -153,8 +198,8 @@ def main(argv=None):
     if args.allow_dirty and not args.dry_run:
         parser.error("--allow-dirty is only allowed with --dry-run")
 
-    folder = (args.dir or (ROOT / "build" / "release" / args.version)).resolve()
-    notes_path = (args.notes or (folder / NOTES_FILE)).resolve()
+    folder = (args.dir.expanduser() if args.dir else (ROOT / "build" / "release" / args.version)).resolve()
+    notes_path = (args.notes.expanduser() if args.notes else (folder / NOTES_FILE)).resolve()
     title = args.title or f"SRB32X in SRB2 {args.version}"
 
     try:
@@ -166,6 +211,7 @@ def main(argv=None):
         remote_check = git("remote", "get-url", args.remote, check=False)
         if remote_check.returncode != 0:
             raise ValueError(f"git remote '{args.remote}' is not configured")
+        repo_slug = parse_github_repo(remote_check.stdout)
 
         assets = verify_staged_release(
             args.version,
@@ -192,7 +238,10 @@ def main(argv=None):
                 commands.append(["git", "push", args.remote, branch])
             elif not args.dry_run:
                 hint = f"git push {args.remote} {branch}" if branch else f"git push {args.remote} HEAD:<branch>"
-                raise ValueError(f"HEAD ({commit[:7]}) is not on {args.remote}; run '{hint}' or pass --push")
+                raise ValueError(
+                    f"HEAD ({commit[:7]}) is not on {args.remote}; run '{hint}' "
+                    f"(or 'git fetch {args.remote}' if already pushed), or pass --push"
+                )
 
         existing_remote = None
         if not args.dry_run:
@@ -206,15 +255,12 @@ def main(argv=None):
                         f"remote tag {args.version} on {args.remote} points to {existing_remote[:7]}, "
                         f"not HEAD ({commit[:7]})"
                     )
-            existing_release = subprocess.run(
-                ["gh", "release", "view", args.version],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-            )
-            if existing_release.returncode == 0:
-                raise ValueError(f"GitHub release {args.version} already exists")
+            existing_release = find_existing_release(args.version, repo=repo_slug)
+            if existing_release is not None:
+                kind = "draft GitHub release" if existing_release.get("isDraft") else "GitHub release"
+                raise ValueError(f"a {kind} for {args.version} already exists")
 
+        repo_args = ["-R", repo_slug] if repo_slug else []
         if args.publish:
             if not existing_local:
                 commands.append(["git", "tag", "-a", args.version, "-m", title])
@@ -222,6 +268,7 @@ def main(argv=None):
                 commands.append(["git", "push", args.remote, args.version])
             gh_cmd = [
                 "gh", "release", "create", args.version,
+                *repo_args,
                 *[str(asset) for asset in assets],
                 "--verify-tag",
                 "--title", title,
@@ -231,6 +278,7 @@ def main(argv=None):
             # A draft release targets HEAD's commit without creating a public tag until published.
             gh_cmd = [
                 "gh", "release", "create", args.version,
+                *repo_args,
                 *[str(asset) for asset in assets],
                 "--draft",
                 "--target", commit,
@@ -253,6 +301,9 @@ def main(argv=None):
         for cmd in commands:
             print(f"==> {format_cmd(cmd)}", flush=True)
             subprocess.run(cmd, cwd=ROOT, check=True)
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

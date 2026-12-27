@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,7 @@ OPUS_CASES = (
     "elemental-combined",
     "rebound-combined",
 )
+CODEC_MARKERS = {"vorbis": b"\x01vorbis", "opus": b"OpusHead"}
 
 
 def expected_packs(version, *, elemental_only=False):
@@ -118,7 +120,7 @@ def verify_checksums(folder, filenames):
     return recorded
 
 
-def verify_pk3(path, *, required_entries=()):
+def verify_pk3(path, *, required_entries=(), music_codec=None):
     """Verify that a PK3 exists, is a valid ZIP archive, and contains required lumps."""
     path = Path(path)
     if not path.is_file():
@@ -131,11 +133,22 @@ def verify_pk3(path, *, required_entries=()):
             if bad is not None:
                 raise ValueError(f"corrupt entry {bad} in {path}")
             names = set(archive.namelist())
+            missing = [entry for entry in required_entries if entry not in names]
+            if missing:
+                raise ValueError(
+                    f"{path.name} is missing {len(missing)} required entry(s): {', '.join(missing[:4])}"
+                )
+            if music_codec is not None:
+                tracks = sorted(name for name in names if name.startswith("Music/") and name.endswith(".ogg"))
+                if not tracks:
+                    raise ValueError(f"{path.name} contains no Music/*.ogg tracks")
+                marker = CODEC_MARKERS[music_codec]
+                for track in tracks:
+                    header = archive.read(track)[:64]
+                    if not header.startswith(b"OggS") or marker not in header:
+                        raise ValueError(f"{path.name}: {track} is not Ogg {music_codec}")
     except zipfile.BadZipFile as exc:
         raise ValueError(f"invalid PK3 {path}: {exc}") from exc
-    missing = [entry for entry in required_entries if entry not in names]
-    if missing:
-        raise ValueError(f"{path.name} is missing {len(missing)} required entry(s): {', '.join(missing[:4])}")
 
 
 def check_no_stray_pk3s(folder, expected):
@@ -146,6 +159,26 @@ def check_no_stray_pk3s(folder, expected):
     stray = sorted(p.name for p in folder.glob("*.pk3") if p.name not in set(expected))
     if stray:
         raise ValueError(f"{folder} contains unexpected PK3 file(s): {', '.join(stray)}")
+
+
+def atomic_copy(src, dest):
+    dest = Path(dest)
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def atomic_write_text(dest, text):
+    dest = Path(dest)
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def format_size(num_bytes):
@@ -238,87 +271,83 @@ def run_step(cmd, *, env=None, label=None):
     subprocess.run(cmd, cwd=ROOT, env=env, check=True)
 
 
-def build_packs(version, output, *, source=None, engine=None, engine_data=None,
+def stage_packs(version, stage_root, *, source=None, engine=None, engine_data=None,
                 elemental_only=False, allow_missing_thumbnails=False):
-    """Build versioned PK3s in a clean staging area, validate them, and write them to output."""
+    """Build and verify versioned PK3s into a ready directory inside stage_root."""
     expected = expected_packs(version, elemental_only=elemental_only)
-    check_no_stray_pk3s(output, expected)
-    output.mkdir(parents=True, exist_ok=True)
+    ready = Path(stage_root) / "ready"
+    ready.mkdir(parents=True, exist_ok=True)
     required_level_thumbs = CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS)
 
-    with tempfile.TemporaryDirectory(prefix="srb32x-release-stage-") as temp:
-        temp_path = Path(temp)
-        if elemental_only:
-            stage = temp_path / "elemental"
-            stage.mkdir()
-            run_step(
-                [sys.executable, "-m", "srb32x", "--elemental-only",
-                 "--release-version", version, "-o", str(stage)],
-                label=f"Building {expected[0]}",
-            )
-            elem_name = expected[0]
-            verify_pk3(stage / elem_name, required_entries=("Lua/elemental.lua",))
-            staged_files = {elem_name: stage / elem_name}
-        else:
-            vorbis_stage = temp_path / "vorbis"
-            opus_stage = temp_path / "opus"
-            vorbis_stage.mkdir()
-            opus_stage.mkdir()
-            engine_args = []
-            if engine:
-                engine_args.extend(["--engine", str(engine)])
-            if engine_data:
-                engine_args.extend(["--engine-data", str(engine_data)])
+    if elemental_only:
+        stage = Path(stage_root) / "elemental"
+        stage.mkdir()
+        run_step(
+            [sys.executable, "-m", "srb32x", "--elemental-only",
+             "--release-version", version, "-o", str(stage)],
+            label=f"Building {expected[0]}",
+        )
+        elem_name = expected[0]
+        verify_pk3(stage / elem_name, required_entries=("Lua/elemental.lua",))
+        staged_files = {elem_name: stage / elem_name}
+    else:
+        vorbis_stage = Path(stage_root) / "vorbis"
+        opus_stage = Path(stage_root) / "opus"
+        vorbis_stage.mkdir()
+        opus_stage.mkdir()
+        engine_args = []
+        if engine:
+            engine_args.extend(["--engine", str(engine)])
+        if engine_data:
+            engine_args.extend(["--engine-data", str(engine_data)])
 
-            run_step(
-                [sys.executable, "-m", "srb32x", str(source), "--release-version", version,
-                 "--music-codec", "vorbis", "-o", str(vorbis_stage), *engine_args],
-                label=f"Building Vorbis release packs ({version})",
-            )
-            run_step(
-                [sys.executable, "-m", "srb32x", str(source), "--release-version", version,
-                 "--music-codec", "opus", "-o", str(opus_stage), *engine_args],
-                label=f"Building Opus release pack ({version})",
-            )
+        run_step(
+            [sys.executable, "-m", "srb32x", str(source), "--release-version", version,
+             "--music-codec", "vorbis", "-o", str(vorbis_stage), *engine_args],
+            label=f"Building Vorbis release packs ({version})",
+        )
+        run_step(
+            [sys.executable, "-m", "srb32x", str(source), "--release-version", version,
+             "--music-codec", "opus", "-o", str(opus_stage), *engine_args],
+            label=f"Building Opus release pack ({version})",
+        )
 
-            vorbis_name = pack_name(LEVEL_PACKS["vorbis"], version)
-            opus_name = pack_name(LEVEL_PACKS["opus"], version)
-            char_name = pack_name(CHARACTER_PACK, version)
-            elem_name = pack_name(ELEMENTAL_PACK, version)
+        vorbis_name = pack_name(LEVEL_PACKS["vorbis"], version)
+        opus_name = pack_name(LEVEL_PACKS["opus"], version)
+        char_name = pack_name(CHARACTER_PACK, version)
+        elem_name = pack_name(ELEMENTAL_PACK, version)
 
-            for shared in (char_name, elem_name):
-                if sha256_file(vorbis_stage / shared) != sha256_file(opus_stage / shared):
-                    raise ValueError(f"{shared} differed between Vorbis and Opus builds")
+        for shared in (char_name, elem_name):
+            if sha256_file(vorbis_stage / shared) != sha256_file(opus_stage / shared):
+                raise ValueError(f"{shared} differed between Vorbis and Opus builds")
 
-            verify_pk3(vorbis_stage / vorbis_name, required_entries=required_level_thumbs)
-            verify_pk3(opus_stage / opus_name, required_entries=required_level_thumbs)
-            verify_pk3(vorbis_stage / char_name, required_entries=("SOC/32XSONIC.soc", "Skins/32X/S_SKIN"))
-            verify_pk3(vorbis_stage / elem_name, required_entries=("Lua/elemental.lua",))
+        verify_pk3(vorbis_stage / vorbis_name, required_entries=required_level_thumbs, music_codec="vorbis")
+        verify_pk3(opus_stage / opus_name, required_entries=required_level_thumbs, music_codec="opus")
+        verify_pk3(
+            vorbis_stage / char_name,
+            required_entries=("SOC/32XSONIC.soc", "Skins/32X/S_SKIN", "Music/O_32LIFE.ogg"),
+            music_codec="vorbis",
+        )
+        verify_pk3(vorbis_stage / elem_name, required_entries=("Lua/elemental.lua",))
 
-            staged_files = {
-                vorbis_name: vorbis_stage / vorbis_name,
-                opus_name: opus_stage / opus_name,
-                char_name: vorbis_stage / char_name,
-                elem_name: vorbis_stage / elem_name,
-            }
+        staged_files = {
+            vorbis_name: vorbis_stage / vorbis_name,
+            opus_name: opus_stage / opus_name,
+            char_name: vorbis_stage / char_name,
+            elem_name: vorbis_stage / elem_name,
+        }
 
-        for name in expected:
-            dest = output / name
-            tmp_dest = output / f".{name}.{os.getpid()}.tmp"
-            try:
-                shutil.copy2(staged_files[name], tmp_dest)
-                os.replace(tmp_dest, dest)
-            finally:
-                tmp_dest.unlink(missing_ok=True)
-    return expected
+    for name in expected:
+        shutil.copy2(staged_files[name], ready / name)
+    return ready, expected
 
 
-def run_tests(version, output, *, source=None, engine=None, engine_data=None,
+def run_tests(version, pack_dir, *, source=None, engine=None, engine_data=None,
               elemental_only=False, skip_game_tests=False, jobs=None, check_logs=None):
     """Run Python unit tests and SRB2 offscreen integration tests on the built release packs."""
     env = dict(os.environ)
     if source and not elemental_only:
-        env["SRB32X_INPUT"] = str(Path(source).resolve())
+        env["SRB32X_INPUT"] = str(Path(source).expanduser().resolve())
     run_step([sys.executable, "-m", "unittest", "-v"], env=env, label="Running Python unit tests")
 
     if skip_game_tests or not engine:
@@ -330,7 +359,7 @@ def run_tests(version, output, *, source=None, engine=None, engine_data=None,
     if jobs:
         base_cmd.extend(["-j", str(jobs)])
 
-    elem_path = output / pack_name(ELEMENTAL_PACK, version)
+    elem_path = pack_dir / pack_name(ELEMENTAL_PACK, version)
     if elemental_only:
         cmd = [*base_cmd, "--elemental", str(elem_path), "--only", "elemental"]
         if check_logs:
@@ -338,9 +367,9 @@ def run_tests(version, output, *, source=None, engine=None, engine_data=None,
         run_step(cmd, label="Running SRB2 Elemental Shield check")
         return
 
-    vorbis_path = output / pack_name(LEVEL_PACKS["vorbis"], version)
-    opus_path = output / pack_name(LEVEL_PACKS["opus"], version)
-    char_path = output / pack_name(CHARACTER_PACK, version)
+    vorbis_path = pack_dir / pack_name(LEVEL_PACKS["vorbis"], version)
+    opus_path = pack_dir / pack_name(LEVEL_PACKS["opus"], version)
+    char_path = pack_dir / pack_name(CHARACTER_PACK, version)
 
     vorbis_cmd = [
         *base_cmd,
@@ -405,8 +434,9 @@ def main(argv=None):
     if not args.elemental_only and not args.engine and not args.allow_missing_thumbnails:
         parser.error("--engine is required for full release builds so special-stage thumbnails are included "
                      "(or pass --allow-missing-thumbnails)")
-    if args.source and not args.source.is_file():
-        parser.error(f"no source archive at {args.source}")
+    source = args.source.expanduser().resolve() if args.source else None
+    if source and not source.is_file():
+        parser.error(f"no source archive at {source}")
     if args.engine:
         try:
             args.engine, args.engine_data = resolve_engine(args.engine, args.engine_data)
@@ -418,41 +448,59 @@ def main(argv=None):
         if dirty:
             parser.error("working tree has uncommitted changes; commit or stash them, or pass --allow-dirty")
 
-    output = (args.output or (ROOT / "build" / "release" / args.version)).resolve()
-    check_logs = (args.check_logs or (ROOT / "build" / "release-checks" / args.version)).resolve()
+    default_output = (ROOT / "build" / "release" / args.version).resolve()
+    output = args.output.expanduser().resolve() if args.output else default_output
+    check_logs = (
+        args.check_logs.expanduser().resolve()
+        if args.check_logs
+        else (ROOT / "build" / "release-checks" / args.version).resolve()
+    )
 
     try:
-        filenames = build_packs(
-            args.version,
-            output,
-            source=args.source.resolve() if args.source else None,
-            engine=args.engine,
-            engine_data=args.engine_data,
-            elemental_only=args.elemental_only,
-            allow_missing_thumbnails=args.allow_missing_thumbnails,
-        )
-        if not args.skip_tests:
-            run_tests(
+        expected = expected_packs(args.version, elemental_only=args.elemental_only)
+        check_no_stray_pk3s(output, expected)
+        if output.exists() and not output.is_dir():
+            raise ValueError(f"{output} is not a directory")
+
+        with tempfile.TemporaryDirectory(prefix="srb32x-release-stage-") as temp:
+            ready, filenames = stage_packs(
                 args.version,
-                output,
-                source=args.source,
+                Path(temp),
+                source=source,
                 engine=args.engine,
                 engine_data=args.engine_data,
                 elemental_only=args.elemental_only,
-                skip_game_tests=args.skip_game_tests,
-                jobs=args.jobs,
-                check_logs=check_logs,
+                allow_missing_thumbnails=args.allow_missing_thumbnails,
             )
-        (output / CHECKSUMS_FILE).write_text(format_checksums(output, filenames), encoding="utf-8")
-        verify_checksums(output, filenames)
-        notes = render_release_notes(
-            args.version,
-            output,
-            filenames,
-            elemental_only=args.elemental_only,
-            missing_thumbnails=args.allow_missing_thumbnails and not args.engine,
-        )
-        (output / NOTES_FILE).write_text(notes, encoding="utf-8")
+            if not args.skip_tests:
+                run_tests(
+                    args.version,
+                    ready,
+                    source=source,
+                    engine=args.engine,
+                    engine_data=args.engine_data,
+                    elemental_only=args.elemental_only,
+                    skip_game_tests=args.skip_game_tests,
+                    jobs=args.jobs,
+                    check_logs=check_logs,
+                )
+            # Only populate output after all builds and tests succeed.
+            output.mkdir(parents=True, exist_ok=True)
+            for name in filenames:
+                atomic_copy(ready / name, output / name)
+            atomic_write_text(output / CHECKSUMS_FILE, format_checksums(output, filenames))
+            verify_checksums(output, filenames)
+            notes = render_release_notes(
+                args.version,
+                output,
+                filenames,
+                elemental_only=args.elemental_only,
+                missing_thumbnails=args.allow_missing_thumbnails and not args.engine,
+            )
+            atomic_write_text(output / NOTES_FILE, notes)
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -463,8 +511,9 @@ def main(argv=None):
     print(f"  {CHECKSUMS_FILE}")
     print(f"  {NOTES_FILE}")
     extra = " --elemental-only" if args.elemental_only else ""
+    dir_flag = "" if output == default_output else f" --dir {shlex.quote(str(output))}"
     print("\nNext step (review RELEASE_NOTES.md, then create a draft GitHub release):")
-    print(f"  python3 tools/publish_release.py {args.version}{extra} --dir {output}")
+    print(f"  python3 tools/publish_release.py {args.version}{extra}{dir_flag}")
     return 0
 
 
