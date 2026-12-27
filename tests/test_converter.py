@@ -1034,10 +1034,15 @@ map "MAP60" "Special Stage 1"
                 self.assertEqual(archive.namelist(), ["Lua/elemental.lua"])
                 self.assertEqual(archive.read("Lua/elemental.lua"),
                                  b"local standalone = true\n" + (ROOT/"srb32x/elemental.lua").read_bytes())
-            result = converter("--elemental-only", "--release-version", "1.2", "-o", folder)
+            result = converter("--elemental-only", "--release-version", "1.2.0", "-o", folder)
             self.assertEqual(result.returncode, 0, result.stderr)
-            release = Path(folder)/"L_SRB32X-Elemental-Shield_v1.2.pk3"
+            release = Path(folder)/"L_SRB32X-Elemental-Shield_v1.2.0.pk3"
             self.assertEqual(release.read_bytes(), pack.read_bytes())
+
+            result = converter("--elemental-only", "--release-version", "v1.2.0-rc.1", "-o", folder)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            prerelease = Path(folder)/"L_SRB32X-Elemental-Shield_v1.2.0-rc.1.pk3"
+            self.assertEqual(prerelease.read_bytes(), pack.read_bytes())
 
     def test_release_filenames(self):
         # Exercise both build paths without a cartridge or audio tools.
@@ -1051,7 +1056,7 @@ map "MAP60" "Special Stage 1"
                 self.assertEqual({f.name for f in Path(folder).iterdir()}, {
                     level, "CL_SRB32X-Sonic_v1.2.3.pk3", "L_SRB32X-Elemental-Shield_v1.2.3.pk3"})
 
-        for invalid in ("v", "1_2", "1/2", "1.0 beta"):
+        for invalid in ("v", "1", "v1", "1.0", "v1.0", "01.0.0", "1.0.0-01", "1_2_3", "1/2/3", "1.0.0 beta"):
             result = converter("--elemental-only", "--release-version", invalid)
             self.assertEqual(result.returncode, 2, invalid)
             self.assertIn("--release-version", result.stderr)

@@ -166,7 +166,7 @@ def format_cmd(cmd):
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", type=release_version,
-                        help="release version / git tag, e.g. 1.0 or v1.0")
+                        help="semantic release version / git tag, e.g. 1.0.0 or v1.0.0")
     parser.add_argument("-d", "--dir", type=Path, metavar="DIR",
                         help="staged release directory (default: build/release/<version>)")
     parser.add_argument("--notes", type=Path, metavar="FILE",

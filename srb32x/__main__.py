@@ -367,10 +367,15 @@ def _write_zip(files, output):
 
 
 def release_version(value):
-    """Accept a version number or a v-prefixed release tag."""
-    match = re.fullmatch(r"[vV]?([0-9][A-Za-z0-9]*(?:[.-][A-Za-z0-9]+)*)", value)
+    """Accept a semantic version (MAJOR.MINOR.PATCH, with optional v prefix and prerelease)."""
+    match = re.fullmatch(
+        r"[vV]?((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+        r"(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][A-Za-z0-9-]*)"
+        r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][A-Za-z0-9-]*))*)?)",
+        value,
+    )
     if not match:
-        raise argparse.ArgumentTypeError("expected a version such as 1.0 or v1.2.3")
+        raise argparse.ArgumentTypeError("expected a semantic version such as 1.0.0, v1.0.0, or v1.0.0-rc.1")
     return "v" + match[1]
 
 
@@ -399,7 +404,7 @@ def main():
     parser.add_argument("-o", "--output", type=Path, default=Path("build"), metavar="DIR",
                         help="directory for the generated add-ons (default: %(default)s)")
     parser.add_argument("--release-version", type=release_version, metavar="VERSION",
-                        help="append a version to each PK3 filename, e.g. 1.0 adds _v1.0")
+                        help="append a semantic version to each PK3 filename, e.g. 1.0.0 adds _v1.0.0")
     parser.add_argument("--music-codec", choices=("vorbis", "opus"), default=DEFAULT_MUSIC_CODEC,
                         help="music encoding (default: %(default)s for cross-platform playback)")
     parser.add_argument("--no-palette-sky", action="store_true",

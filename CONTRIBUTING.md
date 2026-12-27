@@ -4,14 +4,14 @@ Follow the [build instructions](README.md#rebuild) to generate all three packs f
 
 ## Release filenames
 
-Use underscores between the prefix, add-on name, and version. Use dashes between words in the add-on name. The version belongs to the port and is independent of the cartridge demo’s version.
+Use underscores between the prefix, add-on name, and version. Use dashes between words in the add-on name. Releases use [Semantic Versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, with an optional prerelease suffix such as `v1.0.0-rc.1`). The version belongs to the port and is independent of the cartridge demo’s version.
 
-For example, passing `--release-version 1.0` or `--release-version v1.0` gives these names across the two music builds.
+For example, passing `--release-version 1.0.0` or `--release-version v1.0.0` gives these names across the two music builds.
 
-- `SL_SRB32X_v1.0.pk3`
-- `SL_SRB32X-Opus_v1.0.pk3`
-- `CL_SRB32X-Sonic_v1.0.pk3`
-- `L_SRB32X-Elemental-Shield_v1.0.pk3`
+- `SL_SRB32X_v1.0.0.pk3`
+- `SL_SRB32X-Opus_v1.0.0.pk3`
+- `CL_SRB32X-Sonic_v1.0.0.pk3`
+- `L_SRB32X-Elemental-Shield_v1.0.0.pk3`
 
 The test runner defaults to unversioned builds. Use `--levels`, `--character`, and `--elemental` to [test a release build](#running-srb2-checks).
 
@@ -20,24 +20,24 @@ The test runner defaults to unversioned builds. Use `--levels`, `--character`, a
 Use [`tools/build_release.py`](tools/build_release.py) to build, verify, and stage all four versioned PK3s along with `SHA256SUMS.txt` and a draft `RELEASE_NOTES.md` in `build/release/<version>/`.
 
 ```sh
-python3 tools/build_release.py v1.0 \
+python3 tools/build_release.py v1.0.0 \
   --source /path/to/SRB32X_v0.2a.zip \
   --engine "/Applications/Sonic Robo Blast 2.app"
 ```
 
 The script requires a clean working tree (pass `--allow-dirty` to override). It builds both the Vorbis and Opus packs, checks that `CL_SRB32X-Sonic` and `L_SRB32X-Elemental-Shield` are byte-identical across both runs, checks ZIP integrity and all 13 level-select thumbnails, runs the Python unit tests (with `SRB32X_INPUT` set) and `tools/check_game.py` against the versioned Vorbis and Opus builds, and writes `SHA256SUMS.txt` and `RELEASE_NOTES.md`. Pass `--elemental-only` to stage only `L_SRB32X-Elemental-Shield` without a ROM, or `--skip-tests` / `--skip-game-tests` during local iteration.
 
-After reviewing `build/release/v1.0/RELEASE_NOTES.md`, use [`tools/publish_release.py`](tools/publish_release.py) to validate the staged archives and checksums and create a GitHub release with `gh`.
+After reviewing `build/release/v1.0.0/RELEASE_NOTES.md`, use [`tools/publish_release.py`](tools/publish_release.py) to validate the staged archives and checksums and create a GitHub release with `gh`.
 
 ```sh
 # Validate locally and print the commands without modifying git or GitHub:
-python3 tools/publish_release.py v1.0 --dry-run
+python3 tools/publish_release.py v1.0.0 --dry-run
 
 # Upload the four PK3s and SHA256SUMS.txt to a draft GitHub release (default):
-python3 tools/publish_release.py v1.0
+python3 tools/publish_release.py v1.0.0
 
-# Or create and push an annotated v1.0 tag and publish immediately:
-python3 tools/publish_release.py v1.0 --publish
+# Or create and push an annotated v1.0.0 tag and publish immediately:
+python3 tools/publish_release.py v1.0.0 --publish
 ```
 
 By default, `publish_release.py` saves a draft release targeting `HEAD` without pushing a public tag until you publish the draft on GitHub. Pass `--push` to push the current branch if `HEAD` is not on the remote yet, or `--prerelease` to mark the release as a prerelease.

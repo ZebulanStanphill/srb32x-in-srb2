@@ -396,7 +396,7 @@ def run_tests(version, pack_dir, *, source=None, engine=None, engine_data=None,
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", type=release_version,
-                        help="release version, e.g. 1.0 or v1.0")
+                        help="semantic release version, e.g. 1.0.0 or v1.0.0")
     parser.add_argument("--source", type=Path,
                         help="v0.2a ZIP, 32X ROM, or big-endian WAD (required unless --elemental-only)")
     parser.add_argument("--engine", type=Path,
