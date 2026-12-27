@@ -100,7 +100,7 @@ def load(path: Path):
             files = [f for f in z.infolist() if f.filename.lower().endswith((".32x", ".bin", ".wad"))
                      and not Path(f.filename).name.startswith("._")]
             if len(files) != 1 or files[0].file_size > 64 * 1024 * 1024:
-                raise ValueError("expected one .32x, .bin or .wad (at most 64 MiB) in ZIP")
+                raise ValueError("expected one .32x, .bin, or .wad (at most 64 MiB) in ZIP")
             return directory(z.read(files[0]))
     return directory(path.read_bytes())
 

@@ -2,7 +2,7 @@
 
 # SRB32X in SRB2
 
-Play the **SRB32X v0.2a campaign** in **SRB2 2.2.15**. Explore Greenflower, Techno Hill and six timed special stages. You can also take 32X Sonic into SRB2’s own levels or play the 32X campaign with your favorite character (assuming they can scale the ledges).
+Play the **SRB32X v0.2a campaign** in **SRB2 2.2.15**. Explore Greenflower, Techno Hill, and six timed special stages. You can also take 32X Sonic into SRB2’s own levels or play the 32X campaign with your favorite character (assuming they can scale the ledges).
 
 ## Play
 
@@ -10,8 +10,8 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 
 | Pack | What you get |
 | --- | --- |
-| `SL_SRB32X.pk3` | The campaign, enemies, graphics, music, title demos and credits |
-| `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves and his chase camera on any map |
+| `SL_SRB32X.pk3` | The campaign, enemies, graphics, music, title demos, and credits |
+| `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves, and his chase camera on any map |
 | `L_SRB32X-Elemental-Shield.pk3` | Changes the vanilla Elemental Shield’s stomp so you land on floors without a hop and bounce off enemies and monitors |
 
 Release filenames include a version before `.pk3`, as in `CL_SRB32X-Sonic_v1.0.pk3`. Load only one version of each pack.
@@ -25,7 +25,7 @@ The campaign uses its own save data (`srb32x.dat`) and title screen. Its [Game O
 Select **32X Sonic** when starting a game. He uses the cartridge’s 1-up jingle on every map, even with **1-Up** set to **Sound**. Your saved setting stays the same.
 
 - **Spindash** — Hold Spin while stopped to charge, then release to launch. Press Spin while moving to roll.
-- **Homing attack** — Press Jump again near an enemy, monitor or spring. If Sonic finds no target, you can try again in the air. Press Spin before impact to cancel lock-on until you land and carry more momentum through the hit.
+- **Homing attack** — Press Jump again near an enemy, monitor, or spring. If Sonic finds no target, you can try again in the air. Press Spin before impact to cancel lock-on until you land and carry more momentum through the hit.
 - **Gas pedal** — Bind **Custom 1** in Controls. Hold it to accelerate, or to coast while rolling. Use directional input for tighter turns.
 - **Camera** — Choose **Automatic** in the play style settings to steer with the cartridge chase camera. **Manual** keeps SRB2’s usual camera.
 
@@ -59,7 +59,7 @@ See the [full map list](FEATURES.md#campaign-and-special-stages) and [credits co
 
 ## Title demos
 
-With rolling demos enabled, leave the title screen idle for 18 seconds to watch Greenflower Act 1, Techno Hill Act 1 and Special Stage 2. Without the character pack, SRB2’s Sonic takes the same route.
+With rolling demos enabled, leave the title screen idle for 18 seconds to watch Greenflower Act 1, Techno Hill Act 1, and Special Stage 2. Without the character pack, SRB2’s Sonic takes the same route.
 
 ## Automatic OpenGL sky colors
 
@@ -96,7 +96,7 @@ Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The conve
 
 - **Versioned filenames** — Add `--release-version 1.0` to append `_v1.0` to each pack name. Omit this option for the development filenames listed above.
 - **Inspect the demo** with `python3 -m srb32x --inspect SRB32X_v0.2a.zip`. This lists maps without writing files or requiring audio tools.
-- **Game Music Emu** must match your Python interpreter’s architecture. The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so` or `build/gme.dll`.
+- **Game Music Emu** must match your Python interpreter’s architecture. The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so`, or `build/gme.dll`.
 - **SRB2 data** normally sits beside the executable or in the macOS app’s Resources folder. If you keep it elsewhere, pass `--engine-data` with the directory containing `srb2.pk3`. On macOS you can use `--engine "/Applications/Sonic Robo Blast 2.app"`.
 - **Compiler warnings** on macOS and Linux mean the converter may be unable to hide SRB2’s error dialogs. It still attempts to capture the thumbnails. On macOS, Xcode or its Command Line Tools provides the compiler.
 - **Smaller level pack** — Add `--music-codec opus` to produce `SL_SRB32X-Opus.pk3`. This requires FFmpeg’s `libopus` encoder and an SRB2 build with Opus support. Load just one level pack. The default Vorbis version is recommended for Windows and mixed-platform groups.
@@ -107,4 +107,4 @@ Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The conve
 
 The [SRB32X team](https://www.ssntails.srb2.org/srb32x/) created the original 32X adaptation. This unofficial converter reads the game assets from your copy of the demo.
 
-See the [feature list](FEATURES.md) for [intentional changes](FEATURES.md#intentional-changes), [omissions](FEATURES.md#intentional-omissions) and [known differences](FEATURES.md#known-gaps-and-verification). The [contributor guide](CONTRIBUTING.md) covers the converter, [format references](CONTRIBUTING.md#format-references) and [tests](CONTRIBUTING.md#tests).
+See the [feature list](FEATURES.md) for [intentional changes](FEATURES.md#intentional-changes), [omissions](FEATURES.md#intentional-omissions), and [known differences](FEATURES.md#known-gaps-and-verification). The [contributor guide](CONTRIBUTING.md) covers the converter, [format references](CONTRIBUTING.md#format-references), and [tests](CONTRIBUTING.md#tests).

@@ -92,7 +92,7 @@ def compiler():
     if sys.platform.startswith("linux"):
         cc = next(filter(None, map(shutil.which, (os.getenv("CC", "cc"), "gcc", "clang"))), None)
         if not cc:
-            raise PreloadUnavailable("no C compiler: install cc, gcc or clang")
+            raise PreloadUnavailable("no C compiler: install cc, gcc, or clang")
         return [cc, "-shared", "-fPIC", "-pthread"], "LD_PRELOAD", ".so"
     return None
 

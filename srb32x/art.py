@@ -1,4 +1,4 @@
-"""Decode paletted column graphics, split Jaguar patches and MD tile planes."""
+"""Decode paletted column graphics, split Jaguar patches, and MD tile planes."""
 from functools import lru_cache
 from itertools import groupby
 from math import isqrt

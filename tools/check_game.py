@@ -1039,7 +1039,7 @@ def main():
                         help="run the random-sensitive cases, or --only, with K seeds from --seed")
     args = parser.parse_args()
     if args.jobs < 1 or args.seeds < 1 or args.speed < 1:
-        parser.error("--jobs, --seeds and --speed must be at least 1")
+        parser.error("--jobs, --seeds, and --speed must be at least 1")
     try:
         args.engine, args.data = offscreen.resolve_engine(args.engine, args.data, "--data")
     except ValueError as exc:

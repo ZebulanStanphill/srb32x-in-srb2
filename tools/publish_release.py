@@ -122,7 +122,7 @@ def find_existing_release(version, *, repo=None):
 
 
 def verify_staged_release(version, folder, notes_path, *, elemental_only=False, allow_missing_thumbnails=False):
-    """Verify all staged PK3s, codecs, thumbnails, checksums and release notes."""
+    """Verify all staged PK3s, codecs, thumbnails, checksums, and release notes."""
     folder = Path(folder)
     if not folder.is_dir():
         raise ValueError(f"release directory does not exist: {folder}")

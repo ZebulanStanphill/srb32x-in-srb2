@@ -1021,7 +1021,7 @@ map "MAP60" "Special Stage 1"
                                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertIn(f"-o names a directory: the converter writes {CHARACTER_PACK}, "
-                      f"{LEVEL_PACKS['vorbis']} and {ELEMENTAL_PACK}", result.stderr)
+                      f"{LEVEL_PACKS['vorbis']}, and {ELEMENTAL_PACK}", result.stderr)
 
     def test_elemental_without_rom_or_audio_tools(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1089,7 +1089,7 @@ map "MAP60" "Special Stage 1"
             for path in (archive("empty.zip", []), archive("readme.zip", [("README.txt", b"x")]),
                          archive("two.zip", [("a.32x", wad), ("b.32x", wad)]),
                          archive("nested.zip", [("inner.zip", good[1].read_bytes())]), big):
-                with self.assertRaisesRegex(ValueError, r"expected one \.32x, \.bin or \.wad", msg=path.name):
+                with self.assertRaisesRegex(ValueError, r"expected one \.32x, \.bin, or \.wad", msg=path.name):
                     load(path)
             junk = folder/"junk.32x"
             junk.write_bytes(b"IWAD" + bytes(100))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, verify and stage versioned SRB32X in SRB2 release add-ons."""
+"""Build, verify, and stage versioned SRB32X in SRB2 release add-ons."""
 import argparse
 import hashlib
 import os
@@ -196,13 +196,13 @@ def render_release_notes(version, folder, filenames, *, elemental_only=False, mi
     descriptions = {
         pack_name(LEVEL_PACKS["vorbis"], version): (
             "Campaign, enemies, graphics, Vorbis music (recommended for Windows and mixed-platform groups), "
-            "title demos and credits"
+            "title demos, and credits"
         ),
         pack_name(LEVEL_PACKS["opus"], version): (
             "Smaller campaign pack with Opus music (requires an SRB2 2.2.15 build with Opus support)"
         ),
         pack_name(CHARACTER_PACK, version): (
-            "32X Sonic, his moves, sounds, 1-up jingle and chase camera on any map"
+            "32X Sonic, his moves, sounds, 1-up jingle, and chase camera on any map"
         ),
         pack_name(ELEMENTAL_PACK, version): (
             "Optional add-on that changes SRB2’s vanilla Elemental Shield stomp outside 32X maps so you land on "
@@ -398,7 +398,7 @@ def build_parser():
     parser.add_argument("version", type=release_version,
                         help="release version, e.g. 1.0 or v1.0")
     parser.add_argument("--source", type=Path,
-                        help="v0.2a ZIP, 32X ROM or big-endian WAD (required unless --elemental-only)")
+                        help="v0.2a ZIP, 32X ROM, or big-endian WAD (required unless --elemental-only)")
     parser.add_argument("--engine", type=Path,
                         help="SRB2 2.2.15 executable or macOS app for special-stage thumbnails and checks")
     parser.add_argument("--engine-data", type=Path,

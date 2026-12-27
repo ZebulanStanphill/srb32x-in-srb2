@@ -128,7 +128,7 @@ TagOutlineColor = SKINCOLOR_YELLOW
 PlayerText = ^532X Sonic^0 is slower, but easier to handle. He jumps higher than most characters and can lock onto targets.
 
 ^5Ability:^0 Homing Attack
-Double jump near an enemy, monitor or spring. Press Spin before impact to cancel lock-on but preserve momentum.
+Double jump near an enemy, monitor, or spring. Press Spin before impact to cancel lock-on but preserve momentum.
 
 ^5Tip:^0 Hold Custom 1 to drive forward. Hold Spin while standing still to charge a spindash.
 #
@@ -227,7 +227,7 @@ def build(lumps, music_codec=DEFAULT_MUSIC_CODEC, *, palette_sky=True):
     stages = maps(lumps)
     info = metadata(lumps)
     if set(stages) != SLOTS.keys() or info.keys() != SLOTS.keys():
-        raise ValueError("expected the complete v0.2a map set, including MAP10, MAP30 and MAP60–65")
+        raise ValueError("expected the complete v0.2a map set, including MAP10, MAP30, and MAP60–65")
     lookup = {l.name: l for l in lumps}
     palette = lookup["PLAYPALS"].read()[:768]
     warnings = set()
@@ -393,7 +393,7 @@ def write_elemental(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group(required=True)
-    inputs.add_argument("source", nargs="?", type=Path, help="v0.2a ZIP, 32X ROM or big-endian WAD")
+    inputs.add_argument("source", nargs="?", type=Path, help="v0.2a ZIP, 32X ROM, or big-endian WAD")
     inputs.add_argument("--elemental-only", action="store_true",
                         help=f"build only {ELEMENTAL_PACK} without a ROM or audio tools")
     parser.add_argument("-o", "--output", type=Path, default=Path("build"), metavar="DIR",
@@ -411,14 +411,14 @@ def main():
     parser.add_argument("--inspect", action="store_true", help="list maps without writing files")
     args = parser.parse_args()
     if args.elemental_only and (args.inspect or args.engine or args.engine_data):
-        parser.error("--inspect, --engine and --engine-data require a source archive")
+        parser.error("--inspect, --engine, and --engine-data require a source archive")
     if not args.inspect:
         character_path = args.output / pack_name(CHARACTER_PACK, args.release_version)
         levels_path = args.output / pack_name(LEVEL_PACKS[args.music_codec], args.release_version)
         elemental_path = args.output / pack_name(ELEMENTAL_PACK, args.release_version)
         if args.output.suffix.lower() == ".pk3":
             names = elemental_path.name if args.elemental_only else (
-                f"{character_path.name}, {levels_path.name} and {elemental_path.name}")
+                f"{character_path.name}, {levels_path.name}, and {elemental_path.name}")
             parser.error(f"-o names a directory: the converter writes {names} there")
         if args.output.exists() and not args.output.is_dir():
             parser.error(f"{args.output} is not a directory")
