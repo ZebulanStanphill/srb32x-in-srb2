@@ -2,7 +2,7 @@
 
 # SRB32X in SRB2
 
-Play the **SRB32X v0.2a demo** in **SRB2 2.2.15**. Explore Greenflower, Techno Hill and six timed special stages. You can also take 32X Sonic into SRB2’s own levels or play the 32X campaign with your favorite character.
+Play the **SRB32X v0.2a campaign** in **SRB2 2.2.15**. Explore Greenflower, Techno Hill and six timed special stages. You can also take 32X Sonic into SRB2’s own levels or play the 32X campaign with your favorite character (assuming they can scale the ledges).
 
 ## Play
 
