@@ -15,6 +15,33 @@ For example, passing `--release-version 1.0` or `--release-version v1.0` gives t
 
 The test runner defaults to unversioned builds. Use `--levels`, `--character` and `--elemental` to [test a release build](#running-srb2-checks).
 
+### Preparing a release
+
+Use [`tools/build_release.py`](tools/build_release.py) to build, verify and stage all four versioned PK3s along with `SHA256SUMS.txt` and a draft `RELEASE_NOTES.md` in `build/release/<version>/`.
+
+```sh
+python3 tools/build_release.py v1.0 \
+  --source /path/to/SRB32X_v0.2a.zip \
+  --engine "/Applications/Sonic Robo Blast 2.app"
+```
+
+The script requires a clean working tree (pass `--allow-dirty` to override). It builds both the Vorbis and Opus packs, checks that `CL_SRB32X-Sonic` and `L_SRB32X-Elemental-Shield` are byte-identical across both runs, checks ZIP integrity and all 13 level-select thumbnails, runs the Python unit tests (with `SRB32X_INPUT` set) and `tools/check_game.py` against the versioned Vorbis and Opus builds, and writes `SHA256SUMS.txt` and `RELEASE_NOTES.md`. Pass `--elemental-only` to stage only `L_SRB32X-Elemental-Shield` without a ROM, or `--skip-tests` / `--skip-game-tests` during local iteration.
+
+After reviewing `build/release/v1.0/RELEASE_NOTES.md`, use [`tools/publish_release.py`](tools/publish_release.py) to validate the staged archives and checksums and create a GitHub release with `gh`.
+
+```sh
+# Validate locally and print the commands without modifying git or GitHub:
+python3 tools/publish_release.py v1.0 --dry-run
+
+# Upload the four PK3s and SHA256SUMS.txt to a draft GitHub release (default):
+python3 tools/publish_release.py v1.0
+
+# Or create and push an annotated v1.0 tag and publish immediately:
+python3 tools/publish_release.py v1.0 --publish
+```
+
+By default, `publish_release.py` saves a draft release targeting `HEAD` without pushing a public tag until you publish the draft on GitHub. Pass `--push` to push the current branch if `HEAD` is not on the remote yet, or `--prerelease` to mark the release as a prerelease.
+
 ## Where to make changes
 
 Edit the sources below and rebuild the packs to test your changes.
@@ -116,7 +143,7 @@ python3 -m unittest -v
 SRB32X_INPUT=/path/to/SRB32X_v0.2a.zip python3 -m unittest -v
 ```
 
-The first command runs synthetic codec, geometry, light level, Sound Test and PK3 ordering tests, and checks that a title demo robot path moves on every tic and matches its capture on cartridge ticks. The second also builds the real archive and checks map coverage, sector light levels against the ROM's colormap, start flags, visibility table sizes, exits, each level’s music and post-boss music against `DMAPINFO`, the Sound Test entries, the drum formats, that no decoded track clips, sphere availability, sky alignment, the node structure, the middle textures left out, Techno Hill gradient coverage, water isolation and narrow sprite dimensions. It also converts every map on its own and checks the 3D floor types, the walls of texture 0 and of height-swapping 3D floors, line flag 512, the object flags, water ripples and bobbing-platform light. When FFmpeg includes libopus, the archive tests also check Opus loop points and the character pack’s Vorbis 1-up track. They also convert the archive twice at once with different `PYTHONHASHSEED` values and require byte-identical packs. The first command also covers the archive reader (`load()`), `--inspect` without FFmpeg or Game Music Emu, the `--engine` checks, and `tests/test_runner.py`, which drives the runner with a stand-in engine through a pass, an I_Error, a Lua error, a timeout, a runner exception and a Ctrl-C.
+The first command runs synthetic codec, geometry, light level, Sound Test and PK3 ordering tests, and checks that a title demo robot path moves on every tic and matches its capture on cartridge ticks. The second also builds the real archive and checks map coverage, sector light levels against the ROM's colormap, start flags, visibility table sizes, exits, each level’s music and post-boss music against `DMAPINFO`, the Sound Test entries, the drum formats, that no decoded track clips, sphere availability, sky alignment, the node structure, the middle textures left out, Techno Hill gradient coverage, water isolation and narrow sprite dimensions. It also converts every map on its own and checks the 3D floor types, the walls of texture 0 and of height-swapping 3D floors, line flag 512, the object flags, water ripples and bobbing-platform light. When FFmpeg includes libopus, the archive tests also check Opus loop points and the character pack’s Vorbis 1-up track. They also convert the archive twice at once with different `PYTHONHASHSEED` values and require byte-identical packs. The first command also covers the archive reader (`load()`), `--inspect` without FFmpeg or Game Music Emu, the `--engine` checks, `tests/test_runner.py`, which drives the runner with a stand-in engine through a pass, an I_Error, a Lua error, a timeout, a runner exception and a Ctrl-C, and `tests/test_release.py`, which covers `tools/build_release.py` and `tools/publish_release.py`.
 
 ### Running SRB2 checks
 
