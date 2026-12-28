@@ -691,6 +691,11 @@ def catalog(lumps):
             for o in (unpack_from("<I", table, 4+i*4)[0] for i in range(count))}
 
 
+def gold_stripe(dx, dy):
+    """Offsets from the portrait origin, shared by all three panels."""
+    return (dx+dy) % 15 < 9
+
+
 def sign_badge(face, menu):
     """Add the box's red 32X mark to the shared portrait."""
     # SRB2 fills the transparent gaps with prefoppositecolor.
@@ -717,7 +722,7 @@ def sign_badge(face, menu):
     for y in range(0 if menu else top-37, top):
         inset = min(y % 7, 7-y % 7) if menu else 0
         for x in range(inset, len(rows[y])-inset):
-            if not rows[y][x] and (x-left+y-top) % 15 < 9:
+            if not rows[y][x] and gold_stripe(x-left, y-top):
                 rows[y][x] = 65
     # Keep the shadow down and to the right in screen coordinates.
     bottom = top-3
@@ -818,12 +823,23 @@ def sprites(lumps, files, palette, patches):
 
     # Restore the bare frame behind the old silhouette before placing
     # the entire vanilla portrait, including the projecting quills and chin.
+    # The cartridge opening extends one pixel beyond the vanilla panel
+    # on both sides and below it. Keep the badge origin at (38, 45).
     for y, row in enumerate(badge, y0):
+        if 8 <= y <= 45:
+            for x in range(6, 70):
+                signd[y][x] = 65 if gold_stripe(x-38, y-45) else 74
         for x, pixel in enumerate(row, 7):
-            if 8 <= y <= 45:
-                signd[y][x] = pixel or 74
-            else:
-                signd[y][x] = pixel or signa[y][x]
+            if pixel:
+                signd[y][x] = pixel
+            elif not 8 <= y <= 45:
+                signd[y][x] = signa[y][x]
+    # Only the glove's gray ramp goes in front of the lettering and
+    # its shadow. Leave the blue quills behind the 2.
+    for y, row in enumerate(sign_face, y0):
+        for x, pixel in enumerate(row[:4], 13):
+            if pixel in (1, 3, 6, 11, 16):
+                signd[y][x] = pixel
     files["Sprites/XIGNE0.png"] = png(signd, palette, sign_origin, True)
 
 

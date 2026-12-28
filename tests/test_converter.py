@@ -2027,12 +2027,25 @@ class DemoTests(unittest.TestCase):
         branded = read_png(files["Sprites/XIGNE0.png"])[2]
         badge = read_png(files["Skins/32X/SIGNB0.png"])[2]
         self.assertEqual(branded[49:], original[49:])
+        # The portrait shifts three pixels right from the cartridge sign.
+        # The finger interrupts five red pixels and six shadow pixels.
+        glove = {(15, y) for y in range(22, 27)} | {(16, 21)} | {(16, y) for y in range(23, 28)}
         for y, row in enumerate(badge, 1):
-            for x in range(62):
-                pixel = row[3*x:3*x+3]
-                if pixel != palette[:3] or 8 <= y <= 45:
-                    expected = pixel if pixel != palette[:3] else palette[222:225]
-                    self.assertEqual(branded[y][3*(7+x):3*(8+x)], expected, (x,y))
+            self.assertEqual(branded[y][:18], original[y][:18])
+            self.assertEqual(branded[y][210:], original[y][210:])
+            for x in range(6, 70):
+                i = 3*x
+                pixel = row[i-21:i-18] if 7 <= x <= 68 else palette[:3]
+                if (x, y) in glove:
+                    self.assertEqual(pixel, red if x == 15 else palette[93:96])
+                    expected = original[y][i-9:i-6]
+                elif pixel != palette[:3]:
+                    expected = pixel
+                elif 8 <= y <= 45:
+                    expected = gold if (x+y-83) % 15 < 9 else palette[222:225]
+                else:
+                    continue
+                self.assertEqual(branded[y][i:i+3], expected, (x, y))
         self.assertNotEqual(files["Graphics/X32C0.png"], files["Graphics/X32C24.png"])
         for key in ("M_HAND5", "TAILWAG6", "KFIST7", "SBLINK3", "KBLINK2", "TBLINK2"):
             self.assertIn(f"Graphics/{key}.png", files)
