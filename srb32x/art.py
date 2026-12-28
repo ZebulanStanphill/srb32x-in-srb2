@@ -731,6 +731,12 @@ def sign_badge(face, menu):
             for x, dot in enumerate(line):
                 if dot == "#":
                     rows[bottom-x+offset][left-30+y+offset] = color
+    # Only the glove's gray ramp goes in front of the lettering and
+    # its shadow. Leave the blue quills behind the 2.
+    for y, row in enumerate(face, top-44):
+        for x, pixel in enumerate(row[:4], left-25):
+            if pixel in (1, 3, 6, 11, 16):
+                rows[y][x] = pixel
     return rows
 
 
@@ -834,12 +840,6 @@ def sprites(lumps, files, palette, patches):
                 signd[y][x] = pixel
             elif not 8 <= y <= 45:
                 signd[y][x] = signa[y][x]
-    # Only the glove's gray ramp goes in front of the lettering and
-    # its shadow. Leave the blue quills behind the 2.
-    for y, row in enumerate(sign_face, y0):
-        for x, pixel in enumerate(row[:4], 13):
-            if pixel in (1, 3, 6, 11, 16):
-                signd[y][x] = pixel
     files["Sprites/XIGNE0.png"] = png(signd, palette, sign_origin, True)
 
 

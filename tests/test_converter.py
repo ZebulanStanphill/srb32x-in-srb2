@@ -2002,9 +2002,12 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from(">II", raw, 16), size, key)
             pos = raw.index(b"grAb")
             self.assertEqual(struct.unpack_from(">ii", raw, pos+4), grab, key)
-        # The red X sits above the 2 and 3 on both box spines.
+        original = read_png(files["Sprites/XIGND0.png"])[2]
+        # The red X sits above the 2 and 3 on both box spines, while the
+        # finger interrupts five red pixels and six shadow pixels on both.
         red = palette[37*3:38*3]
         gold = palette[65*3:66*3]
+        glove = {(8, y) for y in range(21, 26)} | {(9, 20)} | {(9, y) for y in range(22, 27)}
         for frame, left, top in (("A", 35, 49), ("B", 31, 44)):
             rows = read_png(files[f"Skins/32X/SIGN{frame}0.png"])[2]
             x = 3*(left-30)
@@ -2012,6 +2015,9 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(rows[top-35][x+21:x+24], red)
             self.assertEqual(rows[top-3][x+18:x+21], red)
             self.assertEqual(rows[top-2][x+21:x+24], palette[31*3:32*3])
+            for gx, gy in glove:
+                px, py = gx + left - 31, gy + top - 44
+                self.assertEqual(rows[py][3*px:3*px+3], original[gy+1][3*(gx+4):3*(gx+5)], (frame, gx, gy))
             # Stripes reach the first row of each panel at the left edge.
             self.assertEqual(rows[0 if frame == "A" else 7][:3], gold)
             if frame == "A":
@@ -2023,23 +2029,16 @@ class DemoTests(unittest.TestCase):
                         self.assertNotEqual(row[3*i:3*i+3], gold)
                         self.assertNotEqual(row[3*(69-i):3*(70-i)], gold)
         # The entire portrait must align, even where it crosses the rim.
-        original = read_png(files["Sprites/XIGND0.png"])[2]
         branded = read_png(files["Sprites/XIGNE0.png"])[2]
         badge = read_png(files["Skins/32X/SIGNB0.png"])[2]
         self.assertEqual(branded[49:], original[49:])
-        # The portrait shifts three pixels right from the cartridge sign.
-        # The finger interrupts five red pixels and six shadow pixels.
-        glove = {(15, y) for y in range(22, 27)} | {(16, 21)} | {(16, y) for y in range(23, 28)}
         for y, row in enumerate(badge, 1):
             self.assertEqual(branded[y][:18], original[y][:18])
             self.assertEqual(branded[y][210:], original[y][210:])
             for x in range(6, 70):
                 i = 3*x
                 pixel = row[i-21:i-18] if 7 <= x <= 68 else palette[:3]
-                if (x, y) in glove:
-                    self.assertEqual(pixel, red if x == 15 else palette[93:96])
-                    expected = original[y][i-9:i-6]
-                elif pixel != palette[:3]:
+                if pixel != palette[:3]:
                     expected = pixel
                 elif 8 <= y <= 45:
                     expected = gold if (x+y-83) % 15 < 9 else palette[222:225]
