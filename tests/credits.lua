@@ -13,8 +13,9 @@ local view = {
 }
 -- 60 Hz frames between F_Ticker's first count on each card and its first
 -- count on the next, read from cardTimer in PicoDrive (CONTRIBUTING.md).
--- Page 8 is the added port credit, timed like the opening card.
-local durations = {482,723,567,723,604,603,731,482,482}
+-- Pages 8 and 9 are the added port and track-arrangement credits, each
+-- timed like the opening card.
+local durations = {482,723,567,723,604,603,731,482,482,482}
 local function checkCredits(draw)
     addHook("MapLoad",function()
         if G_BuildMapName(gamemap) != "MAPXC" then return end
@@ -37,7 +38,7 @@ local function checkCredits(draw)
             for tic=first,last do
                 render(tic)
                 assert(calls[1][3] == "X32CR"..page, "page "..page.." at "..tic)
-                if page == 8 then assert(#calls == 1, "emeralds on port credit") end
+                if page == 8 or page == 9 then assert(#calls == 1, "emeralds on added credit") end
                 if fade != steps[#steps] then
                     steps[#steps+1],lengths[#steps+1] = fade,0
                 end
@@ -64,20 +65,20 @@ local function checkCredits(draw)
             end
             start = $+durations[page]
         end
-        -- About 90 seconds in all, then black until SRB2's credits.
-        assert(start == 5397)
+        -- About 98 seconds in all, then black until SRB2's credits.
+        assert(start == 5879)
         render(start*TICRATE/60+6)
-        assert(fade == 10 and calls[1][3] == "X32CR9")
+        assert(fade == 10 and calls[1][3] == "X32CR10")
         -- Include SRB2's extra emerald bit. It must never affect a card.
         -- The lit gems flash between rows on alternate counts.
         local seen = {}
-        local base = (4915*TICRATE+59)/60
+        local base = (5397*TICRATE+59)/60
         for mask=0,127 do
             emeralds = mask
             for tic=base,base+3 do
                 render(tic)
                 assert(#calls == 7)
-                assert(calls[1][3] == (mask%64 == 63 and "X32CR10" or "X32CR9"))
+                assert(calls[1][3] == (mask%64 == 63 and "X32CR11" or "X32CR10"))
                 local bits,lit = mask,nil
                 for i=1,6 do
                     local c = calls[i+1]

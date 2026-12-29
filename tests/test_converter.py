@@ -2434,10 +2434,10 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Music/O_32CRED.ogg", files)
         self.assertNotIn("Music/O__CREDS.ogg", files)
         self.assertIn("Lua/credits.lua", files)
-        for i in range(1, 11):
+        for i in range(1, 12):
             card = files[f"Graphics/X32CR{i}.png"]
             self.assertEqual(struct.unpack_from(">II", card, 16), (320, 200))
-        self.assertEqual(len({files[f"Graphics/X32CR{i}.png"] for i in (8, 9, 10)}), 3)
+        self.assertEqual(len({files[f"Graphics/X32CR{i}.png"] for i in (8, 9, 10, 11)}), 4)
         # The cartridge life face doubles as SRB2's continue icon (XTRA frame C).
         self.assertIn("Skins/32X/XTRAC0.png", files)
         for i in range(1, 7):

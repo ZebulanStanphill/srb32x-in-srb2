@@ -80,7 +80,7 @@ Each `srb32x/routes/MAPxx.csv` row contains the source tic, player x/y/z and yaw
 
 ## Measuring the credit cards
 
-`tools/cardtimes.c` links against the same PicoDrive core and takes the raw ROM path. It enters the title cheat (Up, Down, Down, Down, Up) while the logo fades in, opens **About**, and presses Mode and C, which v0.2a answers with the credits. It reads F_Ticker’s `cardTimer` and `curCard` from SDRAM 0x87e4 and 0x87e6 after every frame and prints the 60 Hz frames each card lasts. The button timing suits this core. `frames` in [credits.lua](srb32x/credits.lua) and `durations` in [the credits test](tests/credits.lua) hold the results. The additional port credit on page 8 uses the opening card’s duration.
+`tools/cardtimes.c` links against the same PicoDrive core and takes the raw ROM path. It enters the title cheat (Up, Down, Down, Down, Up) while the logo fades in, opens **About**, and presses Mode and C, which v0.2a answers with the credits. It reads F_Ticker’s `cardTimer` and `curCard` from SDRAM 0x87e4 and 0x87e6 after every frame and prints the 60 Hz frames each card lasts. The button timing suits this core. `frames` in [credits.lua](srb32x/credits.lua) and `durations` in [the credits test](tests/credits.lua) hold the results. The additional port and track-arrangement credits on pages 8 and 9 each use the opening card’s duration.
 
 ## Conversion details
 
@@ -201,7 +201,7 @@ To jump directly to a map while testing, enable cheats in a disposable session a
 
 ### Credits
 
-The credits test checks all nine pages using the [measured card lengths](#measuring-the-credit-cards). It verifies each card’s first and last tic, the order and length of every fade step, the black hold after the last card, all 64 emerald combinations, both flash frames, and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
+The credits test checks all ten pages using the [measured card lengths](#measuring-the-credit-cards). It verifies each card’s first and last tic, the order and length of every fade step, the black hold after the last card, all 64 emerald combinations, both flash frames, and both values of SRB2’s seventh bit. It prints `32X emerald masks passed` after checking the caption and the position and brightness of each gem. Keep the test harness outside the pack.
 
 ```sh
 cat tests/credits.lua srb32x/credits.lua > build/testcredits.lua
@@ -285,7 +285,7 @@ These cases drive 32X Sonic with real input through `p.cmd` and compare the resu
 | `capsule` | after | Greenflower 3 with a Tails bot: the bot held on the raised button for 40 tics must not press it. The player’s press lowers the button, makes both exit, and reaches the intermission |
 | `starposts` | after | Touching Greenflower 1’s second starpost on cartridge tick 23 gives the skipped post a start time of zero. Then the first post flashes at once, the second spins for 23 cartridge ticks and then flashes, and the third stays idle. After a death, both passed posts flash from the first tic |
 | `bosscamera` | after | Greenflower 3 with only the level pack, then `addfile` of the character pack during the act, as a client that joins skips MapLoad. 32X Sonic stands facing away from the frozen Eggmobile, and the Automatic camera must turn to within 20° of it |
-| `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 3,149, after their 5,397 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
+| `creditskip` | before | The 32X cards must hand over to SRB2’s credits on tic 3,430, after their 5,879 frames at 60 Hz. In a fresh home directory, with no clear recorded, Enter typed by the [preload library](#speed-parallel-sessions-and-seeds) must skip those credits to the evaluation screen, so the title returns within 20 seconds of the press |
 | `savedata` | after | A new game in save slot 3 and a later session that loads it, through SRB2’s own menus (see below) |
 | `chselmusic` | after, sound | Enters Character Select through SRB2’s menus and backs out with Escape, checking that `_chsel` redirects to `32CHSL`, plays with the expected 1,445 ms loop point, and returns cleanly to `32NTRO` |
 | `contimusic` | after, sound | Enters `GS_CONTINUING` from `MAPX1` and `MAP01` with `+usecontinues on`, verifying that converted maps play `32CONT` while vanilla maps keep `_CONTI` |

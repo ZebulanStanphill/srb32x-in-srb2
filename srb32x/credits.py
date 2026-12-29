@@ -77,7 +77,7 @@ def cards(lookup, files, palette):
         text(144, 112, links)
         save(i)
 
-    # The port credit comes after the staff and before the emerald results.
+    # The port and additional-music credits come after the staff and before the emerald results.
     page = blank()
     text(160, 50, "SRB32X PORTED", True, True)
     text(160, 72, "TO SRB2 BY", True, True)
@@ -87,7 +87,19 @@ def cards(lookup, files, palette):
     text(160, 166, "https://zebulan.com", True)
     save(8)
 
-    for i, heading in enumerate(("TRY AGAIN", "GOT THEM ALL"), 9):
+    page = blank()
+    text(160, 30, "ADDITIONAL 32X", True, True)
+    text(160, 52, "TRACK ARRANGEMENTS", True, True)
+    text(160, 84, 'Character Select ("Get ready!")', True)
+    text(160, 96, 'Continue ("Continue?")', True)
+    text(160, 122, "Conducted by", True)
+    text(160, 134, "Zebulan Stanphill", True, tint=yellow)
+    text(160, 158, "Performed by", True)
+    text(160, 170, "Codex (GPT-6.3-Astra)", True, tint=yellow)
+    text(160, 182, "Gemini (Gemini-4-Neon)", True, tint=yellow)
+    save(9)
+
+    for i, heading in enumerate(("TRY AGAIN", "GOT THEM ALL"), 10):
         page = blank()
         text(160, 32, heading, True, True)
         text(160, 124, "THANKS FOR PLAYING!", True, tint=yellow)
