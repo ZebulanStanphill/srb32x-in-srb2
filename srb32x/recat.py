@@ -178,8 +178,8 @@ SAW = (
 )
 PULSE = (
     4, 3,
-    op(2, 26, 31, 5, 1, 9, 1), op(1, 9, 28, 5, 1, 6, 1),
-    op(3, 32, 31, 6, 5, 11, 2), op(1, 12, 28, 5, 5, 7, 1),
+    op(2, 26, 31, 5, 1, 9, 1), op(1, 9, 28, 5, 1, 6, 1, 2),
+    op(3, 32, 31, 6, 5, 11, 2), op(1, 12, 28, 5, 5, 7, 1, 2),
 )
 ECHO = (
     4, 3,
@@ -281,15 +281,26 @@ def rhythm(b):
         )
     for t, bar, s, keys, d, v in b.chords("Piano"):
         top = keys[-1]
-        if bar < 16 or (bar == 31 and s >= 11):
-            b.add(5, t, d + 2, top, TINE, -1 if bar < 8 else -3, L, -3)
+        turnaround = (bar == 30 and s == 15) or (bar == 31 and s == 7)
+        if bar < 16 or turnaround or (bar == 31 and s >= 11):
+            b.add(
+                5, t, d + 2, top, TINE,
+                -4 if turnaround or bar == 31 else (-1 if bar < 8 else -3),
+                R if turnaround else L, -3,
+            )
         if bar < 8:
             b.add(6, t, d + 1, keys[0], KEY, -1, cents=4)
         else:
             for i, k in enumerate(keys):
                 if bar >= 24 and i == 1:
                     continue
-                b.add(6 + i, t, d + 2, k, KEY, 2 if bar >= 24 else 0, cents=(-3, 2, 5)[i])
+                if turnaround or bar == 31:
+                    trim = -2
+                elif bar == 30:
+                    trim = -3 if i == 2 else 0
+                else:
+                    trim = 2 if bar >= 24 else 0
+                b.add(6 + i, t, d + 2, k, KEY, trim, cents=(-3, 2, 5)[i])
             if len(keys) == 1 and bar < 23:
                 b.add(11, t, d, top, "glint", 2)
     for t, bar, s, keys, d, v in b.chords("Guitar"):
@@ -310,7 +321,7 @@ def rhythm(b):
         elif bar < 24:
             b.add(3, t, d, keys[0], PICK, -2, L, -3, 16)
         else:
-            b.add(9, t, d, keys[0], PLUCK, -1, cents=2)
+            b.add(9, t, d, keys[0], PLUCK, -4 if bar == 30 else -1, cents=2)
 
 
 def fanfare(b):
@@ -346,11 +357,9 @@ def strings(b):
             b.add(9, t, d, keys[0], PAD, -2, cents=-4)
             b.add(11, t, d, keys[-1], "wash", 1, cents=5)
         else:
-            b.add(
-                5, t, min(d, frame(1920 + 31 * 3840 + 11 * 240) - frame(t)),
-                keys[0], STRINGS, -2, R, 4,
-            )
-            b.add(11, t, d, keys[-1], "wash", 2, cents=-5)
+            limit = min(d, max(1, frame(1920 + 30 * 3840 + 15 * 240) - frame(t)))
+            b.add(5, t, limit, keys[0], STRINGS, -2, R, 4)
+            b.add(11, t, limit, keys[-1], "wash", 2, cents=-5)
 
 
 def solo(b):
@@ -366,9 +375,22 @@ def solo(b):
         b.add(1, t, d, k, PULSE, -1, C, -4)
         b.add(10, t, d, k, "pulse", 0, cents=4)
     for t, bar, s, keys, d, v in b.chords("Organ"):
-        b.add(3, t, d, keys[-1], DRAWBAR, -1, L, -3)
-        if len(keys) >= 2:
-            b.add(7, t, d, keys[0], REED, 0)
+        if bar == 31:
+            riff = len(keys) == 1
+            b.add(3, t, d, keys[-1], DRAWBAR, -4 if riff else -3, L, -5 if riff else -3)
+            if riff:
+                b.add(5, t, d, keys[-1], DRAWBAR, -3, R, 5)
+                b.add(7, t, d, keys[-1], REED, -2)
+                b.add(11, t, d, keys[-1], "pulse", -1, cents=4)
+            else:
+                b.add(7, t, d, keys[0], REED, -2)
+                if len(keys) >= 3:
+                    b.add(9, t, d, keys[1], REED, -2)
+                b.add(11, t, min(d, 24), keys[-1], "pulse", 0 if s >= 7 else -1, cents=4)
+        else:
+            b.add(3, t, d, keys[-1], DRAWBAR, -1, L, -3)
+            if len(keys) >= 2:
+                b.add(7, t, d, keys[0], REED, 0)
 
 
 def drums(b, ids):
@@ -464,7 +486,7 @@ def play(chip, b, lane, n, age, duration):
             "glint": 6.0 + age * 0.56,
             "lead": 6.0 + min(age / 12, 2.5),
             "trail": 6.0 + age * 0.28,
-            "pulse": 5.0 + min(age / 16, 1.5),
+            "pulse": 5.0 + min(age / 16, 1.5) + max(0, (age - 32) / 10),
             "wash": 8.5 - 2 * sin(pi * age / duration),
         }[n.patch]
         chip.divider(lane - 10, clamp(PSG / (32 * pitch(key)), 1, 1023))
