@@ -1231,6 +1231,8 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(base_drums, snapshot)
         self.assertEqual(extended[chsel.CHIME_SLOT], chime)
         for slot in (18, 19, 26):
+            self.assertEqual(extended[slot], base_drums[slot])
+        for slot in (chsel.HIT1_EXT, chsel.HIT2_EXT, chsel.HIT4_EXT):
             self.assertEqual(len(extended[slot]), int(22050 * 0.82))
 
         # Minimal synthetic MIDI exercising compose(), verify(), GD3, and BPM.
@@ -1273,7 +1275,7 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(vgm, chsel.compose(midi, ids))
         self.assertEqual(gd3(vgm)["track"], "Get ready!")
         self.assertEqual(gd3(vgm)["author"], "clairebun")
-        self.assertAlmostEqual(bpm(vgm), 152.0, delta=0.05)
+        self.assertAlmostEqual(bpm(vgm), 150.0, delta=0.05)
 
         # --engine-data without --engine validates music.pk3 up front.
         with tempfile.TemporaryDirectory() as folder:
@@ -2568,8 +2570,8 @@ class DemoTests(unittest.TestCase):
             self.assertTrue(track.startswith(b"OggS"), key)
             self.assertEqual(track[28:35], b"\x01vorbis", key)
             self.assertEqual(struct.unpack_from("<BI", track, 39), (2, 44100), key)
-        self.assertIn(b"LOOPPOINT=63712", extra_levels["Music/O_32CHSL.ogg"])
-        self.assertIn(b"LOOPSTART=63712", extra_levels["Music/O_32CHSL.ogg"])
+        self.assertIn(b"LOOPPOINT=64060", extra_levels["Music/O_32CHSL.ogg"])
+        self.assertIn(b"LOOPSTART=64060", extra_levels["Music/O_32CHSL.ogg"])
         self.assertNotIn(b"LOOPPOINT=", extra_levels["Music/O_32CONT.ogg"])
         self.assertAlmostEqual(ogg_seconds(extra_levels["Music/O_32CONT.ogg"]), 11.731, delta=0.01)
         self.check_headroom({
@@ -2584,7 +2586,7 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(entries["32chsl"]["alttitle"], "Get ready!")
         self.assertEqual(entries["32chsl"]["authors"], "clairebun")
         self.assertEqual(entries["32chsl"]["soundtestcond"], "0")
-        self.assertAlmostEqual(float(entries["32chsl"]["bpm"]), 152.0, delta=0.01)
+        self.assertAlmostEqual(float(entries["32chsl"]["bpm"]), 150.0, delta=0.01)
         self.assertEqual(entries["32cont"]["title"], "32X Continue")
         self.assertEqual(entries["32cont"]["alttitle"], "Continue?")
         self.assertEqual(entries["32cont"]["authors"], "clairebun")

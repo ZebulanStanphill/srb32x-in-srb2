@@ -1,10 +1,12 @@
 """Generate a hardware-accurate 32X Character Select track from SRB2's D__CHSEL MIDI.
 
-Builds a Sega Genesis + 32X VGM 1.60 stream (YM2612 including Channel 3
-Extended Mode, SN76489 including Tone-3-clocked white noise, and 22.05 kHz
-SH-2 stereo PWM percussion) using the cartridge's own drum bank plus a
-synthesized crystalline chime in the ROM's stubbed DRCHIME1 slot (23) and
-extended orchestra hits derived from DRHIT1, DRHIT2, and DRHIT4.
+Builds a strict 60 Hz Sega Genesis + 32X VGM 1.60 stream (using only the
+cartridge's 60 Hz VBlank wait opcode 0x62 at 150 BPM = 6 VBlanks per 16th,
+YM2612 including Channel 3 Extended Mode, SN76489 including Tone-3-clocked
+white noise, and 22.05 kHz SH-2 stereo PWM percussion) using the cartridge's
+own drum bank plus a synthesized crystalline chime in the ROM's stubbed
+DRCHIME1 slot (23) and extended orchestra hits in dedicated slots 34-36
+(leaving all stock ROM drum slots 1-28 untouched).
 
 The converter calls render_chsel() when SRB2's music.pk3 is available via
 --engine or --engine-data. This module can also run standalone:
@@ -31,11 +33,14 @@ SLOTS = (0, 8, 4, 12)
 SPECIAL = (0xa9, 0xaa, 0xa8, 0xa2)
 CHIME_SLOT = 23  # SRB32X's stubbed DRCHIME1 slot in the 28-entry drum bank.
 CHIME_NAME = "DRCHIME1"
+# Dedicated slots for extended orchestra hits so stock ROM slots 1-28 and
+# conti.py's extra slots 29-33 stay untouched.
+HIT1_EXT, HIT2_EXT, HIT4_EXT = 34, 35, 36
 
 
 def clock(step):
-    """Exact straight 152 BPM 16th-note grid in 44.1 kHz samples."""
-    return round(step * RATE * 15 / 152)
+    """Exact 150 BPM 16th-note grid at 60 Hz (6 VBlanks/16th, 24/beat)."""
+    return round(step * 6) * FRAME
 
 
 def score(data):
@@ -243,9 +248,9 @@ def extend_orch_hits(drums, ids=None):
             out.append((v // 32) * 32)
         return out
 
-    out_bank[slot_h1] = hybrid(h1, pitch_shift(h4, -1.0))
-    out_bank[slot_h2] = hybrid(h2, pitch_shift(h4, -3.0))
-    out_bank[slot_h4] = hybrid(pitch_shift(h1, +1.0, 0.55), pitch_shift(h4, 0.0), 0.55, 0.90)
+    out_bank[HIT1_EXT] = hybrid(h1, pitch_shift(h4, -1.0))
+    out_bank[HIT2_EXT] = hybrid(h2, pitch_shift(h4, -3.0))
+    out_bank[HIT4_EXT] = hybrid(pitch_shift(h1, +1.0, 0.55), pitch_shift(h4, 0.0), 0.55, 0.90)
     return out_bank
 
 
@@ -317,17 +322,21 @@ class Band:
 
     def add(self, lane, t, duration, p, voice, level=0, pan=C, detune=0, bend=0,
             late=0, trim=0, phase=0):
-        start = clock(t) + round(late * FRAME)
-        end = clock(t + duration) + round((late - trim) * FRAME)
-        assert 0 <= start < end, (lane, t, duration, voice)
+        late_fr = round(late) if late >= 1.0 else 0
+        start = clock(t) + late_fr * FRAME
+        end = clock(t + duration) + (late_fr - round(trim)) * FRAME
+        if end <= start:
+            end = start + FRAME
+        assert 0 <= start < end and start % FRAME == 0 and end % FRAME == 0, (lane, t, duration, voice)
         self.lines[lane].append(Note(start, end, p, voice, level, pan, detune, bend, phase))
 
     def hit(self, t, name, volume, pan=128, late=0):
         key = "DR" + name
         if key not in self.names:
             return
-        pos = clock(t) + round(late * FRAME)
-        assert 0 <= pos < clock(STEPS)
+        late_fr = round(late) if late >= 1.0 else 0
+        pos = clock(t) + late_fr * FRAME
+        assert 0 <= pos < clock(STEPS) and pos % FRAME == 0
         self.hits[pos].append((self.names[key], clamp(volume, 1, 255), pan))
 
     def prepare(self):
@@ -336,7 +345,10 @@ class Band:
             for i, n in enumerate(notes):
                 stop = notes[i + 1].start if i + 1 < len(notes) else clock(STEPS)
                 assert stop > n.start, (lane, n, notes[i + 1])
-                n.end = min(stop, n.end)
+                if lane < 10 and n.end >= stop and stop - FRAME > n.start:
+                    n.end = stop - FRAME
+                else:
+                    n.end = min(stop, n.end)
                 self.events[n.end].append((0, lane, n))
                 self.events[n.start].append((1, lane, n))
                 for pos in range(n.start + FRAME, n.end, FRAME):
@@ -506,21 +518,24 @@ def percussion(b, tracks):
         major = bar % 4 == 0
         put(bar * 16, "CHIME1", 14 if major else 10, 176 if idx_a % 2 == 0 else 80, 0.0)
 
+    hit1 = "HIT1_EXT" if "DRHIT1_EXT" in b.names else "HIT1"
+    hit2 = "HIT2_EXT" if "DRHIT2_EXT" in b.names else "HIT2"
+    hit4 = "HIT4_EXT" if "DRHIT4_EXT" in b.names else "HIT4"
     for phrase_i, start in enumerate((256, 320, 384, 448)):
         climax = start == 448
-        put(start, "HIT2", 27 if climax else 32, 88, 0.0)
+        put(start, hit2, 27 if climax else 32, 88, 0.0)
         put(start, "CHIME1", 20 if climax else 19, 176, 0.0)
-        put(start + 14, "HIT1", 28 if climax else 33, 168, 0.0)
+        put(start + 14, hit1, 28 if climax else 33, 168, 0.0)
         put(start + 14, "CHIME1", 20 if climax else 19, 80, 0.0)
-        put(start + 30, "HIT2", 28 if climax else 32, 96, 0.0)
+        put(start + 30, hit2, 28 if climax else 32, 96, 0.0)
         put(start + 30, "CHIME1", 20 if climax else 19, 176, 0.0)
         if phrase_i in (1, 3):
-            put(start + 46, "HIT1", 28 if climax else 31, 164, 0.0)
+            put(start + 46, hit1, 28 if climax else 31, 164, 0.0)
             put(start + 46, "CHIME1", 21 if climax else 19, 84, 0.0)
         else:
-            put(start + 46, "HIT4", 28, 100, 0.0)
+            put(start + 46, hit4, 28, 100, 0.0)
             put(start + 46, "CHIME1", 19, 172, 0.0)
-        put(start + 54, "HIT1", 30 if climax else 31, 164, 0.0)
+        put(start + 54, hit1, 30 if climax else 31, 164, 0.0)
         put(start + 54, "CHIME1", 22 if climax else 19, 84, 0.0)
 
     for s, p, d, v in tracks.get("!Percussion", []):
@@ -719,7 +734,7 @@ class Chip:
         move = sin(pi * min(1.0, t / dur))
         swell = 1 - exp(-t / 8)
         shimmer = sin(.535 * t + ph) * (1 - exp(-max(0, t - 5) / 12))
-        pulse = min(1, (song_pos / (RATE * 60 / 152) % 1) * 4)
+        pulse = min(1, (song_pos / (FRAME * 24) % 1) * 4)
 
         if v == "felt":
             if action == 1:
@@ -856,10 +871,8 @@ class Chip:
 
 
 def wait(n):
-    assert 0 <= n < 65536
-    if not n:
-        return b""
-    return b"\x62" if n == FRAME else struct.pack("<BH", 0x61, n)
+    assert n >= 0 and n % FRAME == 0
+    return b"\x62" * (n // FRAME)
 
 
 def gd3_block():
@@ -940,14 +953,18 @@ def arrange(midi, ids):
 
 
 def verify(data, drums):
-    """Verify VGM opcodes, loop geometry, <=8 PWM polyphony, and loop chip parity."""
+    """Verify strict 60 Hz VGM opcodes, loop geometry, <=8 PWM polyphony, and loop chip parity."""
     _, ticks, loop, events = audio.split_music(data)
     if loop != clock(8) or ticks - loop != clock(STEPS):
         raise ValueError("unexpected VGM_CHSEL loop geometry")
     if events != audio.playable(events, drums):
         raise ValueError("VGM_CHSEL references an unplayable drum sample")
-    if not (set(op for _, op, _ in audio.commands(data)) <= {0x50, 0x52, 0x53, 0x61, 0x62, 0x95, 0x66}):
-        raise ValueError("unexpected VGM opcode in VGM_CHSEL")
+    allowed_ops = {0x50, 0x52, 0x53, 0x62, 0x95, 0x66}
+    for _, op, sample_pos in audio.commands(data):
+        if op not in allowed_ops:
+            raise ValueError(f"non-60Hz or unsupported VGM opcode 0x{op:02x} in VGM_CHSEL")
+        if sample_pos % FRAME != 0:
+            raise ValueError(f"off-VBlank event at sample {sample_pos} in VGM_CHSEL")
 
     active = []
     for pos, index, _, _ in events:
@@ -1013,6 +1030,9 @@ def drum_ids(lumps, drums):
     ids = {l.name: i for i, l in enumerate(source.group(lumps, "DS"), 1) if i in drums}
     if CHIME_SLOT in drums:
         ids.setdefault(CHIME_NAME, CHIME_SLOT)
+    for name, slot in (("DRHIT1_EXT", HIT1_EXT), ("DRHIT2_EXT", HIT2_EXT), ("DRHIT4_EXT", HIT4_EXT)):
+        if slot in drums:
+            ids.setdefault(name, slot)
     return ids
 
 

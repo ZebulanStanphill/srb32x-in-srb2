@@ -15,7 +15,7 @@ local function quit()
     if quitting then return end
     quitting = true
     check(saw_chsel, "never entered 32CHSL on Character Select")
-    check(abs(chsel_loop - 1445) <= 5, "32CHSL loop point "..tostring(chsel_loop))
+    check(abs(chsel_loop - 1453) <= 5, "32CHSL loop point "..tostring(chsel_loop))
     check(chsel_pos > 0, "32CHSL did not advance")
     check(saw_return, "never returned to 32NTRO on Escape")
     print("32X chselmusic loop "..tostring(chsel_loop).." pos "..tostring(chsel_pos))
