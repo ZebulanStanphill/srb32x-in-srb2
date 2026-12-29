@@ -31,6 +31,7 @@ CHECKSUMS_FILE = "SHA256SUMS.txt"
 NOTES_FILE = "RELEASE_NOTES.md"
 CAMPAIGN_THUMBS = tuple(f"Graphics/MAP{SLOTS[name]}P.png" for name in COURSE)
 SPECIAL_THUMBS = tuple(f"Graphics/MAP{SLOTS[name]}P.png" for name in SPECIAL)
+CHSEL_TRACK = "Music/O_32CHSL.ogg"
 
 
 def expected_packs(version, *, elemental_only=False):
@@ -234,7 +235,7 @@ def render_release_notes(version, folder, filenames, *, elemental_only=False, mi
         if missing_thumbnails:
             lines.extend([
                 "> [!WARNING]",
-                "> Built without `--engine`: special-stage level-select thumbnails are omitted.",
+                "> Built without `--engine`: special-stage level-select thumbnails and 32X Character Select music are omitted.",
                 "",
             ])
     lines.extend([
@@ -261,7 +262,9 @@ def stage_packs(version, stage_root, *, source=None, engine=None, engine_data=No
     expected = expected_packs(version, elemental_only=elemental_only)
     ready = Path(stage_root) / "ready"
     ready.mkdir(parents=True, exist_ok=True)
-    required_level_thumbs = CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS)
+    required_level_entries = (
+        CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS + (CHSEL_TRACK,))
+    )
 
     if elemental_only:
         run_step(
@@ -287,7 +290,7 @@ def stage_packs(version, stage_root, *, source=None, engine=None, engine_data=No
         char_name = pack_name(CHARACTER_PACK, version)
         elem_name = pack_name(ELEMENTAL_PACK, version)
 
-        verify_pk3(ready / level_name, required_entries=required_level_thumbs, require_vorbis=True)
+        verify_pk3(ready / level_name, required_entries=required_level_entries, require_vorbis=True)
         verify_pk3(
             ready / char_name,
             required_entries=("SOC/32XSONIC.soc", "Skins/32X/S_SKIN", "Music/O_32LIFE.ogg"),

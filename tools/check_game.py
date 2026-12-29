@@ -87,6 +87,7 @@ def cases():
     yield "tokens", [("01", 4000)], ["tokens failures = 0"]
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
+    yield "chselmusic", [], ["chselmusic loop ", "chselmusic failures = 0"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]
     yield "spheres", [(m, 28) for m in SPECIAL], [f"spheres {i} failures = 0" for i in range(1, 7)]
     yield "music", [("X2", 260)], ["loop true jingle true resume true", "music failures = 0"]
@@ -278,10 +279,10 @@ def run(args, name, maps, markers, home, env, log_name):
         return run_levelselect(args, log_name, home, env, loaded, base.split("-")[1])
     if kind == "bosscamera":
         loaded = [args.levels]
-    if kind == "creditskip":
-        # tools/preload.c types the Enter key the script asks for.
+    if kind in ("creditskip", "chselmusic"):
+        # tools/preload.c types the menu keys the script asks for.
         if not any(v in env for v in ("DYLD_INSERT_LIBRARIES", "LD_PRELOAD")):
-            return ["the creditskip case needs macOS or Linux"]
+            return [f"the {kind} case needs macOS or Linux"]
         env = dict(env, SRB32X_KEYS=str(home / "srb2" / "luafiles" / "keys.txt"))
     renderer = "software"
     if kind == "opengl":
@@ -370,11 +371,12 @@ def run(args, name, maps, markers, home, env, log_name):
                 "walls"):
         files = files[len(loaded):][::-1] + loaded
     stock = base.endswith("-stock") or variant == "levels" or kind in ("bosscamera", "elemental")
-    cmd = ["+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
+    cmd = ["+tutorialprompt", "off"] if kind == "chselmusic" else [
+        "+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind == "lifesound":
         cmd += ["+1upsound", "Sound"]
-    if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
+    if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "chselmusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
                     "jingles", "drown", "drownmusic", "dash", "actorcycles", "deton", "foes", "drop"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
@@ -387,7 +389,7 @@ def run(args, name, maps, markers, home, env, log_name):
         cmd += ["-nomouse"]
     if maps:
         cmd += ["+map", "MAP"+maps[0][0]]
-    else:
+    elif kind != "chselmusic":
         cmd += ["+quit"]
     log, code = launch(args, log_name, home, files, cmd, env, renderer)
     if kind == "opengl":

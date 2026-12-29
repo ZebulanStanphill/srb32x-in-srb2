@@ -86,6 +86,12 @@ addHook("MusicChange",function(old,new)
         if gamestate != GS_LEVEL and titlemap and level.which(titlemap) == "title" then
             return "32NTRO"
         end
+    elseif name == "_chsel" and chsel then
+        -- Character Select uses the 32X demake whenever this pack owns the
+        -- campaign title screen and was built with SRB2's music.pk3.
+        if titlemap and level.which(titlemap) == "title" then
+            return "32CHSL"
+        end
     elseif jingles[name] and (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)
     and converted() then
         return jingles[name]

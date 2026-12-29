@@ -20,6 +20,7 @@ from srb32x.art import (STAGGERED, _sky_levels, SHADOW_STEPS, TITLE_SHADOW, _wid
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
+from srb32x import chsel
 from srb32x.demo import inputs, poses, robots
 from srb32x.musicdef import bpm, gd3, musicdef, ogg_seconds, onsets
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
@@ -649,6 +650,21 @@ map "MAP60" "Special Stage 1"
             with self.assertRaises(ValueError):
                 musicdef(lumps(), files, course, special, hidden)
 
+        # Optional 32X Character Select track slots right after Title Screen.
+        songs["VGM_BOSS"] = tiny_vgm()
+        tracks_with_chsel = {**songs, "VGM_CHSEL": tiny_vgm(rows(6, 64), track="Get ready!", author="clairebun")}
+        files_with_chsel = {**files, "Music/O_32CHSL.ogg": tiny_ogg(50.526)}
+        rendered = musicdef(lumps(), files_with_chsel, course, special, hidden, tracks_with_chsel)
+        entries = read_musicdef(rendered)
+        self.assertEqual(list(entries)[:3], ["32ntro", "32chsl", "32gfz1"])
+        self.assertEqual(entries["32chsl"]["title"], "32X Character Select")
+        self.assertEqual(entries["32chsl"]["alttitle"], "Get ready!")
+        self.assertEqual(entries["32chsl"]["authors"], "clairebun")
+        self.assertEqual(entries["32chsl"]["soundtestpage"], "1")
+        self.assertEqual(entries["32chsl"]["soundtestcond"], "0")
+        self.assertNotIn("stoppingtime", entries["32chsl"])
+        self.assertAlmostEqual(float(entries["32chsl"]["bpm"]), 150.0, delta=0.05)
+
     def test_looping_stereo_percussion(self):
         events = [(4, 1, 64, 0), (2, 1, 64, 255)]
         drums = {1: [256, 512]}
@@ -1180,6 +1196,75 @@ map "MAP60" "Special Stage 1"
             with zipfile.ZipFile(output) as z:
                 self.assertEqual(z.namelist()[:2], ["Maps/A", "Maps/C"])
                 self.assertEqual(z.namelist()[2], "Skins/32X/S_SKIN")
+
+    def test_chsel_generator_and_cli_data_validation(self):
+        """Synthetic unit tests for srb32x/chsel.py without a ROM or SRB2."""
+        chime = chsel.make_chime_sample()
+        self.assertEqual(len(chime), 11025)
+        self.assertGreater(max(map(abs, chime)), 2000)
+        self.assertTrue(all(v % 32 == 0 for v in chime))
+        self.assertEqual(chime, chsel.make_chime_sample())
+
+        # extend_orch_hits() copies the caller's bank without mutating it.
+        base_drums = {
+            18: array("h", [1000] * 12000),
+            19: array("h", [900] * 12000),
+            26: array("h", [800] * 33000),
+        }
+        snapshot = {k: array("h", v) for k, v in base_drums.items()}
+        extended = chsel.extend_orch_hits(base_drums)
+        self.assertEqual(base_drums, snapshot)
+        self.assertEqual(extended[chsel.CHIME_SLOT], chime)
+        for slot in (18, 19, 26):
+            self.assertEqual(len(extended[slot]), int(22050 * 0.82))
+
+        # Minimal synthetic MIDI exercising compose(), verify(), GD3, and BPM.
+        def vlq(n):
+            out = [n & 0x7f]
+            n >>= 7
+            while n:
+                out.append(0x80 | (n & 0x7f))
+                n >>= 7
+            return bytes(reversed(out))
+
+        def track(name, events):
+            body = bytearray(b"\x00\xff\x03" + vlq(len(name)) + name.encode("latin1"))
+            cur = 0
+            for tick, msg in sorted(events, key=lambda e: e[0]):
+                body += vlq(tick - cur) + msg
+                cur = tick
+            body += b"\x00\xff\x2f\x00"
+            return b"MTrk" + struct.pack(">I", len(body)) + bytes(body)
+
+        ppqn = 4
+        bass_ev = []
+        perc_ev = []
+        for bar in range(32):
+            for beat in range(4):
+                t = (bar * 4 + beat) * ppqn
+                bass_ev.extend([(t, bytes([0x90, 47, 100])), (t + 2, bytes([0x80, 47, 0]))])
+                perc_ev.extend([(t, bytes([0x99, 36, 110])), (t + 1, bytes([0x89, 36, 0]))])
+                perc_ev.extend([(t, bytes([0x99, 42, 100])), (t + 1, bytes([0x89, 42, 0]))])
+        midi = b"MThd" + struct.pack(">IHHH", 6, 1, 2, ppqn) + track("Bass", bass_ev) + track("!Percussion", perc_ev)
+
+        ids = {"DRKICK2": 15, "DRHIT1": 18, "DRHIT2": 19, "DRHIT4": 26,
+               "DRCHIME1": 23, "DRSNARE2": 16, "DRSNARE3": 28, "DRCLAP1": 20,
+               "DROHAT1": 17, "DRTMBRN1": 22, "DRCYMCR1": 1, "DRTOM1": 4,
+               "DRTOM5": 8, "DRTOM6": 9, "DRBONGO1": 13, "DRBONGO2": 14}
+        synth_drums = {i: array("h", [0] * 4000) for i in ids.values()}
+        synth_drums[23] = chime
+        vgm = chsel.compose(midi, ids)
+        chsel.verify(vgm, synth_drums)
+        self.assertEqual(vgm, chsel.compose(midi, ids))
+        self.assertEqual(gd3(vgm)["track"], "Get ready!")
+        self.assertEqual(gd3(vgm)["author"], "clairebun")
+        self.assertAlmostEqual(bpm(vgm), 152.0, delta=0.05)
+
+        # --engine-data without --engine validates music.pk3 up front.
+        with tempfile.TemporaryDirectory() as folder:
+            result = converter("missing.zip", "--engine-data", folder)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("--engine-data: no music.pk3", result.stderr)
 
 
 # P_LoadSidedefs reads text, not textures, from the sidedefs of these
@@ -2367,3 +2452,40 @@ class DemoTests(unittest.TestCase):
                 self.assertGreaterEqual(sum(t[3] & 4095 == 1706 for t in things), goal)
             if slot in ("X1", "X2", "X4", "X5", "X7"):
                 self.assertIn(8192, {s[0] for s in struct.iter_unpack("<22xH2x", m["SECTORS"])})
+
+    def test_chsel_build(self):
+        """Building with SRB2's music.pk3 adds 32X Character Select music without
+        altering any of the 16 original cartridge tracks."""
+        candidates = []
+        if os.getenv("SRB32X_ENGINE_DATA"):
+            candidates.append(Path(os.environ["SRB32X_ENGINE_DATA"]))
+        candidates.append(Path("/Applications/Sonic Robo Blast 2.app/Contents/Resources"))
+        music_dir = next((p for p in candidates if (p / "music.pk3").is_file()), None)
+        if music_dir is None:
+            self.skipTest("set SRB32X_ENGINE_DATA to an SRB2 data directory with music.pk3")
+        lumps = load(Path(os.environ["SRB32X_INPUT"]))
+        plain_levels, _, _ = build(lumps)
+        chsel_levels, _, _ = build(lumps, chsel_midi=chsel.load_midi(music_dir))
+        self.assertNotIn("Music/O_32CHSL.ogg", plain_levels)
+        self.assertIn(b"local chsel = false\n", plain_levels["Lua/separate.lua"])
+        self.assertIn("Music/O_32CHSL.ogg", chsel_levels)
+        self.assertIn(b"local chsel = true\n", chsel_levels["Lua/separate.lua"])
+        # All 16 cartridge tracks remain byte-identical.
+        for key, data in plain_levels.items():
+            if key.startswith("Music/"):
+                self.assertEqual(chsel_levels[key], data, key)
+        track = chsel_levels["Music/O_32CHSL.ogg"]
+        self.assertTrue(track.startswith(b"OggS"))
+        self.assertEqual(track[28:35], b"\x01vorbis")
+        self.assertEqual(struct.unpack_from("<BI", track, 39), (2, 44100))
+        self.assertIn(b"LOOPPOINT=63712", track)
+        self.assertIn(b"LOOPSTART=63712", track)
+        self.check_headroom({"Music/O_32CHSL.ogg": track})
+        entries = read_musicdef(chsel_levels["MUSICDEF"])
+        self.assertEqual(len(entries), 17)
+        self.assertEqual(list(entries)[:3], ["32ntro", "32chsl", "32gfz1"])
+        self.assertEqual(entries["32chsl"]["title"], "32X Character Select")
+        self.assertEqual(entries["32chsl"]["alttitle"], "Get ready!")
+        self.assertEqual(entries["32chsl"]["authors"], "clairebun")
+        self.assertEqual(entries["32chsl"]["soundtestcond"], "0")
+        self.assertAlmostEqual(float(entries["32chsl"]["bpm"]), 152.0, delta=0.01)

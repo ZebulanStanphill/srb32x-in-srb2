@@ -89,7 +89,7 @@ To build all three packs, you’ll need a local copy of the **v0.2a demo** (ZIP,
 python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2
 ```
 
-Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The converter runs SRB2 offscreen with temporary settings to capture the six special-stage thumbnails. Omit `--engine` to build without those pictures.
+Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The converter runs SRB2 offscreen with temporary settings to capture the six special-stage thumbnails and reads `music.pk3` to generate the 32X Character Select track. Omit `--engine` to build without those thumbnails and without the Character Select track (or pass `--engine-data` on its own to include the Character Select track without capturing thumbnails).
 
 <details>
 <summary>Build options and troubleshooting</summary>
@@ -97,7 +97,7 @@ Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The conve
 - **Versioned filenames** — Add `--release-version 1.0.0` to append `_v1.0.0` to each pack name. Omit this option for the development filenames listed above.
 - **Inspect the demo** with `python3 -m srb32x --inspect SRB32X_v0.2a.zip`. This lists maps without writing files or requiring audio tools.
 - **Game Music Emu** must match your Python interpreter’s architecture. The converter checks `SRB32X_GME`, then the system library path, then `build/libgme.dylib`, `build/libgme.so`, or `build/gme.dll`.
-- **SRB2 data** normally sits beside the executable or in the macOS app’s Resources folder. If you keep it elsewhere, pass `--engine-data` with the directory containing `srb2.pk3`. On macOS you can use `--engine "/Applications/Sonic Robo Blast 2.app"`.
+- **SRB2 data** normally sits beside the executable or in the macOS app’s Resources folder. If you keep it elsewhere, pass `--engine-data` with the directory containing `srb2.pk3` and `music.pk3`. On macOS you can use `--engine "/Applications/Sonic Robo Blast 2.app"`.
 - **Compiler warnings** on macOS and Linux mean the converter may be unable to hide SRB2’s error dialogs. It still attempts to capture the thumbnails. On macOS, Xcode or its Command Line Tools provides the compiler.
 
 </details>

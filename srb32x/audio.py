@@ -421,7 +421,7 @@ COPIES = {
 }
 
 
-def audio(lumps, files):
+def audio(lumps, files, *, chsel_midi=None):
     gme = load_gme()
     drums = drum_bank(lumps)
     effects = [l for l in group(lumps, "DS") if not l.name.startswith("DR")]
@@ -457,4 +457,9 @@ def audio(lumps, files):
                 # Give the character pack its own private 1-up copy. Neither
                 # pack replaces SRB2's DSONEUP.
                 files["Music/O_32LIFE.ogg"] = song
+    if chsel_midi is not None:
+        from .chsel import render_chsel
+        vgm, song = render_chsel(gme, lumps, drums, chsel_midi, tempo)
+        tracks["VGM_CHSEL"] = vgm
+        files["Music/O_32CHSL.ogg"] = song
     return tracks

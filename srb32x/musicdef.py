@@ -110,10 +110,11 @@ def bpm(vgm):
     return max((tempo * (1 + i/20000) for i in range(-100, 101)), key=lambda b: keeping(times, b)[2])
 
 
-def titles(info, game, course, special):
+def titles(info, game, course, special, *, include_chsel=False):
     """Each track's Sound Test name and the gameinfo key that plays it, if
-    any, from DMAPINFO, in Sound Test order: the title song, the level songs
-    in campaign order, the special stages' and the gameinfo songs."""
+    any, from DMAPINFO, in Sound Test order: the title song, the optional 32X
+    Character Select track, the level songs in campaign order, the special
+    stages' and the gameinfo songs."""
     named = {}
 
     def name(song, title, key=None):
@@ -121,6 +122,8 @@ def titles(info, game, course, special):
             raise ValueError(f"DMAPINFO gives {song} two purposes")
 
     name(game["titlemus"], "Title Screen", "titlemus")
+    if include_chsel:
+        name("VGM_CHSEL", "Character Select")
     for source in course:
         fields = info[source]
         # Boss acts change to the zone's song once the boss is beaten.
@@ -151,15 +154,18 @@ def musicdef(lumps, files, course, special, hidden, tracks=None):
     """
     info, game = metadata(lumps), gameinfo(lumps)
     songs = {lump.name: lump for lump in group(lumps, "68") if lump.name.startswith("VGM_")}
-    named = titles(info, game, course, special)
-    if set(named) != set(songs):
-        raise ValueError(f"tracks without a Sound Test name: {sorted(set(songs) ^ set(named))}")
+    has_chsel = tracks is not None and "VGM_CHSEL" in tracks
+    named = titles(info, game, course, special, include_chsel=has_chsel)
+    expected_songs = set(songs) | ({"VGM_CHSEL"} if has_chsel else set())
+    if set(named) != expected_songs:
+        raise ValueError(f"tracks without a Sound Test name: {sorted(expected_songs ^ set(named))}")
     locked = {info[source]["music"]: slot for source, slot in hidden.items()}
     entries = []
     for song, (title, key) in named.items():
         vgm = tracks[song] if tracks is not None else decompress(songs[song].read())
         tags = gd3(vgm)
-        text = f"Lump {music_id(song)}\n" + field("Title", f"32X {title}")
+        lump_id = "32CHSL" if song == "VGM_CHSEL" else music_id(song)
+        text = f"Lump {lump_id}\n" + field("Title", f"32X {title}")
         if "track" in tags:
             text += field("AltTitle", tags["track"])
         if "author" in tags:
@@ -169,7 +175,7 @@ def musicdef(lumps, files, course, special, hidden, tracks=None):
             text += field("Authors", authors)
         text += f"Soundtestpage = {PAGE}\nSoundtestcond = {locked.get(song, 0)}\n"
         if key in ONCE:
-            seconds = ogg_seconds(files[f"Music/O_{music_id(song)}.ogg"])
+            seconds = ogg_seconds(files[f"Music/O_{lump_id}.ogg"])
             text += f"Stoppingtime = {seconds:.3f}\n"
         # The Sound Test's radio bounces once a beat from the start of the
         # song, 120 times a minute without a tempo (m_menu.c M_DrawSoundTest).
