@@ -86,29 +86,33 @@ def score(data):
 # Algorithm 4 gives two independent modulator/carrier pairs. MUL 1 and 2
 # reproduce the source octaves on a common gate with 100% hardware ADSR.
 BASS = (4, 5,
-        op(3, 20, 31, 11, 0, 17, 5, 3), op(2, 12, 31, 9, 0, 13, 3, 2),
-        op(1, 26, 31, 11, 0, 13, 4, 2), op(1, 5, 31, 9, 0, 9, 1, 1))
+        op(3, 20, 31, 11, 0, 17, 5, 3), op(2, 11, 31, 9, 0, 13, 3, 2),
+        op(1, 25, 31, 11, 0, 13, 4, 2), op(1, 4, 31, 9, 0, 9, 1, 1))
 PLUCK = (4, 4,
-         op(3, 20, 31, 12, 0, 18, 6, 4), op(1, 14, 31, 9, 0, 13, 4, 5),
-         op(6, 24, 31, 12, 0, 19, 5, 5), op(2, 14, 30, 9, 0, 14, 3, 6))
+         op(3, 21, 31, 12, 0, 18, 6, 4), op(1, 15, 31, 9, 0, 13, 4, 5),
+         op(6, 25, 31, 12, 0, 19, 5, 5), op(2, 15, 30, 9, 0, 14, 3, 6))
 BELL = (4, 2,
-        op(3, 31, 31, 11, 0, 17, 6, 4), op(1, 15, 28, 8, 0, 12, 3, 5),
-        op(7, 29, 31, 11, 1, 18, 5, 5), op(2, 18, 31, 9, 2, 16, 5, 6))
+        op(3, 28, 31, 11, 0, 17, 6, 4), op(1, 13, 29, 8, 0, 12, 3, 5),
+        op(7, 28, 31, 11, 1, 18, 5, 5), op(2, 16, 31, 9, 2, 16, 5, 6))
 LEAD = (4, 5,
-        op(1, 21, 26, 6, 0, 11, 2, 1), op(1, 12, 24, 5, 0, 8, 1, 1),
-        op(2, 23, 27, 6, 0, 10, 2, 2), op(2, 12, 25, 5, 0, 8, 1, 1))
+        op(1, 22, 26, 6, 0, 11, 2, 1), op(1, 10, 25, 5, 0, 8, 1, 1),
+        op(2, 24, 27, 6, 0, 10, 2, 2), op(2, 10, 26, 5, 0, 8, 1, 1))
 GLOW = (4, 3,
-        op(2, 24, 22, 5, 0, 9, 2, 1), op(1, 16, 22, 4, 1, 7, 1, 2),
-        op(4, 30, 23, 5, 0, 11, 2, 2), op(2, 14, 22, 4, 2, 7, 1, 2))
+        op(2, 25, 22, 5, 0, 9, 2, 1), op(1, 15, 22, 4, 1, 7, 1, 2),
+        op(4, 31, 23, 5, 0, 11, 2, 2), op(2, 13, 22, 4, 2, 7, 1, 2))
+# Wet, airy dotted-eighth stereo echo for the rests after held Lead notes.
+ECHO = (4, 2,
+        op(2, 29, 23, 4, 1, 10, 2, 2), op(1, 18, 22, 4, 1, 8, 2, 2),
+        op(4, 34, 24, 4, 5, 12, 3, 2), op(2, 16, 22, 4, 5, 8, 2, 2))
 PIANO = (4, 6,
-         op(3, 17, 31, 10, 0, 13, 4, 3), op(1, 14, 31, 7, 0, 11, 3, 5),
-         op(8, 18, 31, 10, 0, 15, 5, 4), op(2, 10, 31, 7, 0, 10, 3, 4))
+         op(3, 17, 31, 10, 0, 13, 4, 3), op(1, 12, 31, 7, 0, 11, 3, 5),
+         op(8, 18, 31, 10, 0, 15, 5, 4), op(2, 9, 31, 7, 0, 10, 3, 4))
 HAMMER = (4, 5,
-          op(7, 18, 31, 10, 0, 16, 6, 3), op(2, 10, 31, 6, 2, 12, 4, 4),
-          op(12, 19, 31, 10, 0, 17, 6, 4), op(4, 7, 31, 6, 3, 13, 4, 5))
-PAD = (7, 3, *(op(1, tl, ar, 5) for tl, ar in ((16, 14), (15, 13), (17, 14), (18, 12))))
+          op(7, 18, 31, 10, 0, 16, 6, 3), op(2, 9, 31, 6, 2, 12, 4, 4),
+          op(12, 19, 31, 10, 0, 17, 6, 4), op(4, 6, 31, 6, 3, 13, 4, 5))
+PAD = (7, 3, *(op(1, tl, ar, 4) for tl, ar in ((13, 12), (12, 11), (13, 12), (14, 11))))
 # In Bars 0-7 and 24, the four FM3 operators rotate catching left-ear bell reflections.
-DUST = (7, 1, *(op(1, 25, 24, 6, 0, 13, 5, 6) for _ in range(4)))
+DUST = (7, 1, *(op(1, 24, 25, 6, 0, 13, 5, 6) for _ in range(4)))
 CHORDS = ((60, 65, 67, 72), (60, 63, 67, 70))
 
 
@@ -142,10 +146,18 @@ def arrange(parts):
                 add(1, PIANO, C, int(not accent), -3, 12)
                 add(5, HAMMER, L if (bar + step // 8) % 2 else R, int(not accent), 8, 9, 2, 2)
             elif track == 5:
-                add(1, LEAD, C, -int(e - t > 1000), -3, -22, extra=1)
-                add(5, GLOW, R if (bar + step // 8) % 2 else L, 0, 8, -13, 2, -1)
+                held = e - t > 1000
+                lift = -1 if bar >= 8 else 0
+                pan_g = R if (bar + step // 8) % 2 else L
+                add(1, LEAD, C, lift - int(held), -3, -22, extra=1)
+                if held:
+                    f0 = frame(t)
+                    lines[5].append(Note(f0 + 1, f0 + 19, key, GLOW, pan_g, lift, 7, -12))
+                    lines[5].append(Note(f0 + 20, frame(e) + 18, key, ECHO, C ^ pan_g, lift + 1, -7, -6))
+                else:
+                    add(5, GLOW, pan_g, lift, 7, -13, 1, -1)
             elif track == 6:
-                add(3, PLUCK, L, (0, 3, -1, 1)[step % 4], -3, 9)
+                add(3, PLUCK, L, (0, 3, -1, 2)[step % 4] + int(bar >= 16), -3, 9)
             elif track == 8:
                 add(4, BELL, R, (2, 1, 0, 2)[step % 4] + int(key >= 77), 4, 3)
                 if bar < 8 and (bar != 7 or step < 12):
@@ -158,7 +170,11 @@ def arrange(parts):
             else:
                 _require(bar in (8, 16), "unexpected pad entrance in D__NITAT")
                 index = CHORDS[bar // 8 - 1].index(key)
-                add(6 + index, PAD, C, 0, (-4, 3, -2, 5)[index], 0, index, -index - 2)
+                mid = t + 4 * BAR
+                f0, fm, f1 = frame(t), frame(mid), frame(e)
+                c = (-5.5, 3.5, -2.5, 6.0)[index]
+                lines[6 + index].append(Note(f0 + index, fm - 2, key, PAD, C, 0, c, 0))
+                lines[6 + index].append(Note(fm + index, f1 - 2, key, PAD, C, 0, c, 0))
     return lines
 
 
@@ -222,10 +238,11 @@ def drums(notes, ids):
 
 def pitch_at(n, age):
     cents = n.cents + n.scoop * exp(-age / 1.08)
-    if n.patch in (LEAD, GLOW):
-        cents += min(1, max(0, age - 4) / 12) * 6 * sin(2 * pi * age * (5.3 if n.patch == LEAD else 5.0) / 60)
+    if n.patch in (LEAD, GLOW, ECHO):
+        rate = 5.3 if n.patch == LEAD else (5.0 if n.patch == GLOW else 4.7)
+        cents += min(1, max(0, age - 4) / 12) * 6.5 * sin(2 * pi * age * rate / 60)
     if n.patch == PAD:
-        cents += 3.2 * sin(2 * pi * age * (0.29 + n.key / 310) / 60) + 1.5 * sin(2 * pi * age * 3.8 / 60)
+        cents += 5.2 * sin(2 * pi * age * (0.37 + n.key / 280) / 60) + 1.8 * sin(2 * pi * age * 3.9 / 60)
     return n.key + cents / 100
 
 
