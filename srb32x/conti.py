@@ -1,9 +1,9 @@
 """Generate a hardware-accurate 32X Continue theme from SRB2's D__CONTI MIDI.
 
-Builds a Sega Genesis + 32X VGM 1.60 one-shot stream (YM2612 including Channel 3
-Extended Mode with Algorithm 4 split into two 2-operator Rhodes voices, SN76489
-PSG, and 22.05 kHz 11-bit SH-2 stereo PWM percussion and chimes) using a private
-copy of the cartridge's drum bank without modifying the 16 cartridge tracks.
+Builds a strict 60 Hz Sega Genesis + 32X VGM 1.60 one-shot stream using only
+the cartridge's 60 Hz VBlank wait opcode (0x62, 735 samples/frame), YM2612
+(including Channel 3 Extended Mode with Algorithm 4 split into two 2-operator
+Rhodes voices), SN76489 PSG, and the 22.05 kHz 11-bit SH-2 stereo PWM mixer.
 
 All pitched voices (bass, rolled Rhodes/hall piano, dual-octave vibraphone,
 stereo reflections, and final Fmaj7 bloom) are pure YM2612 FM + SN76489 PSG.
@@ -26,10 +26,10 @@ import struct
 import zipfile
 
 from . import audio, source
-from .chsel import FM, PSG, RATE, C, Chip, L, R, drum_ids, op, pitch
+from .chsel import FM, FRAME, PSG, RATE, C, Chip, L, R, drum_ids, op, pitch
 
 PWM = RATE // 2
-END = 517346  # exact final granule in SRB2's Music/O__CONTI (11.731202 s)
+END = round(517346 / FRAME) * FRAME  # 704 VBlanks @ 60 Hz = 517,440 samples (11.7333 s)
 RESOLUTION = 17040
 # Compact unpitched 22.05 kHz 11-bit PWM slots (reusing stubbed slots 21 & 23):
 TICK = 21  # ROM's stubbed DRHIT3 slot -> high wood-clock tick
@@ -129,6 +129,11 @@ def read_score(data):
 
 def ms(t):
     return round(t * RATE / 1000)
+
+
+def snap60(sample_pos):
+    """Snap a 44.1 kHz sample offset to the nearest 60 Hz VBlank (735 samples)."""
+    return round(sample_pos / FRAME) * FRAME
 
 
 def sample(wave, peak=0.70):
@@ -251,7 +256,7 @@ def instruments(lumps, drums):
     return bank
 
 
-# YM2612 patches (Algorithm 4 — dynamically shaped at 120 Hz).
+# YM2612 patches (Algorithm 4 — dynamically shaped at 60 Hz VBlank rate).
 # Sonic-style rubbery Genesis FM slap/synth-funk bass (MUL 3->2 slap + MUL 2->1 sub).
 BASS = (4, 5, op(3, 0, 31, 10), op(2, 0, 31, 10, 1), op(2, 0, 31, 10), op(1, 0, 31, 9))
 VIBE = (4, 2, op(1, 0, 30), op(1, 0, 27, 7), op(6, 0, 31), op(2, 0, 29, 7, 1))
@@ -262,13 +267,13 @@ INNER = (4, 4, op(1, 0), op(1, 0, 28, 5), op(3, 0), op(1, 0, 27, 5))
 
 
 class Band:
-    def __init__(self, clock, marks, end_sample=END):
+    def __init__(self, clock, end_sample=END):
         self.time = clock
-        self.end = end_sample
+        self.end = snap60(end_sample)
         self.events = defaultdict(list)
         self.free_at = defaultdict(int)
-        for pos in (0, *(m for m in marks if m < end_sample), end_sample):
-            self.events[pos]
+        self.events[0]
+        self.events[self.end]
         self.chip = Chip()
         for ch, patch, pan in [
             (0, BASS, C),
@@ -282,16 +287,20 @@ class Band:
             for slot in range(4):
                 self.chip.level(ch, slot, 127)
 
-    def at(self, t, func, *args):
-        assert 0 <= t < self.end
-        self.events[t].append((func, args))
+    def at(self, t, order, func, *args):
+        assert 0 <= t <= self.end and t % FRAME == 0
+        self.events[t].append((order, func, args))
 
     def hit(self, t, slot, vol, pan=128):
+        t = snap60(t)
         if 0 <= t < self.end:
-            self.at(t, self.chip.data.extend, (0x95, 0, slot, vol, pan))
+            self.at(t, 3, self.chip.data.extend, (0x95, 0, slot, vol, pan))
 
     def note(self, lane, t, off, key, envelope, pan=None, patch=None):
-        off = min(off, self.end - 1)
+        t = snap60(t)
+        off = min(snap60(off), self.end - FRAME)
+        if off <= t:
+            off = min(t + FRAME, self.end)
         if t >= off or t < self.free_at[lane]:
             return
         assert lane in (0, 1, 3, 4, 5, 6, 8)
@@ -300,49 +309,46 @@ class Band:
         pair = lane - 6 if lane >= 6 else 0
         ch = 2 if lane >= 6 else lane
         if patch is not None:
-            self.at(t, chip.patch, ch, patch, pan if pan is not None else C)
+            self.at(t, 1, chip.patch, ch, patch, pan if pan is not None else C)
         elif pan is not None:
-            self.at(t, chip.ym, ch // 3, 0xB4 + ch % 3, pan)
-        for frame in range((off - t) * 120 // RATE + 1):
-            i = t + round(frame * RATE / 120)
-            if i >= off:
-                break
+            self.at(t, 1, chip.ym, ch // 3, 0xB4 + ch % 3, pan)
+        for i in range(t, off, FRAME):
             age, left = (i - t) / RATE, (off - i) / RATE
             cents, levels = envelope(age, left)
-            self.at(i, chip.frequency, lane, key + cents / 100)
+            self.at(i, 1, chip.frequency, lane, key + cents / 100)
             if lane >= 6:
-                self.at(i, chip.frequency, lane + 1, key + cents / 100)
+                self.at(i, 1, chip.frequency, lane + 1, key + cents / 100)
             for slot, level in enumerate(levels, pair):
                 if i > self.end - ms(260) and slot in (1, 3):
                     level += 38 * ((i - self.end + ms(260)) / ms(160)) ** 2
-                self.at(i, chip.level, ch, slot, level)
+                self.at(i, 1, chip.level, ch, slot, level)
         for pin in [lane, lane + 1] if lane >= 6 else [lane]:
-            self.at(t, chip.gate, pin, True)
-            self.at(off, chip.gate, pin, False)
+            self.at(t, 2, chip.gate, pin, True)
+            self.at(off, 0, chip.gate, pin, False)
 
     def air(self, t, tone, key, curve):
+        t = snap60(t)
         if t >= self.end:
             return
         if tone == 2:
-            self.at(t, self.chip.divider, 2, key)
+            self.at(t, 1, self.chip.divider, 2, key)
             tone = 3
         else:
-            self.at(t, self.chip.divider, tone, round(PSG / (32 * pitch(key))))
+            self.at(t, 1, self.chip.divider, tone, round(PSG / (32 * pitch(key))))
         for j, att in enumerate((*curve, 15)):
-            if t + j * 735 < self.end:
-                self.at(t + j * 735, self.chip.volume, tone, att)
+            pos = t + j * FRAME
+            if pos < self.end:
+                self.at(pos, 1, self.chip.volume, tone, att)
 
     def vgm(self):
         data = bytearray(128)
         prev = 0
-        for t, calls in sorted(self.events.items()):
+        for t in sorted(self.events):
+            assert t % FRAME == 0
             if t != prev:
-                while t - prev > 65535:
-                    data.extend(b"\x61\xff\xff")
-                    prev += 65535
-                data.extend(struct.pack("<BH", 0x61, t - prev))
+                data.extend(b"\x62" * ((t - prev) // FRAME))
                 prev = t
-            for fn, args in calls:
+            for _, fn, args in sorted(self.events[t], key=lambda item: item[0]):
                 fn(*args)
             data.extend(self.chip.data)
             self.chip.data.clear()
@@ -577,7 +583,8 @@ def percussion(b, notes, ppqn, ids):
 
 
 def verify(data, bank, end_sample=END):
-    """Verify VGM 1.60 structure, one-shot layout, GD3 tags, and <= 8 PWM voices."""
+    """Verify VGM 1.60 structure, strict 60 Hz 0x62 waits, GD3 tags, and <= 8 PWM voices."""
+    end_sample = snap60(end_sample)
     _, duration, loop, hits = audio.split_music(data)
     if duration != end_sample or loop is not None:
         raise ValueError(f"unexpected VGM_CONT layout: duration={duration}, loop={loop}")
@@ -587,6 +594,12 @@ def verify(data, bank, end_sample=END):
         raise ValueError("VGM_CONT references missing PWM slots")
     if struct.unpack_from("<I", data, 8)[0] != 0x160:
         raise ValueError("VGM_CONT is not VGM 1.60")
+    allowed_ops = {0x50, 0x52, 0x53, 0x62, 0x95, 0x66}
+    for _, opcode, ticks in audio.commands(data):
+        if opcode not in allowed_ops:
+            raise ValueError(f"non-60Hz or unsupported VGM opcode 0x{opcode:02x} at {ticks}")
+        if ticks % FRAME != 0:
+            raise ValueError(f"off-VBlank event at sample {ticks}")
     gd3 = 20 + struct.unpack_from("<I", data, 20)[0]
     fields = data[gd3 + 12 :].decode("utf-16-le").split("\0")
     if (fields[0], fields[6]) != ("Continue?", "clairebun"):
@@ -619,10 +632,10 @@ def build(midi, lumps, base_drums=None):
         res_time = clock(RESOLUTION)
     else:
         last_tick = max((e for tr in tracks.values() for _, e, _, _ in tr), default=ppqn * 4)
-        end_sample = max(RATE * 2, clock(last_tick) + round(2.2 * RATE))
+        end_sample = snap60(max(RATE * 2, clock(last_tick) + round(2.2 * RATE)))
         res_time = clock(bass_notes[-1][0]) if bass_notes else end_sample // 2
 
-    band = Band(clock, marks, end_sample=end_sample)
+    band = Band(clock, end_sample=end_sample)
     if bass_notes:
         bass(band, bass_notes, ppqn)
     if piano_notes:
