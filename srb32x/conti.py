@@ -2,8 +2,13 @@
 
 Builds a Sega Genesis + 32X VGM 1.60 one-shot stream (YM2612 including Channel 3
 Extended Mode with Algorithm 4 split into two 2-operator Rhodes voices, SN76489
-PSG, and 22.05 kHz 11-bit SH-2 stereo PWM percussion and resonators) using a
+PSG, and 22.05 kHz 11-bit SH-2 stereo PWM percussion and chimes) using a private
 copy of the cartridge's drum bank without modifying the 16 cartridge tracks.
+
+All pitched voices (bass, rolled Rhodes/hall piano, dual-octave vibraphone,
+stereo reflections, and final Fmaj7 bloom) are pure YM2612 FM + SN76489 PSG.
+Only 7 compact unpitched 11-bit PWM slots (~30 KB as 4-bit ADPCM) are added on
+top of the ROM's native drums (DRKICK1, DRKICK2, DRCLAP1).
 
 The converter calls render_conti() when SRB2's music.pk3 is available via
 --engine or --engine-data. This module can also run standalone:
@@ -26,10 +31,10 @@ from .chsel import FM, PSG, RATE, C, Chip, L, R, drum_ids, op, pitch
 PWM = RATE // 2
 END = 517346  # exact final granule in SRB2's Music/O__CONTI (11.731202 s)
 RESOLUTION = 17040
-TREE = 23  # SRB32X's stubbed DRCHIME1 slot -> Fmaj9 Open Triangle + Bell Tree
-TICK, TOCK, KICK, SNAP, PEDAL, SWISH, LIFT = 29, 30, 31, 32, 33, 34, 35
-MALLET = 37 - 60
-SOUNDBOARD = 54 - 69
+# Compact unpitched 22.05 kHz 11-bit PWM slots (reusing stubbed slots 21 & 23):
+TICK = 21  # ROM's stubbed DRHIT3 slot -> high wood-clock tick
+TREE = 23  # ROM's stubbed DRCHIME1 slot -> Fmaj9 Open Triangle + Bell Tree
+TOCK, SNAP, PEDAL, LIFT, TAP = 29, 30, 31, 32, 33
 
 
 def load_midi(path):
@@ -150,25 +155,8 @@ def finish(wave, fade=0.02, drive=1.2, peak=0.70):
     )
 
 
-def resonate(wave, impulse, hz, life, gain, start=0):
-    """Strike a damped mode with a short recorded stick or metal transient."""
-    r = exp(-1 / (PWM * life))
-    w = 2 * pi * hz / PWM
-    a, b = 2 * r * cos(w), -r * r
-    y1 = y2 = 0.0
-    out = []
-    for i in range(min(len(wave) - start, round(6 * life * PWM))):
-        y = a * y1 + b * y2 + (impulse[i] if i < len(impulse) else 0)
-        out.append(y)
-        y2, y1 = y1, y
-    peak = max(map(abs, out)) or 1.0
-    level = gain / peak
-    for i, x in enumerate(out):
-        wave[i + start] += x * level
-
-
 def room(w, mix, damp=0.69, fb=0.75):
-    """Short diffuse concert-hall response printed into individual PWM instruments."""
+    """Short diffuse concert-hall response printed into individual PWM percussion."""
     lines = [[0.0] * d for d in (571, 757, 907, 1213)]
     tone = [0.0] * 4
     for i, dry in enumerate(w):
@@ -181,12 +169,11 @@ def room(w, mix, damp=0.69, fb=0.75):
         w[i] += echo * mix
 
 
-def instruments(lumps, drums, pitches, hammers):
-    """Build a private copy of the 32X drum bank for Continue? without mutating drums."""
+def instruments(lumps, drums):
+    """Build a private copy of the 32X drum bank adding 7 compact unpitched
+    11-bit PWM slots without mutating the caller's bank."""
     ids = drum_ids(lumps, drums)
     bank = drums.copy()
-    if pitches and hammers and max(pitches) + MALLET >= min(hammers) + SOUNDBOARD:
-        raise ValueError("overlapping MALLET and SOUNDBOARD PWM slot ranges")
 
     def rom(name):
         slot = ids.get("DR" + name)
@@ -195,9 +182,9 @@ def instruments(lumps, drums, pitches, hammers):
     def blank(duration):
         return [0.0] * round(PWM * duration)
 
-    # Organic wood-clock ticks from two cartridge conga/bongo heads + warm room.
+    # 1-2. Organic wood-clock ticks from two cartridge conga/bongo heads + warm room.
     for slot, head, rate, gain in [(TICK, "CONGA1", 1.12, 0.49), (TOCK, "CONGA2", 0.91, 0.58)]:
-        w = blank(0.125)
+        w = blank(0.120)
         strike(w, rom(head), 1, speed=rate, decay=0.048)
         strike(w, rom("BONGO1"), gain, 0.0014, rate * 0.80, 0.024)
         strike(w, rom("BONGO2"), 0.72, 0.003, rate, 0.046)
@@ -205,13 +192,8 @@ def instruments(lumps, drums, pitches, hammers):
         room(w, 0.42)
         bank[slot] = finish(w, drive=1.50)
 
-    # Warm, tight kick beater and head; crisp jazz-house snare/clap backbeat with room.
-    w = blank(0.155)
-    strike(w, rom("KICK2"), 0.85, speed=1.16, decay=0.107)
-    strike(w, rom("KICK1"), 0.60, speed=1.04, decay=0.028)
-    bank[KICK] = finish(w, 0.045, 1.45)
-
-    w = blank(0.215)
+    # 3. Crisp jazz-house snare/clap backbeat with room diffusion.
+    w = blank(0.210)
     strike(w, rom("SNARE1"), 0.67, speed=1.04, decay=0.091)
     strike(w, rom("CLAP1"), 0.97, 0.005, 0.97)
     strike(w, rom("SNARE2"), 0.34, 0.009, 0.96, 0.096)
@@ -219,53 +201,24 @@ def instruments(lumps, drums, pitches, hammers):
     room(w, 0.52, fb=0.77)
     bank[SNAP] = finish(w, 0.045, 1.60)
 
-    # Three sculpted hi-hat articulations from DROHAT1 + DRTMBRN1.
+    # 4-5. Two sculpted hi-hat articulations from DROHAT1 + DRTMBRN1.
     for slot, length, life, rate in [
-        (PEDAL, 0.068, 0.023, 1.19),
-        (SWISH, 0.112, 0.044, 1.06),
-        (LIFT, 0.197, 0.102, 0.98),
+        (PEDAL, 0.068, 0.024, 1.18),
+        (LIFT, 0.185, 0.096, 1.00),
     ]:
         w = blank(length)
         strike(w, rom("OHAT1"), 1, speed=rate, decay=life)
         strike(w, rom("TMBRN1"), 0.16, 0.0007, rate * 0.96, life * 0.66)
         bank[slot] = finish(w, 0.021, 1.5)
 
-    # Felt mallet and resonant vibraphone bar body excited by cartridge bongo transient.
-    stick = rom("BONGO2")[:81]
-    if not any(stick):
-        stick = array("h", [16000] + [0] * 80)
-    for key in sorted(pitches):
-        w = blank(0.49)
-        f = pitch(key + 0.047)
-        for ratio, tau, gain in [
-            (1, 0.175, 0.84),
-            (1.994, 0.160, 1.0),
-            (4.012, 0.062, 0.28),
-            (6.31, 0.025, 0.08),
-            (9.17, 0.015, 0.05),
-        ]:
-            resonate(w, stick, f * ratio, tau, gain)
-        strike(w, rom("BONGO1"), 0.000023, speed=0.85, decay=0.014)
-        room(w, 0.72, fb=0.79)
-        bank[MALLET + key] = finish(w, 0.085, 0.78)
+    # 6. Single tiny unpitched felt-mallet tap (~52 ms) for organic stereo vibraphone attack.
+    w = blank(0.052)
+    strike(w, rom("BONGO2"), 0.75, speed=1.18, decay=0.014)
+    strike(w, rom("BONGO1"), 0.42, 0.001, speed=0.92, decay=0.011)
+    room(w, 0.38, fb=0.70)
+    bank[TAP] = finish(w, 0.016, 1.15, peak=0.65)
 
-    # Concert-hall soundboard resonance off the top string of each rolled piano chord.
-    for key in sorted(hammers):
-        f = pitch(key - 0.064)
-        w = blank(1.62)
-        for ratio, amp, tau in [
-            (1, 0.92, 0.58),
-            (1.005, 0.38, 0.56),
-            (2.002, 0.68, 0.34),
-            (3.009, 0.36, 0.26),
-            (4.03, 0.22, 0.22),
-            (5.053, 0.12, 0.13),
-        ]:
-            resonate(w, stick, f * ratio, tau, amp)
-        room(w, 0.88, fb=0.81)
-        bank[SOUNDBOARD + key] = finish(w, 0.32, 0.92)
-
-    # Clean, restrained Fmaj9 Open Triangle + Bell Tree sweep in stubbed slot 23 (DRCHIME1).
+    # 7. Clean, restrained Fmaj9 Open Triangle + Bell Tree sweep in stubbed slot 23 (DRCHIME1).
     chime_notes = (89, 91, 93, 96, 98, 100, 101, 105, 108, 105, 100, 96)
     w = blank(2.06)
     n = len(w)
@@ -457,25 +410,26 @@ def bass(b, notes, ppqn):
 
 
 def piano_envelope(finger, velocity, chord, final, lane, a, left):
-    cents = (-5.2, 2.4, -2.0, 5.2)[finger] + 6.0 * exp(-a / 0.035)
-    cents += 2.6 * sin(2 * pi * (1.6 + finger * 0.18) * a)
-    strike_pop = (-3.2 if final else -2.6) * exp(-a / 0.095)
-    amp = (102 - velocity) * 0.14 - 0.55 * chord + 5.1 * log2(1 + 1.75 * a) + strike_pop
+    # Lush stereo concert-hall Rhodes/piano body and long sustain in pure FM.
+    cents = (-6.0, 2.8, -2.4, 6.0)[finger] + 6.0 * exp(-a / 0.035)
+    cents += 3.0 * sin(2 * pi * (1.65 + finger * 0.20) * a)
+    strike_pop = (-3.4 if final else -2.8) * exp(-a / 0.095)
+    amp = (102 - velocity) * 0.14 - 0.55 * chord + 4.3 * log2(1 + 1.55 * a) + strike_pop
     amp += (
-        24 * max(0, 1 - left / 0.78) ** 2 + max(0, a - 1.15) * 5.8
+        24 * max(0, 1 - left / 0.80) ** 2 + max(0, a - 1.20) * 5.4
         if final
         else 12 * max(0, 1 - left / 0.14)
     )
-    edge = exp(-a / 0.15)
-    bite = exp(-a / 0.048)
-    warm = -1.8 if final else -1.1
+    edge = exp(-a / 0.165)
+    bite = exp(-a / 0.050)
+    warm = -2.4 if final else -1.8
     if lane >= 6:
-        return cents, (47 - 15 * edge - 7 * bite, 15.2 + warm + amp)
+        return cents, (46 - 16 * edge - 7 * bite, 14.6 + warm + amp)
     return cents, (
-        43 - 14 * edge - 8 * bite,
-        14.5 + warm + amp,
-        46 - 17 * edge - 8 * bite,
-        16.2 + warm + amp + 3.5 * (1 - edge),
+        42 - 15 * edge - 8 * bite,
+        13.6 + warm + amp,
+        45 - 18 * edge - 8 * bite,
+        15.2 + warm + amp + 3.2 * (1 - edge),
     )
 
 
@@ -488,34 +442,33 @@ def piano(b, notes):
         off = (
             b.end - ms(105)
             if j + 4 >= len(notes)
-            else min(b.time(stop) + ms(30), b.time(notes[j + 4][0]) - ms(55))
+            else min(b.time(stop) + ms(32), b.time(notes[j + 4][0]) - ms(52))
         )
         b.note(lane, b.time(start), off, key, partial(piano_envelope, finger, velocity, chord, final, lane))
-        if finger == 3:
-            b.hit(b.time(start) + ms(32), SOUNDBOARD + key, 23 if final else 20, 48)
         if finger in (1, 3):
-            b.air(b.time(start) + ms(14), 1, key + 0.06, [10, 12, 13, 14, 14])
+            b.air(b.time(start) + ms(14), 1, key + 0.06, [10, 11, 12, 13, 14])
 
 
 def vibes_envelope(bar, k, phase, lift, final, key, a, left):
     key_hit = k == 0
     bloom = sin(2 * pi * (4.9 + 0.11 * bar) * a + phase)
-    cents = (13 + bar * 2 if key_hit else 10 + bar) * exp(-a / 0.014) + (1 - exp(-a / 0.070)) * 7.8 * bloom
-    pop = -2.2 * exp(-a / 0.070) if key_hit else 0.0
-    amp = lift + pop + 7.5 * log2(1 + 3.8 * a) + 2.4 * bloom * (1 - exp(-a / 0.10))
-    amp += 17 * max(0, 1 - left / 0.65) if final else 16 * max(0, 1 - left / 0.036) ** 2
+    cents = (13 + bar * 2 if key_hit else 10 + bar) * exp(-a / 0.014) + (1 - exp(-a / 0.068)) * 8.2 * bloom
+    pop = -2.3 * exp(-a / 0.072) if key_hit else 0.0
+    amp = lift + pop + 7.1 * log2(1 + 3.5 * a) + 2.4 * bloom * (1 - exp(-a / 0.10))
+    amp += 17 * max(0, 1 - left / 0.68) if final else 16 * max(0, 1 - left / 0.036) ** 2
     return cents, (
-        44 - (18 if key_hit else 14) * exp(-a / 0.065),
-        7.5 + amp,
-        52 - (23 if key_hit else 19) * exp(-a / 0.038) + lift + max(0, key - 68) * 0.58,
-        6.0 + amp + max(0, key - 67) * 0.36,
+        43 - (19 if key_hit else 15) * exp(-a / 0.068),
+        6.8 + amp,
+        51 - (24 if key_hit else 20) * exp(-a / 0.040) + lift + max(0, key - 68) * 0.56,
+        5.5 + amp + max(0, key - 67) * 0.35,
     )
 
 
 def vibes_wall(lift, phase, a, left):
-    amp = lift * 0.58 + 7.4 * log2(1 + 4.2 * a) + 10 * max(0, 1 - left / 0.050)
-    cents = -6.5 + 3.8 * sin(2 * pi * 3.3 * a + phase)
-    return cents, (43, 15.8 + amp, 50, 14.8 + amp)
+    # Rich stereo hall FM reflection carrying the vibraphone's wet ambience.
+    amp = lift * 0.55 + 6.6 * log2(1 + 3.8 * a) + 10 * max(0, 1 - left / 0.055)
+    cents = -6.8 + 4.4 * sin(2 * pi * 3.5 * a + phase)
+    return cents, (41, 13.8 + amp, 48, 12.8 + amp)
 
 
 def silk_bloom(a, left):
@@ -551,19 +504,18 @@ def vibes(b, notes, res_time):
         lift = (1, 2, 1, 3, 1, 0, 2, 2, -0.5)[k] + (0.5, 0.65, 0, -0.4, -0.8)[bar_clamped]
         if k == 0:
             lift -= 2.2
-        hold = min(gap - ms(12), round(count * 1.18) + ms(68))
+        hold = min(gap - ms(12), round(count * 1.20) + ms(72))
         if final:
             hold = min(ms(2100), b.end - t - ms(95))
         phase = n * 1.23
 
         b.note(1, t, t + hold, key, partial(vibes_envelope, bar_clamped, k, phase, lift, final, key))
         right = bar % 2 == 0
-        mallet_vol = round((30 if k == 0 else 24) - lift * 1.4)
-        b.hit(t + ms(14 + bar_clamped), MALLET + key, mallet_vol, 34 if right else 222)
+        b.hit(t + ms(10), TAP, round((17 if k == 0 else 12) - lift * 0.8), 44 if right else 212)
 
         if not final:
-            delay = ms(81 + bar_clamped * 2)
-            wall_end = min(t + delay + min(hold + ms(65), gap - ms(14)), res_time + ms(18))
+            delay = ms(64 + bar_clamped * 2)
+            wall_end = min(t + delay + min(hold + ms(78), gap - ms(14)), res_time + ms(18))
             if wall_end > t + delay + ms(30):
                 b.note(5, t + delay, wall_end, key, partial(vibes_wall, lift, phase), R if right else L)
         else:
@@ -575,25 +527,35 @@ def vibes(b, notes, res_time):
             b.air(t + ms(9), 0, upper - 0.05, curve)
 
 
-def percussion(b, notes, ppqn, clap_slot=20):
+def percussion(b, notes, ppqn, ids):
     step_ticks = ppqn // 4
+    kick2 = ids.get("DRKICK2", 15)
+    kick1 = ids.get("DRKICK1", 2)
+    clap = ids.get("DRCLAP1", 20)
     for start, _, key, vel in notes:
         t = b.time(start)
         bar, step = divmod(start // step_ticks, 16)
         bar_i = min(bar, 4)
         if key == 36:
             downbeat_boost = 9 if step == 0 else 0
-            b.hit(t, KICK, (48, 46, 47, 49, 51)[bar_i] + downbeat_boost - (8 if step == 3 else 0))
+            base_k = (48, 46, 47, 49, 51)[bar_i] + downbeat_boost - (8 if step == 3 else 0)
+            b.hit(t, kick2, round(base_k * 0.90), 128)
+            b.hit(t, kick1, round(base_k * 0.28), 128)
         elif key == 39:
             b.hit(t + ms(7 if step == 2 else 4), SNAP, (29, 37, 31, 39)[step // 4] + (bar % 2) * 3, 123)
-            b.hit(t + ms(27 if bar % 2 else 34), clap_slot, 12 if bar % 2 else 8, 177 if step < 8 else 78)
+            b.hit(t + ms(27 if bar % 2 else 34), clap, 12 if bar % 2 else 8, 177 if step < 8 else 78)
             b.air(t + ms(6), 2, 5, [10, 12, 14])
         elif key == 44:
-            b.hit(t + ms(1), PEDAL, 13 + (step == 14) * 3, 88)
+            b.hit(t + ms(1), PEDAL, 14 + (step == 14) * 3, 88)
         elif key == 46:
             loose = step in (4, 12) or (step == 0 and bar in (0, 2, 4)) or (step == 7 and bar == 4)
             strength = (11 if vel < 90 else 19) + (bar % 2) * 2
-            b.hit(t + ms(7 if step % 2 else 0), LIFT if loose else SWISH, strength, 166 if loose else 151)
+            b.hit(
+                t + ms(7 if step % 2 else 0),
+                LIFT if loose else PEDAL,
+                strength if loose else round(strength * 0.92),
+                166 if loose else 151,
+            )
             if loose:
                 b.air(t, 2, 3, [11, 12, 13, 14])
         elif key in (76, 77):
@@ -649,14 +611,7 @@ def build(midi, lumps, base_drums=None):
     piano_notes = tracks.get("Upright in a Hall", [])
     bass_notes = tracks.get("Acoustic Bass Rig", [])
     perc_notes = tracks.get("!Percussion", [])
-
-    # Collect lower octave pitch keys for MALLET and top chord keys for SOUNDBOARD.
-    vibe_pairs = defaultdict(list)
-    for start, _, key, _ in vibe_notes:
-        vibe_pairs[start].append(key)
-    lower = {min(ks) for ks in vibe_pairs.values()}
-    hammers = {k for _, _, k, _ in piano_notes[3::4]}
-    bank = instruments(lumps, base, lower, hammers)
+    bank = instruments(lumps, base)
 
     is_srb2 = len(marks) == 509 and bool(bass_notes) and bass_notes[-1][0] == RESOLUTION
     if is_srb2:
@@ -675,8 +630,7 @@ def build(midi, lumps, base_drums=None):
     if vibe_notes:
         vibes(band, vibe_notes, res_time)
     if perc_notes:
-        ids = drum_ids(lumps, base)
-        percussion(band, perc_notes, ppqn, clap_slot=ids.get("DRCLAP1", 20))
+        percussion(band, perc_notes, ppqn, drum_ids(lumps, base))
     data = band.vgm()
     verify(data, bank, end_sample=end_sample)
     return data, bank

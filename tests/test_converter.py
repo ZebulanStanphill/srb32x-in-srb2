@@ -1342,8 +1342,10 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(vgm, conti.build(midi, lumps, base_drums=base_drums)[0])
         self.assertEqual(gd3(vgm)["track"], "Continue?")
         self.assertEqual(gd3(vgm)["author"], "clairebun")
-        self.assertIn(conti.TREE, bank)
-        self.assertTrue(all(x % 32 == 0 for slot in bank.keys() - base_drums.keys() for x in bank[slot]))
+        extra_slots = bank.keys() - base_drums.keys()
+        self.assertEqual(len(extra_slots), 7)
+        self.assertIn(conti.TREE, extra_slots)
+        self.assertTrue(all(x % 32 == 0 for slot in extra_slots for x in bank[slot]))
 
 
 # P_LoadSidedefs reads text, not textures, from the sidedefs of these
