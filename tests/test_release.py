@@ -40,6 +40,7 @@ def stage_full_release(folder, version="v1.0.0", *, include_special_thumbs=True,
     level_entries = {name: b"PNG" for name in thumbs}
     if include_special_thumbs:
         level_entries[build_release.CHSEL_TRACK] = music_bytes
+        level_entries[build_release.CONTI_TRACK] = music_bytes
     packs = build_release.expected_packs(version)
     write_zip(folder / packs[0], {**level_entries, "Music/O_32GFZ1.ogg": music_bytes})
     write_zip(folder / packs[1], {
@@ -117,6 +118,7 @@ class BuildReleaseTests(unittest.TestCase):
                     **thumbs,
                     "Music/O_32GFZ1.ogg": VORBIS_OGG,
                     build_release.CHSEL_TRACK: VORBIS_OGG,
+                    build_release.CONTI_TRACK: VORBIS_OGG,
                 })
                 write_zip(stage / "CL_SRB32X-Sonic_v1.0.0.pk3", {
                     "SOC/32XSONIC.soc": b"Character\n",
@@ -261,7 +263,7 @@ class PublishReleaseTests(unittest.TestCase):
             ):
                 rc = publish_release.main(["v1.0.0", "--dir", str(folder), "--dry-run"])
             self.assertEqual(rc, 1)
-            self.assertIn("missing 7 required entry", err.getvalue())
+            self.assertIn("missing 8 required entry", err.getvalue())
 
     def test_existing_draft_release_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

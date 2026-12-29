@@ -421,7 +421,7 @@ COPIES = {
 }
 
 
-def audio(lumps, files, *, chsel_midi=None):
+def audio(lumps, files, *, chsel_midi=None, conti_midi=None):
     gme = load_gme()
     drums = drum_bank(lumps)
     effects = [l for l in group(lumps, "DS") if not l.name.startswith("DR")]
@@ -462,4 +462,9 @@ def audio(lumps, files, *, chsel_midi=None):
         vgm, song = render_chsel(gme, lumps, drums, chsel_midi, tempo)
         tracks["VGM_CHSEL"] = vgm
         files["Music/O_32CHSL.ogg"] = song
+    if conti_midi is not None:
+        from .conti import render_conti
+        vgm, song = render_conti(gme, lumps, drums, conti_midi, tempo)
+        tracks["VGM_CONT"] = vgm
+        files["Music/O_32CONT.ogg"] = song
     return tracks

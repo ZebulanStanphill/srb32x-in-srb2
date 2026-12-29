@@ -19,6 +19,7 @@ from build_release import (  # noqa: E402
     CAMPAIGN_THUMBS,
     CHECKSUMS_FILE,
     CHSEL_TRACK,
+    CONTI_TRACK,
     NOTES_FILE,
     SPECIAL_THUMBS,
     check_no_stray_pk3s,
@@ -134,7 +135,8 @@ def verify_staged_release(version, folder, notes_path, *, elemental_only=False, 
         verify_pk3(folder / expected[0], required_entries=("Lua/elemental.lua",))
     else:
         required_entries = (
-            CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS + (CHSEL_TRACK,))
+            CAMPAIGN_THUMBS if allow_missing_thumbnails
+            else (CAMPAIGN_THUMBS + SPECIAL_THUMBS + (CHSEL_TRACK, CONTI_TRACK))
         )
         verify_pk3(
             folder / pack_name(LEVEL_PACK, version),

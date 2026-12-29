@@ -77,6 +77,8 @@ level.sprite = function(mo) return vanilla[mo.sprite] or mo.sprite end
 -- jingle still ends and the level music still resumes as in SRB2.
 local jingles = {_1up="321UP", _shoes="32SHOE", _inv="32INVC", _drown="32DRWN",
     _gover="32OVER", _clear="32ACLR"}
+local last_converted = false
+addHook("MapLoad",function() last_converted = converted() end)
 addHook("MusicChange",function(old,new)
     local name = new:lower()
     if name == "_title" then
@@ -92,6 +94,10 @@ addHook("MusicChange",function(old,new)
         if titlemap and level.which(titlemap) == "title" then
             return "32CHSL"
         end
+    elseif name == "_conti" and conti and gamestate == GS_CONTINUING and last_converted then
+        -- The Continue screen clears level geometry (#lines == 0), so use
+        -- the map's verified converted status from MapLoad.
+        return "32CONT"
     elseif jingles[name] and (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)
     and converted() then
         return jingles[name]

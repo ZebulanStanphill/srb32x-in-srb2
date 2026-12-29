@@ -23,7 +23,7 @@ PURPOSES = {
 # but the looping speed shoes, the act-clear tally (y_inter.c) and the
 # emerald award (campaign.lua). Their entries stop at the end of the track,
 # like SRB2's own jingles, instead of looping in the Sound Test.
-ONCE = {"xtlifemus", "invincmus", "drowningmus", "gameovermus", "intermissionmus", "emeraldmus"}
+ONCE = {"xtlifemus", "invincmus", "drowningmus", "gameovermus", "intermissionmus", "emeraldmus", "continuemus"}
 # The Sound Test page. The pack's Sound Test unlock has no Var, so it opens
 # page 1 (m_menu.c M_SoundTest), where SRB2's own tracks are listed too.
 PAGE = 1
@@ -110,11 +110,11 @@ def bpm(vgm):
     return max((tempo * (1 + i/20000) for i in range(-100, 101)), key=lambda b: keeping(times, b)[2])
 
 
-def titles(info, game, course, special, *, include_chsel=False):
+def titles(info, game, course, special, *, include_chsel=False, include_conti=False):
     """Each track's Sound Test name and the gameinfo key that plays it, if
     any, from DMAPINFO, in Sound Test order: the title song, the optional 32X
     Character Select track, the level songs in campaign order, the special
-    stages' and the gameinfo songs."""
+    stages', the gameinfo songs, and the optional 32X Continue track."""
     named = {}
 
     def name(song, title, key=None):
@@ -133,6 +133,8 @@ def titles(info, game, course, special, *, include_chsel=False):
         name(info[source]["music"], "Special Stage")
     for key, title in PURPOSES.items():
         name(game[key], title, key)
+    if include_conti:
+        name("VGM_CONT", "Continue", "continuemus")
     return named
 
 
@@ -155,8 +157,10 @@ def musicdef(lumps, files, course, special, hidden, tracks=None):
     info, game = metadata(lumps), gameinfo(lumps)
     songs = {lump.name: lump for lump in group(lumps, "68") if lump.name.startswith("VGM_")}
     has_chsel = tracks is not None and "VGM_CHSEL" in tracks
-    named = titles(info, game, course, special, include_chsel=has_chsel)
-    expected_songs = set(songs) | ({"VGM_CHSEL"} if has_chsel else set())
+    has_conti = tracks is not None and "VGM_CONT" in tracks
+    named = titles(info, game, course, special, include_chsel=has_chsel, include_conti=has_conti)
+    extra = ({"VGM_CHSEL"} if has_chsel else set()) | ({"VGM_CONT"} if has_conti else set())
+    expected_songs = set(songs) | extra
     if set(named) != expected_songs:
         raise ValueError(f"tracks without a Sound Test name: {sorted(expected_songs ^ set(named))}")
     locked = {info[source]["music"]: slot for source, slot in hidden.items()}

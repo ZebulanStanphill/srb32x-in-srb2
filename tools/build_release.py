@@ -32,6 +32,7 @@ NOTES_FILE = "RELEASE_NOTES.md"
 CAMPAIGN_THUMBS = tuple(f"Graphics/MAP{SLOTS[name]}P.png" for name in COURSE)
 SPECIAL_THUMBS = tuple(f"Graphics/MAP{SLOTS[name]}P.png" for name in SPECIAL)
 CHSEL_TRACK = "Music/O_32CHSL.ogg"
+CONTI_TRACK = "Music/O_32CONT.ogg"
 
 
 def expected_packs(version, *, elemental_only=False):
@@ -235,7 +236,7 @@ def render_release_notes(version, folder, filenames, *, elemental_only=False, mi
         if missing_thumbnails:
             lines.extend([
                 "> [!WARNING]",
-                "> Built without `--engine`: special-stage level-select thumbnails and 32X Character Select music are omitted.",
+                "> Built without `--engine`: special-stage level-select thumbnails and 32X Character Select and Continue music are omitted.",
                 "",
             ])
     lines.extend([
@@ -263,7 +264,8 @@ def stage_packs(version, stage_root, *, source=None, engine=None, engine_data=No
     ready = Path(stage_root) / "ready"
     ready.mkdir(parents=True, exist_ok=True)
     required_level_entries = (
-        CAMPAIGN_THUMBS if allow_missing_thumbnails else (CAMPAIGN_THUMBS + SPECIAL_THUMBS + (CHSEL_TRACK,))
+        CAMPAIGN_THUMBS if allow_missing_thumbnails
+        else (CAMPAIGN_THUMBS + SPECIAL_THUMBS + (CHSEL_TRACK, CONTI_TRACK))
     )
 
     if elemental_only:

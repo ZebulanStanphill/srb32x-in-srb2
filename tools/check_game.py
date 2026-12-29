@@ -88,6 +88,7 @@ def cases():
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
     yield "chselmusic", [], ["chselmusic loop ", "chselmusic failures = 0"]
+    yield "contimusic", [], ["contimusic x1_pos ", "contimusic failures = 0"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]
     yield "spheres", [(m, 28) for m in SPECIAL], [f"spheres {i} failures = 0" for i in range(1, 7)]
     yield "music", [("X2", 260)], ["loop true jingle true resume true", "music failures = 0"]
@@ -376,11 +377,14 @@ def run(args, name, maps, markers, home, env, log_name):
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind == "lifesound":
         cmd += ["+1upsound", "Sound"]
-    if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "chselmusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
+    if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "chselmusic", "contimusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
                     "jingles", "drown", "drownmusic", "dash", "actorcycles", "deton", "foes", "drop"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
         cmd += ["+wait", "105"]
+    if kind == "contimusic":
+        cmd += ["+usecontinues", "on", "+map", "MAPX1", "+wait", "320", "+x32checkconti",
+                "+map", "MAP01", "+wait", "320", "+x32checkconti", "+quit"]
     if kind == "demos":
         cmd += ["+rollingdemos", "on", "+wait", "5450"]
     if base.endswith("-manual"):
@@ -389,7 +393,7 @@ def run(args, name, maps, markers, home, env, log_name):
         cmd += ["-nomouse"]
     if maps:
         cmd += ["+map", "MAP"+maps[0][0]]
-    elif kind != "chselmusic":
+    elif kind not in ("chselmusic", "contimusic"):
         cmd += ["+quit"]
     log, code = launch(args, log_name, home, files, cmd, env, renderer)
     if kind == "opengl":
