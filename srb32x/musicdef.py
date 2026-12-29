@@ -110,12 +110,13 @@ def bpm(vgm):
     return max((tempo * (1 + i/20000) for i in range(-100, 101)), key=lambda b: keeping(times, b)[2])
 
 
-def titles(info, game, course, special, *, include_chsel=False, include_recat=False, include_conti=False):
+def titles(info, game, course, special, *, include_chsel=False, include_recat=False,
+           include_nitat=False, include_conti=False):
     """Each track's Sound Test name and the gameinfo key that plays it, if
     any, from DMAPINFO, in Sound Test order: the title song, the optional 32X
-    Character Select and Record Attack tracks, the level songs in campaign
-    order, the special stages', the gameinfo songs, and the optional 32X
-    Continue track."""
+    Character Select, Record Attack, and NiGHTS Mode tracks, the level songs
+    in campaign order, the special stages', the gameinfo songs, and the
+    optional 32X Continue track."""
     named = {}
 
     def name(song, title, key=None):
@@ -127,6 +128,8 @@ def titles(info, game, course, special, *, include_chsel=False, include_recat=Fa
         name("VGM_CHSEL", "Character Select")
     if include_recat:
         name("VGM_RECAT", "Record Attack")
+    if include_nitat:
+        name("VGM_NITA", "NiGHTS Mode")
     for source in course:
         fields = info[source]
         # Boss acts change to the zone's song once the boss is beaten.
@@ -161,12 +164,14 @@ def musicdef(lumps, files, course, special, hidden, tracks=None):
     songs = {lump.name: lump for lump in group(lumps, "68") if lump.name.startswith("VGM_")}
     has_chsel = tracks is not None and "VGM_CHSEL" in tracks
     has_recat = tracks is not None and "VGM_RECAT" in tracks
+    has_nitat = tracks is not None and "VGM_NITA" in tracks
     has_conti = tracks is not None and "VGM_CONT" in tracks
     named = titles(info, game, course, special, include_chsel=has_chsel,
-                   include_recat=has_recat, include_conti=has_conti)
+                   include_recat=has_recat, include_nitat=has_nitat, include_conti=has_conti)
     extra = (
         ({"VGM_CHSEL"} if has_chsel else set())
         | ({"VGM_RECAT"} if has_recat else set())
+        | ({"VGM_NITA"} if has_nitat else set())
         | ({"VGM_CONT"} if has_conti else set())
     )
     expected_songs = set(songs) | extra
