@@ -375,7 +375,7 @@ def run(args, name, maps, markers, home, env, log_name):
     if kind == "lifesound":
         cmd += ["+1upsound", "Sound"]
     if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
-                    "jingles", "drown", "drownmusic", "dash", "actorcycles", "deton", "foes"):
+                    "jingles", "drown", "drownmusic", "dash", "actorcycles", "deton", "foes", "drop"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
         cmd += ["+wait", "105"]

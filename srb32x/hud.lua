@@ -715,7 +715,7 @@ addHook("IntermissionThinker",function(failed)
                 i.emeraldy = $+i.momy
             end
             if i.bounces < 1 and i.emeraldy > 74 then
-                S_StartSound(nil,sfx_shldls)
+                S_StartSound(nil,level.sound(sfx_shldls))
                 i.bounces = $+1
                 i.momy = -(i.momy/2)
                 i.emeraldy = 74

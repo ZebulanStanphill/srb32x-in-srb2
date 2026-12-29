@@ -80,6 +80,9 @@ addHook("ThinkFrame",function()
         arrived, drop.ticks = leveltime, k
         check(sec.floorheight == 1248*F and sec.ceilingheight == 1376*F,"arrival height")
         check(not hit or hit.health <= 0,"the turret survived")
+    elseif leveltime == arrived+1 then
+        check(not S_IdPlaying(sfx_fizzle),"turret fizzle sound")
+        check(S_IdPlaying(sfx_x323d),"turret pop sound")
     elseif leveltime == arrived+10 then
         check(sec.floorheight == 1248*F and sec.ceilingheight == 1376*F,"rest height")
         print("32X drop ticks "..drop.ticks.." tics "..(arrived-drop.tic).." failures = "..failures)

@@ -105,8 +105,9 @@ addHook("MobjSpawn",function(mo)
 end,MT_GOTEMERALD)
 
 -- Award the short cartridge jingle on a successful sphere collection.
--- P_GiveEmerald also plays sfx_cgot without an origin, which Lua cannot
--- stop (S_StopSoundByID ignores a nil origin), so it plays along.
+-- P_GiveEmerald also plays sfx_cgot without an origin; because it is
+-- singular, replace it with a silent copy and stop it so only the
+-- cartridge's emerald jingle plays.
 -- A completed save restores its emeralds during the pre-load ticks.
 -- P_GiveEmerald clears stagefailed on success even on a replay with
 -- every emerald already held. Wait until after P_RestoreMusic to play.
@@ -117,6 +118,16 @@ addHook("ThinkFrame", function()
     if awaitingClear and not stagefailed and sphereStage() then
         awaitingClear = false
         S_ChangeMusic("32CHAO", false)
+    end
+end)
+addHook("PostThinkFrame", function()
+    if not sphereStage() or not S_IdPlaying(sfx_cgot) or not sfxinfo[sfx_cgot].singular then return end
+    local mo = consoleplayer and consoleplayer.mo
+    if mo and mo.valid then
+        S_StartSoundAtVolume(mo, sfx_cgot, 0)
+        S_StopSoundByID(mo, sfx_cgot)
+    else
+        S_StartSoundAtVolume(nil, sfx_cgot, 0)
     end
 end)
 

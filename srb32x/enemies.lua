@@ -1227,7 +1227,10 @@ local function contactFrame(mo)
         P_RemoveMobj(mo)
     elseif mo.type == MT_TURRET and mo.state == S_TURRETSHOCK1 then
         -- The cartridge's falling block destroys the turret immediately
-        -- and throws a ring of explosions around the impact.
+        -- and throws a ring of explosions around the impact (p_floor.c:341-
+        -- 354), with only sfx_s3k_3d and no electric fizzle.
+        S_StopSoundByID(mo,mo.info.painsound)
+        S_StartSound(mo,mo.info.deathsound)
         for i=0,7 do
             local a = i*ANGLE_45
             P_SpawnMobjFromMobj(mo,112*cos(a),112*sin(a),0,MT_EXPLODE)

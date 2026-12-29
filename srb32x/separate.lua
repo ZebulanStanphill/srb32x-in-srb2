@@ -100,17 +100,24 @@ end)
 -- its copy started from the same origin, within the same tic. This pass
 -- leaves sounds without origins alone. The character pack handles its
 -- own 1-up cue in sonic.lua.
-local copies = {}
+local copies, initialized = {}, {}
 for name,copy in pairs(sounds) do
     local id = _G["sfx_"..name]
     if id then
-        freeslot("sfx_"..copy)
-        local sfx,info = _G["sfx_"..copy],sfxinfo[id]
-        copies[id] = sfx
-        sfxinfo[sfx].singular = info.singular
-        sfxinfo[sfx].priority = info.priority
-        sfxinfo[sfx].flags = info.flags
-        sfxinfo[sfx].caption = info.caption
+        if not initialized[copy] then
+            freeslot("sfx_"..copy)
+            local sfx,info = _G["sfx_"..copy],sfxinfo[id]
+            sfxinfo[sfx].singular = info.singular
+            sfxinfo[sfx].priority = info.priority
+            sfxinfo[sfx].flags = info.flags
+            sfxinfo[sfx].caption = info.caption
+            initialized[copy] = sfx
+        else
+            local sfx,info = initialized[copy],sfxinfo[id]
+            sfxinfo[sfx].priority = max($,info.priority)
+            sfxinfo[sfx].flags = $|info.flags
+        end
+        copies[id] = initialized[copy]
     end
 end
 -- The sound to start on this map for an SRB2 sound.

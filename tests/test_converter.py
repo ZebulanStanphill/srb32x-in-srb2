@@ -1374,6 +1374,14 @@ class DemoTests(unittest.TestCase):
         table = re.search(rb"^local sounds = \{(.*)\}$", levels["Lua/separate.lua"], re.M).group(1).decode()
         copies = dict(re.findall(r"(\w+)='(\w+)'", table))
         self.assertEqual(copies["spring"], "x32b1")
+        self.assertEqual(copies["splish"], "x326c")
+        self.assertEqual(copies["bkpoof"], "x324e")
+        self.assertEqual(copies["chchng"], "x32b0")
+        self.assertEqual(copies["shldls"], "x32shl")
+        self.assertEqual(copies["s3k43"], "x32elm")
+        self.assertEqual(copies["wdjump"], "x32wnd")
+        self.assertEqual(copies["ngskid"], "x32frc")
+        self.assertEqual(copies["dwnind"], "x32cnt")
         self.assertNotIn("jump", copies)
         for copy in copies.values():
             self.assertIn(f"Sounds/DS{copy.upper()}.wav", levels, copy)
@@ -1967,10 +1975,16 @@ class DemoTests(unittest.TestCase):
         self.check_sound_test(levels)
         self.check_drum_formats(lumps)
         self.check_headroom(files)
-        # Private copies of the effects the scripts start in SRB2's place.
+        # Private copies of the effects the scripts start in SRB2's place,
+        # and level-pack copies of effects 32X Sonic also freeslots.
         self.assertEqual(character["Sounds/DSX32AIR.wav"], levels["Sounds/DSX32A9.wav"])
         self.assertEqual(levels["Sounds/DSX32TUP.wav"], levels["Sounds/DSX32B2.wav"])
-        self.assertEqual(set(COPIES.values()), {"X32AIR", "X32TUP"})
+        for level_copy, char_copy in (("X32SHL", "X3235"), ("X32ELM", "X3243"),
+                                      ("X32WND", "X32WDJ"), ("X32FRC", "X32NGS"),
+                                      ("X32CNT", "X32DWN")):
+            self.assertEqual(levels[f"Sounds/DS{level_copy}.wav"], character[f"Sounds/DS{char_copy}.wav"])
+        self.assertEqual(set(COPIES.values()),
+                         {"X32AIR", "X32TUP", "X32SHL", "X32ELM", "X32WND", "X32FRC", "X32CNT"})
         self.assertNotIn("ExtraLifeTics", levels["SOC/32X.soc"].decode())
         for song in songs:
             self.assertTrue(song.startswith(b"OggS"))
@@ -2059,7 +2073,8 @@ class DemoTests(unittest.TestCase):
         # Every effect and track is private, including the 1-up.
         self.assertEqual([k for k in files if k.startswith("Sounds/") and not k.startswith("Sounds/DSX32")], [])
         self.assertEqual([k for k in files if k.startswith("Music/") and not k.startswith("Music/O_32")], [])
-        for event in ("SPRING", "SPRONG", "ITEMUP", "POP", "STRPST", "DMPAIN", "TOKEN", "S3K33"):
+        for event in ("SPRING", "SPRONG", "ITEMUP", "POP", "STRPST", "DMPAIN", "TOKEN",
+                      "S3K33", "SPLISH", "BKPOOF", "CHCHNG"):
             self.assertNotIn(f"Sounds/DS{event}.wav", files)
         for event in ("JUMP", "SPIN", "SPNDSH", "SKID", "GASP", "THOK", "ZOOM", "DROWN",
                       "NGSKID", "WDJUMP", "DWNIND", "SHLDLS", "S3K4A", "S3K43"):

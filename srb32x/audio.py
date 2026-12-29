@@ -28,9 +28,19 @@ EFFECTS = {
 CHARACTER_EFFECTS = {"S3K35", "S3K36", "S3K38", "S3K3B", "S3K3C", "S3K43", "S3K4A", "S3K62",
                      "S3KAB", "S3KB6", "S3KB9", "THOK", "NGSKID", "WDJUMP", "DWNIND"}
 # The cartridge's effects for SRB2 events of another name: its springs,
-# popped robots and monitors, starposts, ring pickups and boss hits.
+# popped robots and monitors, starposts, ring pickups, boss hits, water
+# entry/exit splashes (p_mobj.c:936), Armageddon bursts (p_inter.c:628),
+# and cha-ching cues (in_main.c:305, st_inter.c:232, 245).
 EVENTS = {"SPRING": "S3KB1", "SPRONG": "S3KB1", "POP": "S3K3D", "STRPST": "S3K63",
-          "ITEMUP": "S3K33", "DMPAIN": "S3K6E"}
+          "ITEMUP": "S3K33", "DMPAIN": "S3K6E", "SPLISH": "S3K6C", "BKPOOF": "S3K4E",
+          "CHCHNG": "S3KB0"}
+# Level-pack events backed by private COPIES so the two packs never share a
+# freeslot: shield loss and the failed emerald bounce (p_inter.c:662,
+# in_main.c:262), Elemental stomp (p_user.c:1593), Whirlwind jump
+# (p_user.c:1574), Force stop (p_user.c:1580), and drowning countdown
+# (p_user.c:1736).
+LEVEL_EVENTS = {"SHLDLS": "X32SHL", "S3K43": "X32ELM", "WDJUMP": "X32WND",
+                "NGSKID": "X32FRC", "DWNIND": "X32CNT"}
 
 
 def private_effect(name):
@@ -40,13 +50,14 @@ def private_effect(name):
 
 def sounds(lumps):
     """SRB2 sound to the private cartridge effect played in its place on the
-    converted maps: every effect SRB2 also names, and the EVENTS."""
+    converted maps: every effect SRB2 also names, EVENTS, and LEVEL_EVENTS."""
     names = {l.name.replace("S3K_", "S3K").removeprefix("DS") for l in group(lumps, "DS")
              if not l.name.startswith("DR")}
     # The old pack also kept effects 33 and 6E under their own names.
     table = {n.lower(): private_effect(n) for n in names
-             if n not in CHARACTER_EFFECTS and n not in ("S3KB1", "S3K3D", "S3K63")}
+             if n not in CHARACTER_EFFECTS and n not in ("S3KB1", "S3K3D", "S3K63", "S3K4E", "S3KB0")}
     table.update((event.lower(), private_effect(source)) for event, source in EVENTS.items())
+    table.update((event.lower(), copy.lower()) for event, copy in LEVEL_EVENTS.items())
     return dict(sorted(table.items()))
 
 
@@ -394,13 +405,19 @@ def song_layout(data, drums, name):
     return total, loop
 
 
-# Private copies of cartridge effects that SRB2 starts without an origin,
-# which Lua cannot stop or redirect. The scripts start these instead.
+# Private copies of cartridge effects so the two packs never share a
+# freeslot, and for effects SRB2 starts without an origin.
 COPIES = {
     # 32X Sonic's air warning (p_user.c:1762-1766), player.lua
     "S3K_A9": "X32AIR",
     # The special-stage time-up (st_main.c:495-498), campaign.lua
     "S3K_B2": "X32TUP",
+    # Level-pack copies of effects 32X Sonic also freeslots in player.lua.
+    "S3K_35": "X32SHL",
+    "S3K_43": "X32ELM",
+    "DSWDJUMP": "X32WND",
+    "DSNGSKID": "X32FRC",
+    "DSDWNIND": "X32CNT",
 }
 
 

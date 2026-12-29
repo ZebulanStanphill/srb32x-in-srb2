@@ -49,9 +49,12 @@ addHook("ThinkFrame",function()
         end
         check(p.spheres == quotas[stage],"last pickup")
         if stage == 6 then token = 2 end
+    elseif t == 16 then
+        check(not S_IdPlaying(sfx_cgot),"vanilla emerald sound")
     elseif t == 19 then
         check(p.exiting and emeralds == (1<<stage)-1,"emerald award")
         check(S_MusicName():upper() == "32CHAO","jingle")
+        check(not S_IdPlaying(sfx_cgot),"vanilla emerald sound lingered")
         if stage == 6 then check(not token,"seventh stage") end
         for mo in mobjs.iterate() do
             if mo.type == MT_GOTEMERALD then check(mo.flags2 & MF2_DONTDRAW,"orbit") end

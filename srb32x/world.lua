@@ -591,8 +591,41 @@ addHook("MusicChange",function(old,new,flags,loop)
     return new,flags,loop,(leveltime-start)*1000/TICRATE
 end)
 
+-- The air warning with 25, 20, and 15 seconds left is sfx_s3k_a9 on the
+-- cartridge (p_user.c:1762-1766) and sfx_wtrdng in SRB2 (p_user.c:3097-
+-- 3101). Hold a non-32X Sonic player's air one tic lower while
+-- P_PlayerThink checks it so SRB2 skips its originless sound, then
+-- restore the count and ring the cartridge sound. 32X Sonic handles his
+-- own air warning in player.lua on every map.
+local airWarnings = {[25*TICRATE+1]=true,[20*TICRATE+1]=true,[15*TICRATE+1]=true}
+local heldAir = {}
+addHook("PreThinkFrame",function()
+    if not campaign() then return end
+    local hasSonic = rawget(_G,"x32sonic")
+    for p in players.iterate do
+        local mo, air = p.mo, p.powers[pw_underwater]
+        if airWarnings[air] and mo and mo.valid
+        and not (hasSonic and mo.skin == "sonic32x") then
+            heldAir[#p] = air
+            p.powers[pw_underwater] = air-1
+        end
+    end
+end)
+addHook("PlayerThink",function(p)
+    local air = heldAir[#p]
+    if not air then return end
+    heldAir[#p] = nil
+    local now = p.powers[pw_underwater]
+    if now == air-2 then
+        p.powers[pw_underwater] = air-1
+        if not p.bot then S_StartSound(nil,level.sound(sfx_s3ka9),p) end
+    elseif now == air-1 then
+        p.powers[pw_underwater] = air
+    end
+end)
+
 addHook("MapLoad",function()
-    drownStart = {}
+    drownStart,heldAir = {},{}
     titleDraw,titleStart,syncFlash = false,0,false
     if gamemap != titlemap then titleSong = nil end
 end)
