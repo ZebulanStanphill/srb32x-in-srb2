@@ -256,14 +256,43 @@ def instruments(lumps, drums):
     return bank
 
 
-# YM2612 patches (Algorithm 4 — dynamically shaped at 60 Hz VBlank rate).
+# YM2612 patches (Algorithm 4 — fast attack transients shaped at audio rate by
+# YM2612 hardware ADSR D1R/SL/D2R, with slow phrasing updated at 60 Hz VBlank).
 # Sonic-style rubbery Genesis FM slap/synth-funk bass (MUL 3->2 slap + MUL 2->1 sub).
-BASS = (4, 5, op(3, 0, 31, 10), op(2, 0, 31, 10, 1), op(2, 0, 31, 10), op(1, 0, 31, 9))
-VIBE = (4, 2, op(1, 0, 30), op(1, 0, 27, 7), op(6, 0, 31), op(2, 0, 29, 7, 1))
-WALL = (4, 2, op(2, 0), op(1, 0, 23, 5), op(6, 0), op(2, 0, 24, 5, 5))
-SILK = (4, 5, op(1, 0, 21, 4), op(1, 0, 20, 3), op(2, 0, 22, 4, 1), op(2, 0, 20, 3, 2))
-TINES = (4, 4, op(1, 0), op(1, 0, 26, 5), op(5, 0, dt=1), op(1, 0, 29, 5, 2))
-INNER = (4, 4, op(1, 0), op(1, 0, 28, 5), op(3, 0), op(1, 0, 27, 5))
+BASS = (
+    4,
+    5,
+    op(3, 0, 31, 10, 0, 14, 5, 2),
+    op(2, 0, 31, 10, 1, 11, 3, 1),
+    op(2, 0, 31, 10, 0, 15, 4, 2),
+    op(1, 0, 31, 9),
+)
+VIBE = (
+    4,
+    2,
+    op(1, 0, 30, 6, 0, 14, 5, 1),
+    op(1, 0, 27, 6, 0, 4, 1, 1),
+    op(6, 0, 31, 6, 0, 16, 6, 2),
+    op(2, 0, 29, 6, 1, 5, 2, 1),
+)
+WALL = (4, 2, op(2, 0, 31, 5), op(1, 0, 23, 5), op(6, 0, 31, 5), op(2, 0, 24, 5, 5))
+SILK = (4, 3, op(1, 0, 21, 4), op(1, 0, 20, 3), op(1, 0, 22, 4, 1), op(2, 0, 20, 3, 2))
+TINES = (
+    4,
+    4,
+    op(1, 0, 31, 5, 0, 12, 5, 1),
+    op(1, 0, 26, 5),
+    op(5, 0, 31, 5, 1, 15, 6, 2),
+    op(1, 0, 29, 5, 2, 6, 2, 1),
+)
+INNER = (
+    4,
+    4,
+    op(1, 0, 31, 5, 0, 13, 5, 1),
+    op(1, 0, 28, 5),
+    op(3, 0, 31, 5, 0, 13, 5, 1),
+    op(1, 0, 27, 5),
+)
 
 
 class Band:
@@ -304,7 +333,7 @@ class Band:
         if t >= off or t < self.free_at[lane]:
             return
         assert lane in (0, 1, 3, 4, 5, 6, 8)
-        self.free_at[lane] = off
+        self.free_at[lane] = off + FRAME
         chip = self.chip
         pair = lane - 6 if lane >= 6 else 0
         ch = 2 if lane >= 6 else lane
@@ -377,24 +406,21 @@ class Band:
 
 def bass_envelope(velocity, step, bar, last, lift, a, left):
     key_hit = step == 0 or last
-    cents = (26 + velocity - 98) * exp(-a / 0.014) - 4 * exp(-a / 0.065)
+    cents = (24 + velocity - 98) * exp(-a / 0.022) - 4 * exp(-a / 0.065)
     if step in (4, 12):
-        cents += 42 * exp(-left / 0.018)
-    punch = -2.4 * exp(-a / 0.080) if key_hit else 0.0
-    slap = exp(-a / 0.068)
-    sub_snap = exp(-a / 0.055)
+        cents += 36 * exp(-left / 0.024)
+    punch = -1.6 * exp(-a / 0.095) if key_hit else 0.0
     if last:
-        amp = 10.0 * log2(1 + 1.45 * a) + 35 * max(0, 0.48 - left) / 0.48 + punch
+        amp = 9.0 * log2(1 + 1.45 * a) + 32 * max(0, 0.50 - left) / 0.50 + punch
         cents += 3.5 * sin(2 * pi * 4.3 * a)
-        c1_decay = min(14.0, 22.0 * a)
     else:
-        amp = 20 * a + 14 * max(0, 1 - left / 0.036) ** 2 + punch
-        c1_decay = min(10.0, 34.0 * a)
+        amp = 16 * a + punch
+    # Modulator slap transients decay smoothly in hardware (D1R/SL); keep TL steady.
     return cents, (
-        40 - (22 if key_hit else 19) * slap,
-        10.5 + lift + amp + c1_decay,
-        42 - (18 if key_hit else 15) * sub_snap,
-        4.2 + lift + amp,
+        19 if key_hit else 22,
+        11.2 + lift + amp,
+        24 if key_hit else 27,
+        4.4 + lift + amp,
     )
 
 
@@ -406,36 +432,36 @@ def bass(b, notes, ppqn):
         bar, step = start // bar_ticks, (start % bar_ticks) // step_ticks
         last = n == len(notes) - 1 and start == res_tick
         t = b.time(start) + ms(4 if step % 2 else 0)
-        off = (
-            min(b.time(stop) + ms(44), b.time(notes[n + 1][0]) - ms(16))
-            if n + 1 < len(notes)
-            else b.end - ms(95)
-        )
+        if n + 1 < len(notes):
+            next_step = (notes[n + 1][0] % bar_ticks) // step_ticks
+            next_t = snap60(b.time(notes[n + 1][0]) + ms(4 if next_step % 2 else 0))
+            off = min(b.time(stop) + ms(36), next_t - FRAME)
+        else:
+            off = b.end - ms(95)
         lift = (110 - velocity) * 0.22 + (1 if step == 9 else 0) - (1.0 if step == 0 else 0.0)
         b.note(0, t, off, key, partial(bass_envelope, velocity, step, bar, last, lift))
 
 
-def piano_envelope(finger, velocity, chord, final, lane, a, left):
-    # Lush stereo concert-hall Rhodes/piano body and long sustain in pure FM.
-    cents = (-6.0, 2.8, -2.4, 6.0)[finger] + 6.0 * exp(-a / 0.035)
+def piano_envelope(finger, velocity, chord, final, lane, key, a, left):
+    # Lush stereo concert-hall Rhodes/piano body; hammer bite decays in YM2612 hardware ADSR.
+    cents = (-6.0, 2.8, -2.4, 6.0)[finger] + 5.0 * exp(-a / 0.040)
     cents += 3.0 * sin(2 * pi * (1.65 + finger * 0.20) * a)
-    strike_pop = (-3.4 if final else -2.8) * exp(-a / 0.095)
-    amp = (102 - velocity) * 0.14 - 0.55 * chord + 4.3 * log2(1 + 1.55 * a) + strike_pop
+    strike_pop = (-2.0 if final else -1.6) * exp(-a / 0.110)
+    amp = (102 - velocity) * 0.14 - 0.55 * chord + 4.0 * log2(1 + 1.55 * a) + strike_pop
     amp += (
-        24 * max(0, 1 - left / 0.80) ** 2 + max(0, a - 1.20) * 5.4
+        24 * max(0, 1 - left / 0.80) ** 2 + max(0, a - 1.20) * 5.2
         if final
-        else 12 * max(0, 1 - left / 0.14)
+        else 8 * max(0, 1 - left / 0.16)
     )
-    edge = exp(-a / 0.165)
-    bite = exp(-a / 0.050)
-    warm = -2.4 if final else -1.8
+    warm = -2.2 if final else -1.6
+    high_scale = max(0, key - 64)
     if lane >= 6:
-        return cents, (46 - 16 * edge - 7 * bite, 14.6 + warm + amp)
+        return cents, (26.0 + high_scale * 0.25, 14.4 + warm + amp)
     return cents, (
-        42 - 15 * edge - 8 * bite,
-        13.6 + warm + amp,
-        45 - 18 * edge - 8 * bite,
-        15.2 + warm + amp + 3.2 * (1 - edge),
+        25.0 + high_scale * 0.25,
+        13.5 + warm + amp,
+        29.0 + high_scale * 0.55,
+        14.8 + warm + amp,
     )
 
 
@@ -448,9 +474,9 @@ def piano(b, notes):
         off = (
             b.end - ms(105)
             if j + 4 >= len(notes)
-            else min(b.time(stop) + ms(32), b.time(notes[j + 4][0]) - ms(52))
+            else min(b.time(stop) + ms(32), snap60(b.time(notes[j + 4][0])) - ms(52))
         )
-        b.note(lane, b.time(start), off, key, partial(piano_envelope, finger, velocity, chord, final, lane))
+        b.note(lane, b.time(start), off, key, partial(piano_envelope, finger, velocity, chord, final, lane, key))
         if finger in (1, 3):
             b.air(b.time(start) + ms(14), 1, key + 0.06, [10, 11, 12, 13, 14])
 
@@ -458,23 +484,27 @@ def piano(b, notes):
 def vibes_envelope(bar, k, phase, lift, final, key, a, left):
     key_hit = k == 0
     bloom = sin(2 * pi * (4.9 + 0.11 * bar) * a + phase)
-    cents = (13 + bar * 2 if key_hit else 10 + bar) * exp(-a / 0.014) + (1 - exp(-a / 0.068)) * 8.2 * bloom
-    pop = -2.3 * exp(-a / 0.072) if key_hit else 0.0
-    amp = lift + pop + 7.1 * log2(1 + 3.5 * a) + 2.4 * bloom * (1 - exp(-a / 0.10))
-    amp += 17 * max(0, 1 - left / 0.68) if final else 16 * max(0, 1 - left / 0.036) ** 2
+    cents = (12 + bar * 2 if key_hit else 9 + bar) * exp(-a / 0.024) + (1 - exp(-a / 0.075)) * 7.8 * bloom
+    pop = -1.6 * exp(-a / 0.090) if key_hit else 0.0
+    amp = lift + pop + 5.8 * log2(1 + 3.0 * a) + 1.8 * bloom * (1 - exp(-a / 0.12))
+    if final:
+        amp += 17 * max(0, 1 - left / 0.68)
+    # Mallet ping decays smoothly in YM2612 hardware ADSR (D1R/SL) with zero TL stepping.
+    m1 = (25.0 if key_hit else 29.0) + max(0, key - 68) * 0.20
+    m2 = (30.0 if key_hit else 34.0) + lift + max(0, key - 66) * 0.65
     return cents, (
-        43 - (19 if key_hit else 15) * exp(-a / 0.068),
+        m1,
         6.8 + amp,
-        51 - (24 if key_hit else 20) * exp(-a / 0.040) + lift + max(0, key - 68) * 0.56,
+        m2,
         5.5 + amp + max(0, key - 67) * 0.35,
     )
 
 
 def vibes_wall(lift, phase, a, left):
     # Rich stereo hall FM reflection carrying the vibraphone's wet ambience.
-    amp = lift * 0.55 + 6.6 * log2(1 + 3.8 * a) + 10 * max(0, 1 - left / 0.055)
+    amp = lift * 0.55 + 6.4 * log2(1 + 3.6 * a)
     cents = -6.8 + 4.4 * sin(2 * pi * 3.5 * a + phase)
-    return cents, (41, 13.8 + amp, 48, 12.8 + amp)
+    return cents, (42, 13.8 + amp, 50, 12.8 + amp)
 
 
 def silk_bloom(a, left):
@@ -483,12 +513,12 @@ def silk_bloom(a, left):
     frac = min(1.0, a / max(0.01, dur))
     move = sin(pi * frac)
     shimmer = sin(2 * pi * 4.9 * a) * (1.0 - exp(-max(0.0, a - 0.12) / 0.25))
-    cents = 4.0 - 14.0 * exp(-a / 0.055) + 6.0 * shimmer
+    cents = 4.0 - 12.0 * exp(-a / 0.065) + 5.5 * shimmer
     fade_tail = max(0.0, frac - 0.42) * 20.0
-    m1 = 30.0 - 5.5 * move + fade_tail * 0.35
-    m2 = 34.0 - 4.5 * move + fade_tail * 0.35
-    a1 = 21.5 - 6.0 * move + fade_tail
-    a2 = 23.5 - 5.5 * move + fade_tail
+    m1 = 33.0 - 4.0 * move + fade_tail * 0.35
+    m2 = 40.0 - 3.0 * move + fade_tail * 0.35
+    a1 = 20.5 - 5.5 * move + fade_tail
+    a2 = 22.5 - 5.0 * move + fade_tail
     return cents, (m1, a1, m2, a2)
 
 
@@ -497,6 +527,13 @@ def vibes(b, notes, res_time):
     for start, stop, key, _ in notes:
         pairs[start].append((key, stop))
     times = sorted(pairs)
+    vibe_k_ms = (0, 5, 4, 7, 2, 5, 6, 5, 2)
+    onsets = [b.time(st) + ms(vibe_k_ms[idx % 9]) for idx, st in enumerate(times)]
+    wall_onsets = [
+        snap60(onsets[idx] + ms(64 + min(idx // 9, 4) * 2))
+        for idx in range(len(times) - 1)
+    ]
+    silk_start = snap60(res_time + ms(42))
     for n, start in enumerate(times):
         grp = sorted(pairs[start])
         key, stop = grp[0]
@@ -504,7 +541,8 @@ def vibes(b, notes, res_time):
         bar, k = divmod(n, 9)
         bar_clamped = min(bar, 4)
         final = n == len(times) - 1
-        t = b.time(start) + ms((0, 5, 4, 7, 2, 5, 6, 5, 2)[k])
+        t = onsets[n]
+        next_t = snap60(onsets[n + 1]) if not final else b.end
         gap = b.time(times[n + 1]) - t if not final else ms(2350)
         count = b.time(stop) - t
         lift = (1, 2, 1, 3, 1, 0, 2, 2, -0.5)[k] + (0.5, 0.65, 0, -0.4, -0.8)[bar_clamped]
@@ -513,19 +551,22 @@ def vibes(b, notes, res_time):
         hold = min(gap - ms(12), round(count * 1.20) + ms(72))
         if final:
             hold = min(ms(2100), b.end - t - ms(95))
+            off = t + hold
+        else:
+            off = min(t + hold, next_t - FRAME)
         phase = n * 1.23
 
-        b.note(1, t, t + hold, key, partial(vibes_envelope, bar_clamped, k, phase, lift, final, key))
+        b.note(1, t, off, key, partial(vibes_envelope, bar_clamped, k, phase, lift, final, key))
         right = bar % 2 == 0
         b.hit(t + ms(10), TAP, round((17 if k == 0 else 12) - lift * 0.8), 44 if right else 212)
 
         if not final:
             delay = ms(64 + bar_clamped * 2)
-            wall_end = min(t + delay + min(hold + ms(78), gap - ms(14)), res_time + ms(18))
+            next_wall = wall_onsets[n + 1] if n + 1 < len(wall_onsets) else silk_start
+            wall_end = min(t + delay + min(hold + ms(78), gap - ms(14)), res_time + ms(18), next_wall - FRAME)
             if wall_end > t + delay + ms(30):
                 b.note(5, t + delay, wall_end, key, partial(vibes_wall, lift, phase), R if right else L)
         else:
-            silk_start = res_time + ms(42)
             b.note(5, silk_start, b.end - ms(105), 81, silk_bloom, pan=C, patch=SILK)
 
         if k in (0, 4, 5, 8) or final:
@@ -595,11 +636,22 @@ def verify(data, bank, end_sample=END):
     if struct.unpack_from("<I", data, 8)[0] != 0x160:
         raise ValueError("VGM_CONT is not VGM 1.60")
     allowed_ops = {0x50, 0x52, 0x53, 0x62, 0x95, 0x66}
-    for _, opcode, ticks in audio.commands(data):
+    frame_offs, frame_tick = set(), 0
+    for pos, opcode, ticks in audio.commands(data):
         if opcode not in allowed_ops:
             raise ValueError(f"non-60Hz or unsupported VGM opcode 0x{opcode:02x} at {ticks}")
         if ticks % FRAME != 0:
             raise ValueError(f"off-VBlank event at sample {ticks}")
+        if ticks != frame_tick:
+            frame_offs.clear()
+            frame_tick = ticks
+        if opcode == 0x52 and data[pos + 1] == 0x28:
+            val = data[pos + 2]
+            ch = (val & 7) if (val & 7) < 3 else (val & 7) - 1
+            if (val >> 4) == 0:
+                frame_offs.add(ch)
+            elif ticks > 0 and ch in frame_offs:
+                raise ValueError(f"same-frame key-off and key-on on FM{ch + 1} at sample {ticks}")
     gd3 = 20 + struct.unpack_from("<I", data, 20)[0]
     fields = data[gd3 + 12 :].decode("utf-16-le").split("\0")
     if (fields[0], fields[6]) != ("Continue?", "clairebun"):
