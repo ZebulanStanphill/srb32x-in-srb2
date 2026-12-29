@@ -111,10 +111,11 @@ def op(multiple, level, attack=31, release=6, dt=0, decay=0, sustain=0, fade=0):
 
 # YM2612 patch format: (alg, fb, op1, op2, op3, op4).
 
-# Deep, punchy 90s house bass: rich fundamental weight + crisp octave snap.
+# Sonic-style rubbery Genesis slap/synth-funk bass: punchy MUL 3->2 slap bite
+# over a fat, bouncy MUL 2->1 low-end fundamental.
 BASS = (4, 5,
-        op(3, 22, 31, 10), op(2, 11, 31, 10),
-        op(2, 34, 31, 10), op(1, 8, 31, 9))
+        op(3, 18, 31, 10), op(2, 10, 31, 10, 1),
+        op(2, 24, 31, 10), op(1, 8, 31, 9))
 
 # Luminous DX7 crystal celesta bell: singing body + bright tine + RR=4 air.
 GLASS = (4, 3,
@@ -735,12 +736,13 @@ class Chip:
             amp += 20.5 + 1.55 * t
         elif v in ("bass", "ghost"):
             inst = BASS
-            snap = exp(-t / 6.5)
+            snap = exp(-t / 4.6)
+            sub_snap = exp(-t / 3.8)
             dt += 1.2 * shimmer
-            m1 = 11 * (1 - snap) + (5 if v == "ghost" else 0)
-            m2 = 8 * (1 - snap)
-            a1 = amp + min(10, t * .46)
-            a2 = amp + min(3, t * .17)
+            m1 = 19 * (1 - snap) + (6 if v == "ghost" else 0)
+            m2 = 16 * (1 - sub_snap) + (4 if v == "ghost" else 0)
+            a1 = amp + min(12, t * .58)
+            a2 = amp + min(3.5, t * .17)
             deltas = (m1, a1, m2, a2)
         elif v in ("glass", "answer"):
             inst = GLASS
