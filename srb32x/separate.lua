@@ -94,6 +94,12 @@ addHook("MusicChange",function(old,new)
         if titlemap and level.which(titlemap) == "title" then
             return "32CHSL"
         end
+    elseif name == "_recat" and recat then
+        -- Record Attack uses the 32X remix whenever this pack owns the
+        -- campaign title screen and was built with SRB2's music.pk3.
+        if titlemap and level.which(titlemap) == "title" then
+            return "32RECA"
+        end
     elseif name == "_conti" and conti and gamestate == GS_CONTINUING and last_converted then
         -- The Continue screen clears level geometry (#lines == 0), so use
         -- the map's verified converted status from MapLoad.

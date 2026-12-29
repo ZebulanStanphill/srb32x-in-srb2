@@ -421,7 +421,7 @@ COPIES = {
 }
 
 
-def audio(lumps, files, *, chsel_midi=None, conti_midi=None):
+def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None):
     gme = load_gme()
     drums = drum_bank(lumps)
     effects = [l for l in group(lumps, "DS") if not l.name.startswith("DR")]
@@ -467,4 +467,9 @@ def audio(lumps, files, *, chsel_midi=None, conti_midi=None):
         vgm, song = render_conti(gme, lumps, drums, conti_midi, tempo)
         tracks["VGM_CONT"] = vgm
         files["Music/O_32CONT.ogg"] = song
+    if recat_midi is not None:
+        from .recat import render_recat
+        vgm, song = render_recat(gme, lumps, drums, recat_midi, tempo)
+        tracks["VGM_RECAT"] = vgm
+        files["Music/O_32RECA.ogg"] = song
     return tracks

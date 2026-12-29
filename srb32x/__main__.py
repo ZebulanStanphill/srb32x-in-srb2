@@ -8,7 +8,7 @@ import sys
 import tempfile
 import zipfile
 
-from . import art, chsel, conti, thumbnails
+from . import art, chsel, conti, recat, thumbnails
 from .audio import audio, check_tools, music_id, sounds
 from .credits import cards
 from .demo import replays
@@ -222,7 +222,7 @@ def map_script(layouts):
     return ("local layouts = {\n" + "\n".join(rows) + "\n}\n").encode() + (HERE/"maps.lua").read_bytes()
 
 
-def build(lumps, *, palette_sky=True, chsel_midi=None, conti_midi=None):
+def build(lumps, *, palette_sky=True, chsel_midi=None, conti_midi=None, recat_midi=None):
     stages = maps(lumps)
     info = metadata(lumps)
     if set(stages) != SLOTS.keys() or info.keys() != SLOTS.keys():
@@ -301,7 +301,7 @@ def build(lumps, *, palette_sky=True, chsel_midi=None, conti_midi=None):
     files.update(replays(lookup, files, SLOTS))
     art.interface(lookup, files, palette, SLOTS)
     build_skies(lookup, palette, files, stages, info, SLOTS, palette_sky=palette_sky)
-    tracks = audio(lumps, files, chsel_midi=chsel_midi, conti_midi=conti_midi)
+    tracks = audio(lumps, files, chsel_midi=chsel_midi, conti_midi=conti_midi, recat_midi=recat_midi)
     # Castle Eggman 1, reached only with six emeralds, keeps its song
     # hidden in the Sound Test until it is beaten.
     files["MUSICDEF"] = musicdef(lumps, files, COURSE, SPECIAL, {"MAP10": SLOTS["MAP10"]}, tracks)
@@ -314,7 +314,11 @@ def build(lumps, *, palette_sky=True, chsel_midi=None, conti_midi=None):
     effects = "local sounds = {" + ",".join(f"{k}={v!r}" for k, v in copies.items()) + "}\n"
     chsel_flag = f"local chsel = {'true' if 'Music/O_32CHSL.ogg' in files else 'false'}\n"
     conti_flag = f"local conti = {'true' if 'Music/O_32CONT.ogg' in files else 'false'}\n"
-    files["Lua/separate.lua"] = (shared + effects + chsel_flag + conti_flag).encode() + (HERE/"separate.lua").read_bytes()
+    recat_flag = f"local recat = {'true' if 'Music/O_32RECA.ogg' in files else 'false'}\n"
+    files["Lua/separate.lua"] = (
+        (shared + effects + chsel_flag + conti_flag + recat_flag).encode()
+        + (HERE/"separate.lua").read_bytes()
+    )
     character = split(files, graphics, copies.values())
     return files, character, warnings
 
@@ -409,7 +413,7 @@ def main():
     parser.add_argument("--no-palette-sky", action="store_true",
                         help="leave PalettePostprocess free for other add-ons and use dithered skies in palette mode")
     parser.add_argument("--engine", type=Path,
-                        help="SRB2 2.2.15 executable to photograph special stages and read music.pk3 for 32X Character Select and Continue music")
+                        help="SRB2 2.2.15 executable to photograph special stages and read music.pk3 for 32X Character Select, Record Attack, and Continue music")
     parser.add_argument("--engine-data", type=Path,
                         help="directory with srb2.pk3 and music.pk3 (default: the executable's, or Resources in a macOS app)")
     parser.add_argument("--inspect", action="store_true", help="list maps without writing files")
@@ -448,8 +452,10 @@ def main():
         check_tools()
         chsel_midi = chsel.load_midi(args.engine_data) if args.engine_data else None
         conti_midi = conti.load_midi(args.engine_data) if args.engine_data else None
+        recat_midi = recat.load_midi(args.engine_data) if args.engine_data else None
         files, character, warnings = build(lumps, palette_sky=not args.no_palette_sky,
-                                           chsel_midi=chsel_midi, conti_midi=conti_midi)
+                                           chsel_midi=chsel_midi, conti_midi=conti_midi,
+                                           recat_midi=recat_midi)
         if args.engine:
             # The ROM has no special-stage pictures. Photograph a draft of
             # the level pack with stock Sonic.

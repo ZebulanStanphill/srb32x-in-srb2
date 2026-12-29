@@ -89,7 +89,7 @@ To build all three packs, you’ll need a local copy of the **v0.2a demo** (ZIP,
 python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2
 ```
 
-Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The converter runs SRB2 offscreen with temporary settings to capture the six special-stage thumbnails and reads `music.pk3` to generate the 32X Character Select and Continue tracks. Omit `--engine` to build without those thumbnails and without those two tracks (or pass `--engine-data` on its own to include the Character Select and Continue tracks without capturing thumbnails).
+Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The converter runs SRB2 offscreen with temporary settings to capture the six special-stage thumbnails and reads `music.pk3` to generate the 32X Character Select, Record Attack, and Continue tracks. Omit `--engine` to build without those thumbnails and without those three tracks (or pass `--engine-data` on its own to include the Character Select, Record Attack, and Continue tracks without capturing thumbnails).
 
 <details>
 <summary>Build options and troubleshooting</summary>

@@ -725,13 +725,15 @@ def run_records(args, log_name, home, env, loaded):
         ("locked", ["records locked map ", "records locked failures = 0"]),
         ("unlock", ["records unlock map MAPX1 ", "records unlock map MAPX3 ",
                     "records unlock map MAPX4 ", "records unlock failures = 0"]),
+        ("music", ["records music loop ", "records music failures = 0"]),
         ("sonic32x", ["records sonic32x map MAPX1 sonic32x attacking true", "records sonic32x failures = 0"]),
         ("sonic", ["records sonic map MAPX1 sonic attacking true", "records sonic failures = 0"]),
     ):
         script = home / f"records-{phase}.lua"
         script.write_text(f'local phase = "{phase}"\n' + (ROOT/"tests"/"recordattack.lua").read_text())
+        options = ["+tutorialprompt", "off"] + ([] if phase == "music" else ["-nosound"])
         log, code = launch(args, f"{log_name}-{phase}", home, [*loaded, script],
-                           ["+tutorialprompt", "off", "-nosound"], env)
+                           options, env)
         errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]
         if errors:
             break

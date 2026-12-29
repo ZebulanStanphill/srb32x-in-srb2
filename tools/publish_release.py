@@ -21,6 +21,7 @@ from build_release import (  # noqa: E402
     CHSEL_TRACK,
     CONTI_TRACK,
     NOTES_FILE,
+    RECAT_TRACK,
     SPECIAL_THUMBS,
     check_no_stray_pk3s,
     expected_packs,
@@ -136,7 +137,7 @@ def verify_staged_release(version, folder, notes_path, *, elemental_only=False, 
     else:
         required_entries = (
             CAMPAIGN_THUMBS if allow_missing_thumbnails
-            else (CAMPAIGN_THUMBS + SPECIAL_THUMBS + (CHSEL_TRACK, CONTI_TRACK))
+            else (CAMPAIGN_THUMBS + SPECIAL_THUMBS + (CHSEL_TRACK, CONTI_TRACK, RECAT_TRACK))
         )
         verify_pk3(
             folder / pack_name(LEVEL_PACK, version),
