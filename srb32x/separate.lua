@@ -135,48 +135,6 @@ end
 -- The sound to start on this map for an SRB2 sound.
 level.sound = function(id) return converted() and copies[id] or id end
 
--- Title-screen menus (Save Select, Level Select, Sound Test, Options,
--- Add-Ons). SRB2's menu-only beeps (DSMENU1, DSS3KB7) are replaced in the
--- level pack with S3K_5B so they work even while the Pause Menu freezes
--- Lua thinkers. The remaining menu cues share gameplay sound IDs, so only
--- intercept them while MAPXT owns the title screen and restore sfxinfo
--- before any level loads.
-freeslot("sfx_x32skd")
-sfxinfo[sfx_x32skd].priority = sfxinfo[sfx_skid].priority
-sfxinfo[sfx_x32skd].flags = sfxinfo[sfx_skid].flags & ~SF_NOINTERRUPT
-sfxinfo[sfx_x32skd].caption = sfxinfo[sfx_skid].caption
-
-local menu_copies = {
-    [sfx_skid] = sfx_x32skd,
-    [sfx_strpst] = copies[sfx_strpst],
-    [sfx_itemup] = copies[sfx_itemup],
-    [sfx_s3kb2] = copies[sfx_s3kb2],
-    [sfx_lose] = copies[sfx_s3kb2],
-    [sfx_shldls] = copies[sfx_shldls],
-    [sfx_zoom] = sfx_x32b6,
-}
-local menu_saved, menu_quiet = nil, {}
-local function titleMenu()
-    return titlemapinaction and titlemap and level.which(titlemap) == "title"
-end
-local function restoreMenuSounds()
-    if not menu_saved then return end
-    for id, orig in pairs(menu_saved) do
-        sfxinfo[id].singular = orig[1]
-        sfxinfo[id].flags = orig[2]
-    end
-    menu_saved, menu_quiet = nil, {}
-end
-local function enableMenuSounds()
-    if menu_saved then return end
-    menu_saved = {}
-    for id in pairs(menu_copies) do
-        menu_saved[id] = {sfxinfo[id].singular, sfxinfo[id].flags}
-        sfxinfo[id].singular = true
-        sfxinfo[id].flags = $ & ~SF_NOINTERRUPT
-    end
-end
-
 local fields = {"seesound","attacksound","painsound","deathsound","activesound"}
 local switched
 local function unswitch()
@@ -205,19 +163,8 @@ local function switch(map)
     end
 end
 -- MapChange names the next map before anything in it spawns.
-addHook("MapChange",function(map)
-    if level.which(map) != "title" then restoreMenuSounds() end
-    switch(map)
-end)
-addHook("MapLoad",function()
-    if titleMenu() then enableMenuSounds()
-    else restoreMenuSounds() end
-end)
-addHook("PreThinkFrame",function()
-    if titleMenu() then enableMenuSounds()
-    else restoreMenuSounds() end
-    switch()
-end)
+addHook("MapChange",switch)
+addHook("PreThinkFrame",function() switch() end)
 -- A later add-on may define objects with SRB2's sounds.
 addHook("AddonLoaded",function() if switched then unswitch() end end)
 
@@ -234,19 +181,6 @@ local function finished(origin,id)
     return not S_IdPlaying(id)
 end
 addHook("PostThinkFrame",function()
-    if titleMenu() then
-        enableMenuSounds()
-        for id, copy in pairs(menu_copies) do
-            if not S_IdPlaying(id) then
-                menu_quiet[id] = nil
-            elseif not menu_quiet[id] then
-                menu_quiet[id] = true
-                S_StartSoundAtVolume(nil, id, 0)
-                S_StartSound(nil, copy)
-            end
-        end
-        return
-    end
     if gamestate != GS_LEVEL or not converted() then return end
     local playing
     for id in pairs(copies) do

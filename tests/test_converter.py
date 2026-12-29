@@ -2149,10 +2149,10 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(levels["Sounds/DSX32TUP.wav"], levels["Sounds/DSX32B2.wav"])
         for level_copy, char_copy in (("X32SHL", "X3235"), ("X32ELM", "X3243"),
                                       ("X32WND", "X32WDJ"), ("X32FRC", "X32NGS"),
-                                      ("X32CNT", "X32DWN"), ("X32SKD", "X3236")):
+                                      ("X32CNT", "X32DWN")):
             self.assertEqual(levels[f"Sounds/DS{level_copy}.wav"], character[f"Sounds/DS{char_copy}.wav"])
         self.assertEqual(set(COPIES.values()),
-                         {"X32AIR", "X32TUP", "X32SHL", "X32ELM", "X32WND", "X32FRC", "X32CNT", "X32SKD"})
+                         {"X32AIR", "X32TUP", "X32SHL", "X32ELM", "X32WND", "X32FRC", "X32CNT"})
         self.assertNotIn("ExtraLifeTics", levels["SOC/32X.soc"].decode())
         for song in songs:
             self.assertTrue(song.startswith(b"OggS"))
@@ -2238,13 +2238,8 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(effect[44:], struct.pack(f"<{len(samples)}h", *samples))
             self.assertNotIn(f"Sounds/DSS3K{source}.wav", files)
             self.assertEqual(struct.unpack_from("<HH", effect, 20), (1, 1))
-        # Every gameplay effect and track is private, including the 1-up.
-        # Only SRB2's two menu-only beeps (unused in vanilla gameplay) use S3K_5B directly.
-        self.assertEqual(sorted(k for k in files if k.startswith("Sounds/") and not k.startswith("Sounds/DSX32")),
-                         ["Sounds/DSMENU1.wav", "Sounds/DSS3KB7.wav"])
-        for menu_sfx in ("Sounds/DSMENU1.wav", "Sounds/DSS3KB7.wav"):
-            self.assertEqual(levels[menu_sfx], levels["Sounds/DSX325B.wav"])
-            self.assertNotIn(menu_sfx, character)
+        # Every effect and track is private, including the 1-up.
+        self.assertEqual([k for k in files if k.startswith("Sounds/") and not k.startswith("Sounds/DSX32")], [])
         self.assertEqual([k for k in files if k.startswith("Music/") and not k.startswith("Music/O_32")], [])
         for event in ("SPRING", "SPRONG", "ITEMUP", "POP", "STRPST", "DMPAIN", "TOKEN",
                       "S3K33", "SPLISH", "BKPOOF", "CHCHNG"):

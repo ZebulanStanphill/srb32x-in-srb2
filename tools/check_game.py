@@ -88,7 +88,6 @@ def cases():
     yield "title", [("XC", 15)], ["title animation passed"]
     yield "titlemusic", [], ["title music passed"]
     yield "chselmusic", [], ["chselmusic loop ", "chselmusic failures = 0"]
-    yield "menusounds", [], ["menusounds failures = 0"]
     yield "contimusic", [], ["contimusic x1_pos ", "contimusic failures = 0"]
     yield "demos", [], [f"demo MAP{m} 1050 sonic32x" for m in ("X1", "X4", "Y1")]
     yield "spheres", [(m, 28) for m in SPECIAL], [f"spheres {i} failures = 0" for i in range(1, 7)]
@@ -373,14 +372,12 @@ def run(args, name, maps, markers, home, env, log_name):
                 "walls"):
         files = files[len(loaded):][::-1] + loaded
     stock = base.endswith("-stock") or variant == "levels" or kind in ("bosscamera", "elemental")
-    cmd = ["+tutorialprompt", "off"] if kind in ("chselmusic", "menusounds") else [
+    cmd = ["+tutorialprompt", "off"] if kind == "chselmusic" else [
         "+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
-    if kind == "menusounds":
-        cmd = ["-skipintro", "+cheats", "on", "+tutorialprompt", "off"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind == "lifesound":
         cmd += ["+1upsound", "Sound"]
-    if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "chselmusic", "menusounds", "contimusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
+    if kind not in ("lifesound", "lifejingle", "music", "titlemusic", "chselmusic", "contimusic", "demos", "sounds", "bosses", "spheres", "sstimeout",
                     "jingles", "drown", "drownmusic", "dash", "actorcycles", "deton", "foes", "drop"):
         cmd += ["-nosound"]
     if kind == "titlemusic":
@@ -396,7 +393,7 @@ def run(args, name, maps, markers, home, env, log_name):
         cmd += ["-nomouse"]
     if maps:
         cmd += ["+map", "MAP"+maps[0][0]]
-    elif kind not in ("chselmusic", "menusounds", "contimusic"):
+    elif kind not in ("chselmusic", "contimusic"):
         cmd += ["+quit"]
     log, code = launch(args, log_name, home, files, cmd, env, renderer)
     if kind == "opengl":

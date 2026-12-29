@@ -418,12 +418,7 @@ COPIES = {
     "DSWDJUMP": "X32WND",
     "DSNGSKID": "X32FRC",
     "DSDWNIND": "X32CNT",
-    "S3K_36": "X32SKD",
 }
-# Menu-only SRB2 sounds (m_menu.c, f_finale.c; unused in vanilla gameplay)
-# replaced directly with the cartridge's S3K_5B menu beep so the Pause Menu
-# and title menus sound 32X even while Lua thinkers are paused.
-MENU_SOUNDS = ("DSMENU1", "DSS3KB7")
 
 
 def audio(lumps, files, *, chsel_midi=None, conti_midi=None):
@@ -449,8 +444,6 @@ def audio(lumps, files, *, chsel_midi=None, conti_midi=None):
         name = key[9:-4]
         source = name[3:] if name.startswith("S3K") else EFFECTS[name]
         files[f"Sounds/DSX32{source}.wav"] = files.pop(key)
-    for name in MENU_SOUNDS:
-        files[f"Sounds/{name}.wav"] = files["Sounds/DSX325B.wav"]
     tempo = None
     tracks = {}
     for lump in group(lumps, "68"):
