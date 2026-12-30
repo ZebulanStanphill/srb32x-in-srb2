@@ -111,11 +111,33 @@ CELESTA = (4, 2,
 GLASS = (4, 1,
          op(2, 31, 27, 7, 0, 13, 4, 2), op(1, 18, 22, 5, 0, 10, 3, 3),
          op(4, 35, 27, 7, 0, 16, 4, 2), op(2, 23, 25, 6, 0, 13, 4, 4))
-# Silky, in-tune harp/concert-piano patch for the rapid Bar 3 & Bar 51 glissandos
-# (pure MUL 1 & 2, low feedback, zero metallic sidebands or pitch scoop).
-HARP = (4, 1,
-        op(2, 31, 31, 9, 0, 16, 5, 4), op(1, 14, 31, 7, 0, 11, 3, 4),
-        op(4, 35, 31, 9, 0, 18, 6, 5), op(2, 19, 30, 7, 0, 13, 4, 5))
+# Bar 3 warm bass root (keeps fifth harmonic clear of the piano's major third).
+VELVET = (4, 3,
+          op(1, 37, 8, 8, 0, 5, 1, 0), op(1, 16, 8, 8, 0, 2, 1, 0),
+          op(2, 37, 6, 8, 0, 5, 1, 0), op(2, 22, 7, 8, 0, 2, 1, 0))
+# Balanced stereo bell for Bar 3 (F5) and Bar 51 (G5).
+CHIME = (4, 2,
+         op(2, 32, 31, 8, 0, 11, 3, 2), op(1, 15, 28, 7, 0, 10, 2, 3),
+         op(5, 37, 31, 8, 0, 13, 4, 4), op(2, 11, 27, 7, 0, 10, 3, 4))
+ECHO = (4, 2,
+        op(1, 38, 16, 8, 0, 8, 2, 1), op(1, 14, 14, 7, 0, 8, 2, 3),
+        op(8, 30, 24, 8, 0, 11, 3, 3), op(2, 12, 22, 7, 0, 10, 3, 3))
+# Dual-voice FM grand piano for the Bar 3 and Bar 51 ascending cascades.
+HARP = (4, 4,
+        op(3, 24, 31, 9, 0, 15, 5, 3), op(1, 7, 31, 8, 0, 10, 2, 3),
+        op(8, 27, 31, 9, 1, 16, 6, 4), op(2, 11, 31, 8, 1, 13, 3, 4))
+PIANO_STRING = (4, 3,
+                op(1, 29, 29, 8, 0, 13, 3, 3), op(1, 12, 28, 7, 0, 8, 2, 3),
+                op(3, 28, 29, 8, 1, 15, 4, 4), op(2, 11, 28, 7, 1, 10, 3, 4))
+# Silky top-octave grand piano for the fast double-time finish (roll 12-16):
+# crisp acoustic treble decay (~140 ms) matching O_SPEC8 with zero whistle.
+TOP_RUN = (4, 2,
+           op(2, 30, 31, 10, 0, 17, 5, 5), op(1, 12, 31, 13, 0, 12, 6, 6),
+           op(4, 35, 31, 10, 0, 19, 6, 5), op(2, 18, 31, 14, 0, 14, 7, 6))
+# Warm sustain-pedal octave (Eb5/F5) ringing underneath the top landing note.
+PIANO_TAIL = (4, 1,
+              op(2, 36, 26, 8, 0, 14, 4, 4), op(1, 15, 25, 6, 0, 8, 2, 4),
+              op(4, 40, 26, 8, 0, 16, 4, 4), op(2, 23, 25, 7, 0, 11, 3, 4))
 IVORY = (4, 5,
          op(3, 20, 31, 10, 0, 15, 5, 4), op(1, 9, 31, 7, 0, 10, 2, 4),
          op(8, 24, 31, 10, 1, 17, 6, 4), op(2, 12, 30, 7, 1, 12, 4, 4))
@@ -147,6 +169,8 @@ FIFTH = (4, 3,
 # FM3 always stays in algorithm 7; each slot updates only while off.
 CHOIR = (7, 0, *(op(1, tl, ar, 5, 0, 5, 1, 0)
                  for tl, ar in ((13, 13), (14, 12), (14, 13), (13, 12))))
+VEIL = (7, 0, *(op(1, 18, ar, 8, 0, 2, 1, 0) for ar in (9, 8, 9, 8)))
+PEDAL = (7, 0, *(op(1, 13, 14, 7, 0, 6, 2, 3) for _ in range(4)))
 FOG = (7, 0, *(op(1, tl, ar, 6) for tl, ar in ((18, 10), (25, 9), (21, 10), (28, 9))))
 
 
@@ -193,6 +217,8 @@ def arrange(parts):
             side = L if (b + pos // 1920) % 2 else R
             if track == 3:
                 shade = 4 if b < 8 else 3 if b < 12 else 1 if b < 20 else 5 if 40 <= b < 44 else 0
+                if b == 51:
+                    shade = 2
                 add(0, HEART, C, shade + (0 if v == 127 else 3), tail=-3)
             elif track == 4:
                 if b < 20 or 40 <= b < 44:
@@ -200,30 +226,27 @@ def arrange(parts):
             elif track == 5:
                 add(1, BOW, C, (1, 4, 2, 3)[pos // 240 % 4] - (b >= 28), -3, tail=1)
             elif track == 7:
-                if b < 44:
+                if b in (3, 51):
+                    trim = round((92 - v) / 8)
+                    t0 = max(0, trim - 1) if b == 3 else max(0, trim)
+                    add(4, CHIME, L, t0, tail=1)
+                    add(5, ECHO, R, t0 + 3, -3, lag=2, shift=-12, tail=-1)
+                elif b < 44:
                     hand = L if b % 2 == 0 else R
                     trim = round((94 - v) / 9) - 1
-                    if b == 3:
-                        # Hold Bar 3's climax F5 centered and dead-on-pitch so it blends
-                        # smoothly into the pad and glissando without poking out hard-right.
-                        add(4, CELESTA, C, max(0, trim), 0, tail=4)
-                        add(5, GLASS, L, round((94 - v) / 11) + 4, 0, lag=7, tail=-6)
-                    else:
-                        add(4, CELESTA, hand, trim, -2, tail=4)
-                        # Single subtle opposite-ear octave reflection; stop cleanly before Bar 3's chord shift.
-                        g_tail = min(0, (3 * BAR - frame(e) - 7)) if b == 2 else 2
-                        add(5, GLASS, C ^ hand, round((94 - v) / 11) + 2, 2, lag=7, tail=g_tail)
-                elif b < 51:
-                    add(1, CELESTA, C, round((94 - v) / 10) + 2, 4, lag=2, tail=3)
+                    add(4, CELESTA, hand, trim, -2, tail=4)
+                    # Single subtle opposite-ear octave reflection; stop cleanly before Bar 3's chord shift.
+                    g_tail = min(0, (3 * BAR - frame(e) - 7)) if b == 2 else 2
+                    add(5, GLASS, C ^ hand, round((94 - v) / 11) + 2, 2, lag=7, tail=g_tail)
                 else:
-                    # Short quiet shimmer answering the final bell once the glissando finishes.
-                    add(1, GLASS, L, 6, -4, lag=138, tail=-135)
+                    add(1, CELESTA, C, round((94 - v) / 10) + 2, 4, lag=2, tail=3)
             elif track == 8:
                 if 32 <= b < 36:
                     tone(0, k, 0, length - 1, 8, .022, -4)
                 else:
-                    trim = 3 if b < 16 else 1 if b < 20 else -1 if b < 44 else round((85 - v) / 14)
-                    add(4, REED if b < 28 else BRASS, R, trim - 1, 2, tail=2)
+                    if b != 51:
+                        trim = 3 if b < 16 else 1 if b < 20 else -1 if b < 44 else round((85 - v) / 14)
+                        add(4, REED if b < 28 else BRASS, R, trim - 1, 2, tail=2)
                     tone(0, k, 1, length - 1, 9 if b < 20 else 8, .037, -6)
                     tone(1, k, 9, min(length, 16), 13, .12, 6)
             elif track in (9, 10):
@@ -241,17 +264,38 @@ def arrange(parts):
                 if e - t <= 160:
                     if pos == 0:
                         roll = 0
-                    # Pure centered HARP cascade with zero detune/scoop; only the final
-                    # landing note (Eb6) rings out so D6 never clashes a minor second against it.
-                    taper = 2 if roll >= 13 else 0
-                    add((3, 1)[roll % 2], HARP, C,
-                        round((108 - v) / 8) + (2 if b == 3 else 0) + taper, 0,
-                        tail=28 if roll == 16 else 4)
+                    trim = round((108 - v) / 7) + (1 if roll < 4 else 0) - (1 if b == 51 else 0)
+                    hammer, string = (3, 1) if roll % 2 == 0 else (1, 3)
+                    # Tighten half-frame up-rounding on roll 9, 13, 15 so the climb
+                    # and double-time burst sit right on the groove (never dragging late).
+                    nudge = -2 if roll in (15, 16) else (-1 if roll in (9, 13, 14) else 0)
+                    if roll < 12:
+                        # Steady stereo image matching O_SPEC8 (CC10=48, gently left
+                        # of center): centered hammer anchor + softer left string body.
+                        add(hammer, HARP if roll < 9 else TREBLE, C, trim, -2, lag=nudge)
+                        add(string, PIANO_STRING, L, trim + 3, 2,
+                            lag=1 if roll == 0 else nudge)
+                    elif roll < 16:
+                        # Double-time 32nd-triplet burst: bring roll 12 (Eb5/F5) clearly
+                        # forward on beat 3 and place roll 12..16 at 86, 89, 93, 96, 100.
+                        t_run = trim + (0 if roll == 12 else 1)
+                        add(hammer, TOP_RUN, C, t_run, 0, lag=nudge, tail=length + 2)
+                    else:
+                        # Top landing (Eb6 / F6): natural-decay top key centered,
+                        # matching the same C + soft-L piano placement on the tail.
+                        add(hammer, TOP_RUN, C, trim + 3, 0, lag=nudge, tail=42)
+                        add(string, PIANO_TAIL, L, trim + 4, 0, lag=nudge, shift=-12, tail=62)
+                    if roll in (4, 9):
+                        # Sustain the major third (G3->G4 in Bar 3, A3->A4 in Bar 51)
+                        # on FM3 slot 2 (trading the doubled 9th, keeping Eb4/F4 & A4/B4 intact).
+                        lift = (bar + 1) * BAR - 6
+                        add(8, PEDAL, C, 9 if roll == 4 else 1, lag=nudge,
+                            tail=lift - frame(e) - nudge)
                     roll += 1
                 elif e - t >= MEASURE:
                     if b < 12 or 36 <= b < 44:
                         add(3, FELT, C, 2 if b < 12 else 3, -2, tail=-4)
-                    else:
+                    elif b != 51:
                         add(5, FELT, C, 1 if b < 20 else 0, -2, tail=-4)
                 else:
                     add(3, IVORY, L, round((116 - v) / 9) - 1, -4, tail=3)
@@ -266,6 +310,13 @@ def arrange(parts):
                         add(5 if b < 12 else 4, GLASS, L, 3, -4, tail=-1)
                     else:
                         tone(1, k, 0, length, 11, .50, 4)
+                elif b == 3:
+                    if k < 50:
+                        add(0, VELVET, C, 3, tail=-6)
+                    else:
+                        add(6 + slot, VEIL, C, 4 + (4 if slot == 3 else 0),
+                            (-1, 1, 0, -1)[slot], lag=slot, tail=-slot - 7)
+                        slot = (slot + 1) % 4
                 elif b < 4 or 36 <= b < 44:
                     if k < 50:
                         if b < 40:
@@ -277,6 +328,8 @@ def arrange(parts):
                     tone(1, k + 24, 54, 100, 13, .014, -5)
             elif track == 15:
                 shade = 3 if v == 68 else 1 if v == 91 else -1
+                if b == 51:
+                    shade = 2
                 add(6 + slot, CHOIR, C, shade, (-5, 3, -3, 6)[slot], lag=slot, tail=-6)
                 slot = (slot + 1) % 4
     return lines, tones
@@ -288,10 +341,10 @@ def percussion(parts, ids):
     def hit(name, level, pan=128, lag=0):
         hits[f + lag].append((ids["DR" + name], round(level), pan))
 
-    def air(curve, div=5):
+    def air(curve, div=5, step=4):
         for j, level in enumerate(curve):
             if level < noise.get(f + j, (15, 4))[0]:
-                noise[f + j] = (level, div + j // 4)
+                noise[f + j] = (level, div + j // step)
 
     for t, e, key, v in parts[2]:
         f = frame(t)
@@ -324,11 +377,22 @@ def percussion(parts, ids):
             air((level, level + 2, level + 4), 4 if v == 127 else 6)
     for t, e, key, v in parts[1]:
         f = frame(t)
-        if v in (21, 34, 48, 61, 74, 88, 100):
-            hit("CYMCR1", 3 + 21 * (v / 100) ** 2.1, 96 if key == 49 else 160)
-        lvl = round(15 - 8 * (v / 100) ** 1.6)
-        tail = [min(15, lvl + 1 + j // 3) for j in range(21)] if v == 100 else []
-        air([lvl] * (frame(e) - f) + tail, 12 - v // 12)
+        if t // MEASURE in (3, 51):
+            # Continuous airy PSG swell builds cleanly without off-grid triplet
+            # crash flams against Bar 51's straight-16th drums, then crests squarely
+            # on beat 3 (v==100) with a balanced stereo crash bloom.
+            if v == 100:
+                hit("CYMCR1", 17, 86)
+                hit("CYMCR1", 15, 170, lag=1)
+            lvl = round(15 - 7.0 * (v / 100) ** 1.8)
+            tail = [min(15, lvl + 1 + j * j // 460) for j in range(64)] if v == 100 else []
+            air([lvl] * (frame(e) - f) + tail, 3 if v >= 74 else 4, 28)
+        else:
+            if v in (21, 34, 48, 61, 74, 88, 100):
+                hit("CYMCR1", 3 + 21 * (v / 100) ** 2.1, 96 if key == 49 else 160)
+            lvl = round(15 - 8 * (v / 100) ** 1.6)
+            tail = [min(15, lvl + 1 + j // 3) for j in range(21)] if v == 100 else []
+            air([lvl] * (frame(e) - f) + tail, 12 - v // 12)
     for b in (12, 16, 20, 24, 32, 44, 48):
         f = b * BAR
         hit("CYMCR1", 25 if b in (12, 16, 24) else 32, 86 if b % 8 else 169)
@@ -512,7 +576,9 @@ def verify(data, bank, parts, bends, *, full=True):
     if full:
         _require(len(runs) == 34, "piano runs")
         for index, (f, key) in enumerate(runs):
-            _require((f, (4, 1)[index % 17 % 2]) in attacks, f"missing piano attack {key} at {f}")
+            step = index % 17
+            nudge = -2 if step in (15, 16) else (-1 if step in (9, 13, 14) else 0)
+            _require((f + nudge, (4, 1)[step % 2]) in attacks, f"missing piano attack {key} at {f}")
         for b in (*range(12, 20), 20, 24, *range(28, 36), *range(44, 52)):
             _require(b * BAR + 3 in choir, f"missing four-part choir at bar {b}")
     active, peak = [], 0
