@@ -1642,6 +1642,19 @@ map "MAP60" "Special Stage 1"
             with self.assertRaisesRegex(ValueError, "no Music/D_SPEC8"):
                 spec8.load_midi(pk3)
 
+    def test_hud_compatibility(self):
+        script = (ROOT / "srb32x" / "hud.lua").read_text()
+        # Continue icons come from SPR2_XTRA frame C (index 2), not the 128x128 portrait (index 1).
+        self.assertIn("skins[skin].sprites[SPR2_XTRA].numframes > 2", script)
+        self.assertIn("v.getSprite2Patch(skin,SPR2_XTRA,false,2)", script)
+        self.assertNotIn("v.getSprite2Patch(skin,SPR2_XTRA,false,1)", script)
+        # Every disabled stock HUD item is tracked by name and gates its 32X drawer.
+        self.assertIn("disabled[item] = true", script)
+        for item in ("stagetitle", "score", "time", "rings", "lives", "nightsrings",
+                     "coopemeralds", "intermissiontally", "intermissiontitletext",
+                     "intermissionemeralds"):
+            self.assertIn(f"disabled.{item}", script, item)
+
 
 # P_LoadSidedefs reads text, not textures, from the sidedefs of these
 # specials, and the last linedef that uses a sidedef sets its special.

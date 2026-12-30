@@ -39,7 +39,7 @@ local function active(map)
 end
 
 -- SRB2's drawers for these items stay off while a converted map runs.
--- An item another script turned off stays off.
+-- An item another script turned off stays off and is left to that script.
 local items = {"stagetitle","score","time","rings","lives","nightsrings","coopemeralds",
     "intermissiontally","intermissiontitletext","intermissionemeralds"}
 local disabled
@@ -51,13 +51,19 @@ local function switch(map)
         for _,item in ipairs(items) do
             if hud.enabled(item) then
                 hud.disable(item)
-                disabled[#disabled+1] = item
+                disabled[item] = true
             end
         end
     elseif disabled then
-        for _,item in ipairs(disabled) do hud.enable(item) end
+        for _,item in ipairs(items) do
+            if disabled[item] then hud.enable(item) end
+        end
         disabled = nil
     end
+end
+local function interEnabled()
+    return disabled and (disabled.intermissiontally or disabled.intermissiontitletext
+        or disabled.intermissionemeralds)
 end
 -- MapChange names the next map before its title card starts.
 addHook("MapChange",switch)
@@ -230,7 +236,7 @@ local function cardTitle(info)
 end
 
 hud.add(function(v,p,ticker,endtime)
-    if not disabled or not active() then return end
+    if not disabled or not disabled.stagetitle or not active() then return end
     local info = mapheaderinfo[gamemap]
     local warning = has(info.levelflags,LF_WARNINGTITLE)
     local actpat = patch(v,warning and "X32ACTRD" or "X32ACTBL")
@@ -499,20 +505,20 @@ end
 hud.add(function(v,p)
     if not disabled or not active() then return end
     if has(maptol,TOL_NIGHTS) or isSpecial(gamemap) then
-        drawStage(v,p)
+        if disabled.nightsrings then drawStage(v,p) end
         return
     end
-    drawScore(v,p)
-    drawTime(v,p)
-    drawRings(v,p)
-    if not modeattacking then drawLives(v,p) end
+    if disabled.score then drawScore(v,p) end
+    if disabled.time then drawTime(v,p) end
+    if disabled.rings then drawRings(v,p) end
+    if disabled.lives and not modeattacking then drawLives(v,p) end
 end,"game")
 
 -- hu_stuff.c HU_DrawCoopOverlay, the emeralds on the single-player tab
 -- screen.
 local tabspots = {{-8,-32},{16,-16},{16,16},{-8,32},{-32,16},{-32,-16},{-8,0}}
 hud.add(function(v)
-    if not disabled or not active() or netgame or multiplayer then return end
+    if not disabled or not disabled.coopemeralds or not active() or netgame or multiplayer then return end
     for i,spot in ipairs(tabspots) do
         if has(emeralds,1 << (i-1)) then v.draw(160+spot[1],200/3+spot[2],emerald(v,i-1),0) end
     end
@@ -665,7 +671,7 @@ end
 
 -- The intermission thinker runs before SRB2's Y_Ticker counts the tic.
 addHook("IntermissionThinker",function(failed)
-    if not consoleplayer or not disabled or not active() then return end
+    if not consoleplayer or not interEnabled() or not active() then return end
     if not inter then startIntermission(failed) end
     local i = inter
     i.tic = $+1
@@ -695,30 +701,32 @@ addHook("IntermissionThinker",function(failed)
         return
     end
     -- The emerald bounce SRB2 skips while hud_intermissionemeralds is off.
-    if i.tic <= 1 then
-        i.bounces,i.momy,i.emeraldy = 0,20,-40
-    elseif nextEmerald() < 7 then
-        if not failed then
-            if i.bounces < 3 then
-                i.momy = $+1
-                i.emeraldy = $+i.momy
-                if i.emeraldy > 74 then
-                    S_StartSound(nil,level.sound(sfx_tink))
+    if disabled.intermissionemeralds then
+        if i.tic <= 1 then
+            i.bounces,i.momy,i.emeraldy = 0,20,-40
+        elseif nextEmerald() < 7 then
+            if not failed then
+                if i.bounces < 3 then
+                    i.momy = $+1
+                    i.emeraldy = $+i.momy
+                    if i.emeraldy > 74 then
+                        S_StartSound(nil,level.sound(sfx_tink))
+                        i.bounces = $+1
+                        i.momy = -(i.momy/2)
+                        i.emeraldy = 74
+                    end
+                end
+            else
+                if i.emeraldy < (i.screenh or 200)+16 then
+                    i.momy = $+1
+                    i.emeraldy = $+i.momy
+                end
+                if i.bounces < 1 and i.emeraldy > 74 then
+                    S_StartSound(nil,level.sound(sfx_shldls))
                     i.bounces = $+1
                     i.momy = -(i.momy/2)
                     i.emeraldy = 74
                 end
-            end
-        else
-            if i.emeraldy < (i.screenh or 200)+16 then
-                i.momy = $+1
-                i.emeraldy = $+i.momy
-            end
-            if i.bounces < 1 and i.emeraldy > 74 then
-                S_StartSound(nil,level.sound(sfx_shldls))
-                i.bounces = $+1
-                i.momy = -(i.momy/2)
-                i.emeraldy = 74
             end
         end
     end
@@ -780,52 +788,58 @@ end
 
 -- v_video.c V_DrawContinueIcon
 local function continueIcon(v,x,y,skin,color)
-    if skin >= 0 and skin < #skins and skins[skin].sprites[SPR2_XTRA].numframes > 1 then
-        v.draw(x,y,v.getSprite2Patch(skin,SPR2_XTRA,false,1),0,v.getColormap(skin,color))
+    if skin >= 0 and skin < #skins and skins[skin].sprites[SPR2_XTRA].numframes > 2 then
+        v.draw(x,y,v.getSprite2Patch(skin,SPR2_XTRA,false,2),0,v.getColormap(skin,color))
     else
         v.draw(x-10,y-14,patch(v,"CONTINS"),0)
     end
 end
 
 local function drawCoop(v,i)
-    if i.gottoken then drawToken(v,i) end
-    if not splitscreen then
-        hudPatch(v,HUD_SCORE,patch(v,"X32SCORE"),0)
-        hudNum(v,HUD_SCORENUM,i.score,0)
-        hudPatch(v,HUD_TIME,patch(v,"X32TIME"),0)
-        if timerres.value == 3 then
-            hudNum(v,HUD_SECONDS,i.tics,0)
-        else
-            hudNum(v,HUD_MINUTES,G_TicsToMinutes(i.tics,true),0)
-            hudPatch(v,HUD_TIMECOLON,patch(v,"X32COLON"),0)
-            hudNum(v,HUD_SECONDS,G_TicsToSeconds(i.tics),0,2)
-            if timerres.value == 1 or timerres.value == 2 or modeattacking or marathonmode then
-                hudPatch(v,HUD_TIMETICCOLON,patch(v,"X32PERIO"),0)
-                hudNum(v,HUD_TICS,G_TicsToCentiseconds(i.tics),0,2)
+    if disabled.intermissiontally then
+        if i.gottoken then drawToken(v,i) end
+        if not splitscreen then
+            hudPatch(v,HUD_SCORE,patch(v,"X32SCORE"),0)
+            hudNum(v,HUD_SCORENUM,i.score,0)
+            hudPatch(v,HUD_TIME,patch(v,"X32TIME"),0)
+            if timerres.value == 3 then
+                hudNum(v,HUD_SECONDS,i.tics,0)
+            else
+                hudNum(v,HUD_MINUTES,G_TicsToMinutes(i.tics,true),0)
+                hudPatch(v,HUD_TIMECOLON,patch(v,"X32COLON"),0)
+                hudNum(v,HUD_SECONDS,G_TicsToSeconds(i.tics),0,2)
+                if timerres.value == 1 or timerres.value == 2 or modeattacking or marathonmode then
+                    hudPatch(v,HUD_TIMETICCOLON,patch(v,"X32PERIO"),0)
+                    hudNum(v,HUD_TICS,G_TicsToCentiseconds(i.tics),0,2)
+                end
             end
         end
     end
-    drawTitle(v,i.x1,49,0,i.passed1)
-    local h = titleHeight(v,i.passed2)
-    drawTitle(v,i.x2,49+h+2,0,i.passed2)
-    if i.actnum != 0 then drawAct(v,244,42+h,0,i.actnum) end
-    local y = 150
-    local step = 3*patch(v,"X32NUM0").height/2+1
-    v.draw(152,y,patch(v,"X32YBTOT"),0)
-    tallNum(v,320-68,y+1,0,i.total)
-    y = $-step
-    for n = 4,1,-1 do
-        local b = i.bonuses[n]
-        if b[3] then
-            v.draw(152,y,patch(v,b[1]),0)
-            tallNum(v,320-68,y+1,0,b[2])
-        end
+    if disabled.intermissiontitletext then
+        drawTitle(v,i.x1,49,0,i.passed1)
+        local h = titleHeight(v,i.passed2)
+        drawTitle(v,i.x2,49+h+2,0,i.passed2)
+        if i.actnum != 0 then drawAct(v,244,42+h,0,i.actnum) end
+    end
+    if disabled.intermissiontally then
+        local y = 150
+        local step = 3*patch(v,"X32NUM0").height/2+1
+        v.draw(152,y,patch(v,"X32YBTOT"),0)
+        tallNum(v,320-68,y+1,0,i.total)
         y = $-step
+        for n = 4,1,-1 do
+            local b = i.bonuses[n]
+            if b[3] then
+                v.draw(152,y,patch(v,b[1]),0)
+                tallNum(v,320-68,y+1,0,b[2])
+            end
+            y = $-step
+        end
     end
 end
 
 local function drawSpec(v,i)
-    if i.gottoken then drawToken(v,i) end
+    if disabled.intermissiontally and i.gottoken then drawToken(v,i) end
     local x = {0,0,0,0,0,0}
     local section = 0
     if i.tic <= 2*TICRATE then
@@ -848,87 +862,95 @@ local function drawSpec(v,i)
         end
     end
     if section == 1 then
-        local y = 8
-        drawTitle(v,i.x1+x[1],y,0,i.passed1)
-        y = $+titleHeight(v,i.passed3)+2
-        drawTitle(v,i.x3+x[2],y,0,i.passed3)
-        y = $+titleHeight(v,i.passed4)+2
-        drawTitle(v,i.x4+x[3],y,0,i.passed4)
-        y = 108
-        for n,text in ipairs({"\x82".."50 rings, no shield","\x82".."press ".."\x80".."spin",
-            "\x82".."mid-".."\x80".."jump"}) do
-            if n > 1 then y = $+titleHeight(v,text)+2 end
-            drawTitle(v,160+x[n+3]-titleWidth(v,text,true)/2,y,0,text)
+        if disabled.intermissiontitletext then
+            local y = 8
+            drawTitle(v,i.x1+x[1],y,0,i.passed1)
+            y = $+titleHeight(v,i.passed3)+2
+            drawTitle(v,i.x3+x[2],y,0,i.passed3)
+            y = $+titleHeight(v,i.passed4)+2
+            drawTitle(v,i.x4+x[3],y,0,i.passed4)
+            y = 108
+            for n,text in ipairs({"\x82".."50 rings, no shield","\x82".."press ".."\x80".."spin",
+                "\x82".."mid-".."\x80".."jump"}) do
+                if n > 1 then y = $+titleHeight(v,text)+2 end
+                drawTitle(v,160+x[n+3]-titleWidth(v,text,true)/2,y,0,text)
+            end
         end
     else
         local yoff = 0
-        if i.passed1 != "" then
-            local y = 24
-            drawTitle(v,i.x1+x[1],y,0,i.passed1)
-            y = $+titleHeight(v,i.passed2)+2
-            drawTitle(v,i.x2+x[2],y,0,i.passed2)
-        else
-            drawTitle(v,i.x2+x[1],24+titleHeight(v,i.passed2)/2+2,0,i.passed2)
-        end
-        local b1,b2 = i.bonuses[1],i.bonuses[2]
-        if b1[1] then v.draw(152+x[3],108,patch(v,b1[1]),0) end
-        tallNum(v,320+x[3]-68,109,0,b1[2])
-        if b2[3] then
-            v.draw(152+x[4],124,patch(v,b2[1]),0)
-            tallNum(v,320+x[4]-68,125,0,b2[2])
-            yoff = 16
-            x[4],x[5] = x[5],x[6]
-        end
-        v.draw(152+x[4],124+yoff,patch(v,"X32YBSCO"),0)
-        tallNum(v,320+x[4]-68,125+yoff,0,i.score)
-        -- continuesInSession (doomstat.h) also holds for a game without a
-        -- save slot, which Lua cannot tell from one with.
-        if not multiplayer and (ultimatemode or (useContinues != 0 and not marathonmode)) then
-            local count = i.continues & 127
-            local blink = i.continues & 128 != 0
-            v.draw(152+x[5],150+yoff,patch(v,"YB_CONTI"),0)
-            if count > 5 then
-                local left = count >= 10 and 216 or 224
-                continueIcon(v,left+x[5],162+yoff,i.skin,i.color)
-                v.draw(left+x[5]+12,160+yoff,patch(v,"X32LIVEX"),0)
-                if not (blink and not (i.endtic < 0 or i.tic%20 < 10)) then
-                    v.drawString(252+x[5],158+yoff,tostring((blink and i.endtic < 0) and count-1 or count),0,"right")
-                end
+        if disabled.intermissiontitletext then
+            if i.passed1 != "" then
+                local y = 24
+                drawTitle(v,i.x1+x[1],y,0,i.passed1)
+                y = $+titleHeight(v,i.passed2)+2
+                drawTitle(v,i.x2+x[2],y,0,i.passed2)
             else
-                for n = 0,count-1 do
-                    if blink and n == count-1 and (i.endtic < 0 or i.tic%20 < 10) then break end
-                    continueIcon(v,246+x[5]-n*20,162+yoff,i.skin,i.color)
+                drawTitle(v,i.x2+x[1],24+titleHeight(v,i.passed2)/2+2,0,i.passed2)
+            end
+        end
+        if disabled.intermissiontally then
+            local b1,b2 = i.bonuses[1],i.bonuses[2]
+            if b1[1] then v.draw(152+x[3],108,patch(v,b1[1]),0) end
+            tallNum(v,320+x[3]-68,109,0,b1[2])
+            if b2[3] then
+                v.draw(152+x[4],124,patch(v,b2[1]),0)
+                tallNum(v,320+x[4]-68,125,0,b2[2])
+                yoff = 16
+                x[4],x[5] = x[5],x[6]
+            end
+            v.draw(152+x[4],124+yoff,patch(v,"X32YBSCO"),0)
+            tallNum(v,320+x[4]-68,125+yoff,0,i.score)
+            -- continuesInSession (doomstat.h) also holds for a game without a
+            -- save slot, which Lua cannot tell from one with.
+            if not multiplayer and (ultimatemode or (useContinues != 0 and not marathonmode)) then
+                local count = i.continues & 127
+                local blink = i.continues & 128 != 0
+                v.draw(152+x[5],150+yoff,patch(v,"YB_CONTI"),0)
+                if count > 5 then
+                    local left = count >= 10 and 216 or 224
+                    continueIcon(v,left+x[5],162+yoff,i.skin,i.color)
+                    v.draw(left+x[5]+12,160+yoff,patch(v,"X32LIVEX"),0)
+                    if not (blink and not (i.endtic < 0 or i.tic%20 < 10)) then
+                        v.drawString(252+x[5],158+yoff,tostring((blink and i.endtic < 0) and count-1 or count),0,"right")
+                    end
+                else
+                    for n = 0,count-1 do
+                        if blink and n == count-1 and (i.endtic < 0 or i.tic%20 < 10) then break end
+                        continueIcon(v,246+x[5]-n*20,162+yoff,i.skin,i.color)
+                    end
                 end
             end
         end
     end
-    local all7 = emeralds & 127 == 127
-    local now = not (all7 and has(i.tic,1))
-    local em = nextEmerald()
-    if em == 7 then
-        if not i.failed then
-            -- FINESINE indexes by the angle itself, masked (y_inter.c).
-            local adjust = 2*sin((FixedAngle((i.tic+1)<<(FRACBITS-4)) & FINEMASK) << ANGLETOFINESHIFT)
-            v.drawScaled(152*F,74*F-adjust,F,emerald(v,em),0)
-        end
-    elseif em < 7 then
-        local ex = 152-3*28
-        if now then
-            for n = 0,6 do
-                if n != em and has(emeralds,1 << n) then v.draw(ex,74,emerald(v,n),0) end
-                ex = $+28
+    if disabled.intermissionemeralds then
+        local all7 = emeralds & 127 == 127
+        local now = not (all7 and has(i.tic,1))
+        local em = nextEmerald()
+        if em == 7 then
+            if not i.failed then
+                -- FINESINE indexes by the angle itself, masked (y_inter.c).
+                local adjust = 2*sin((FixedAngle((i.tic+1)<<(FRACBITS-4)) & FINEMASK) << ANGLETOFINESHIFT)
+                v.drawScaled(152*F,74*F-adjust,F,emerald(v,em),0)
             end
-        end
-        ex = 152+(em-3)*28
-        if i.tic > 1 then
-            if i.failed and i.emeraldy < v.height()/v.dupx()+16 then ex = $+i.tic-6 end
-            if now then v.draw(ex,i.emeraldy,emerald(v,em),0) end
+        elseif em < 7 then
+            local ex = 152-3*28
+            if now then
+                for n = 0,6 do
+                    if n != em and has(emeralds,1 << n) then v.draw(ex,74,emerald(v,n),0) end
+                    ex = $+28
+                end
+            end
+            ex = 152+(em-3)*28
+            if i.tic > 1 then
+                if i.failed and i.emeraldy < v.height()/v.dupx()+16 then ex = $+i.tic-6 end
+                if now then v.draw(ex,i.emeraldy,emerald(v,em),0) end
+            end
         end
     end
 end
 
 hud.add(function(v,failed)
-    if not consoleplayer or not disabled or not active() then return end
+    if not consoleplayer or not interEnabled() or not active() then return end
     if not inter then startIntermission(failed) end
     inter.screenh = v.height()/v.dupx()
     place(v,inter)
