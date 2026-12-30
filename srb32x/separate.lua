@@ -78,6 +78,9 @@ level.sprite = function(mo) return vanilla[mo.sprite] or mo.sprite end
 local jingles = {_1up="321UP", _shoes="32SHOE", _inv="32INVC", _drown="32DRWN",
     _gover="32OVER", _clear="32ACLR"}
 local last_converted = false
+local function owns_title()
+    return gamestate != GS_LEVEL and titlemap and level.which(titlemap) == "title"
+end
 addHook("MapLoad",function() last_converted = converted() end)
 addHook("MusicChange",function(old,new)
     local name = new:lower()
@@ -85,31 +88,33 @@ addHook("MusicChange",function(old,new)
         -- The title screen and its menus are the pack's while MAPXT is
         -- the title map (MAINCFG TitleMap). SRB2 never plays a title map's
         -- own level music (p_setup.c P_SetupLevel), so redirect the song.
-        if gamestate != GS_LEVEL and titlemap and level.which(titlemap) == "title" then
+        if owns_title() then
             return "32NTRO"
         end
     elseif name == "_chsel" and chsel then
         -- Character Select uses the 32X demake whenever this pack owns the
         -- campaign title screen and was built with SRB2's music.pk3.
-        if titlemap and level.which(titlemap) == "title" then
+        if owns_title() then
             return "32CHSL"
         end
     elseif name == "_recat" and recat then
         -- Record Attack uses the 32X remix whenever this pack owns the
         -- campaign title screen and was built with SRB2's music.pk3.
-        if titlemap and level.which(titlemap) == "title" then
+        if owns_title() then
             return "32RECA"
         end
     elseif name == "_nitat" and nitat then
         -- NiGHTS Mode uses the 32X arrangement whenever this pack owns the
         -- campaign title screen and was built with SRB2's music.pk3.
-        if titlemap and level.which(titlemap) == "title" then
+        if owns_title() then
             return "32NITA"
         end
     elseif name == "spec8" and spec8 then
         -- Marathon Run uses the 32X arrangement whenever this pack owns the
         -- campaign title screen and was built with SRB2's music.pk3.
-        if titlemap and level.which(titlemap) == "title" then
+        -- Guarding against GS_LEVEL leaves any map using spec8 alone during
+        -- gameplay.
+        if owns_title() then
             return "32SPC8"
         end
     elseif name == "_conti" and conti and gamestate == GS_CONTINUING and last_converted then

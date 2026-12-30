@@ -732,7 +732,7 @@ def run_records(args, log_name, home, env, loaded):
     ):
         script = home / f"records-{phase}.lua"
         script.write_text(f'local phase = "{phase}"\n' + (ROOT/"tests"/"recordattack.lua").read_text())
-        options = ["+tutorialprompt", "off"] + ([] if phase == "music" else ["-nosound"])
+        options = ["+tutorialprompt", "off"] + ([] if phase in ("music", "marathon") else ["-nosound"])
         log, code = launch(args, f"{log_name}-{phase}", home, [*loaded, script],
                            options, env)
         errors += [f"{phase}: {e}" for e in check_output(log, markers, code)]

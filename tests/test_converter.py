@@ -708,6 +708,19 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(entries["32cont"]["soundtestcond"], "0")
         self.assertEqual(entries["32cont"]["stoppingtime"], "11.731")
 
+    def test_separate_menu_music_guards_gameplay(self):
+        script = (Path(__file__).resolve().parents[1] / "srb32x" / "separate.lua").read_text(encoding="utf-8")
+        self.assertRegex(
+            script,
+            r"local function owns_title\(\)\s+return gamestate != GS_LEVEL and titlemap and level\.which\(titlemap\) == \"title\"\s+end",
+        )
+        for src, dst in (("_title", "32NTRO"), ("_chsel", "32CHSL"), ("_recat", "32RECA"),
+                         ("_nitat", "32NITA"), ("spec8", "32SPC8")):
+            self.assertRegex(
+                script,
+                re.compile(rf'name == "{src}".*?if owns_title\(\) then\s+return "{dst}"', re.S),
+            )
+
     def test_looping_stereo_percussion(self):
         events = [(4, 1, 64, 0), (2, 1, 64, 255)]
         drums = {1: [256, 512]}
