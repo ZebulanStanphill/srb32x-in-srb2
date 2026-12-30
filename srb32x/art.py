@@ -823,6 +823,19 @@ def sprites(lumps, files, palette, patches):
     badge = sign_badge(sign_face, False)
     files["Skins/32X/SIGNB0.png"] = png(badge, palette, (31, 44), True)
 
+    # Eggman's sign has clean top and bottom rails. Take the sides from
+    # Sonic's sign where the mustache crosses them. Only the 64x38 window
+    # uses the green translation ramp, with the inset shadow of SRB2's
+    # SIGNM0 (the board shade for blue Sonic).
+    blank = signa[:]
+    for y in range(8, 46):
+        if y == 8:
+            panel = bytes([107])*64
+        else:
+            panel = bytes([105]) + bytes([103 if y == 9 else 101])*62 + bytes([105])
+        blank[y] = signd[y][:6] + panel + signd[y][70:]
+    files["Sprites/XIGNF0.png"] = png(blank, palette, sign_origin, True)
+
     # Restore the bare frame behind the old silhouette before placing
     # the entire vanilla portrait, including the projecting quills and chin.
     # The cartridge opening extends one pixel beyond the vanilla panel

@@ -58,7 +58,9 @@ def cases():
     yield "pedal-stock", [("X1", 90)], ["stock pedal failures = 0"]
     signs = ("X1", "X2", "X4", "X5", "X7")
     yield "sign", [(m, 88) for m in signs], [f"sign MAP{m} peak 150 final 4" for m in signs]
-    yield "sign-stock", [("X1", 88)], ["sign MAPX1 peak 150 final 3"]
+    yield "sign-stock", [("X1", 88), ("X2", 88)], [
+        "sign MAPX1 peak 150 final 5 sonic", "sign MAPX2 peak 150 final 5 tails"]
+    yield "sign-missing", [("X1", 88)], ["sign MAPX1 peak 150 final 3 nosign"]
     yield "vanillasign-vanilla", [("01", 23)], ["vanilla sign frame B"]
     yield "castle", [("X7", 144)], ["Castle failures = 0"]
     yield "steam", [("X4", 220)], ["steam failures = 0"]
@@ -331,6 +333,15 @@ def run(args, name, maps, markers, home, env, log_name):
         script = home / "provenancecheck.lua"
         script.write_bytes(data)
     files = [*loaded, script]
+    if base == "sign-missing":
+        # A playable add-on with no SPR2_SIGN frames.
+        addon = home / "nosign.pk3"
+        with zipfile.ZipFile(args.character) as src, zipfile.ZipFile(addon, "w") as dst:
+            dst.writestr("Skins/NoSign/S_SKIN", "name = nosign\nprefcolor = Blue\n")
+            for entry in src.namelist():
+                if entry.startswith("Skins/32X/") and not Path(entry).name.startswith(("S_SKIN", "SIGN")):
+                    dst.writestr("Skins/NoSign/" + Path(entry).name, src.read(entry))
+        files.insert(-1, addon)
     if kind == "replacements":
         # Reuse the small credits room so the old maps' sector indices are invalid.
         addon = home / "rooms.pk3"
@@ -372,8 +383,11 @@ def run(args, name, maps, markers, home, env, log_name):
                 "walls"):
         files = files[len(loaded):][::-1] + loaded
     stock = base.endswith("-stock") or variant == "levels" or kind in ("bosscamera", "elemental")
+    skin = "sonic" if stock else "sonic32x"
+    if base == "sign-missing":
+        skin = "nosign"
     cmd = ["+tutorialprompt", "off"] if kind == "chselmusic" else [
-        "+skin", "sonic" if stock else "sonic32x", "+cheats", "on"]
+        "+skin", skin, "+cheats", "on"]
     # S_SoundPlaying only reports sounds when sound is enabled.
     if kind == "lifesound":
         cmd += ["+1upsound", "Sound"]

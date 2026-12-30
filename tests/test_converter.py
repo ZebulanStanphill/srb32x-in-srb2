@@ -2484,12 +2484,26 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
         for key, size, grab in (("Skins/32X/LIFEA0.png", (16, 16), (8, 12)),
                                 ("Skins/32X/SIGNA0.png", (70, 53), (35, 49)),
-                                ("Skins/32X/SIGNB0.png", (62, 48), (31, 44))):
+                                ("Skins/32X/SIGNB0.png", (62, 48), (31, 44)),
+                                ("Sprites/XIGNF0.png", (76, 78), (38, 74))):
             raw = files[key]
             self.assertEqual(struct.unpack_from(">II", raw, 16), size, key)
             pos = raw.index(b"grAb")
             self.assertEqual(struct.unpack_from(">ii", raw, pos+4), grab, key)
         original = read_png(files["Sprites/XIGND0.png"])[2]
+        eggman = read_png(files["Sprites/XIGNA0.png"])[2]
+        blank = read_png(files["Sprites/XIGNF0.png"])[2]
+        green = {palette[i*3:i*3+3] for i in range(96, 112)}
+        for y, row in enumerate(blank):
+            for x in range(76):
+                i = x*3
+                pixel = row[i:i+3]
+                panel = 6 <= x <= 69 and 8 <= y <= 45
+                self.assertEqual(pixel in green, panel, (x, y))
+                if not panel:
+                    # No mustache on the sides, quills above, or chin below.
+                    rail = original if 8 <= y <= 45 else eggman
+                    self.assertEqual(pixel, rail[y][i:i+3], (x, y))
         # The red X sits above the 2 and 3 on both box spines, while the
         # finger interrupts five red pixels and six shadow pixels on both.
         red = palette[37*3:38*3]

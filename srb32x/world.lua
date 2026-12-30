@@ -487,41 +487,47 @@ end
 -- replace our billboard with the native post after every thinker.
 freeslot("SPR_XIGN")
 local spin = {1,2,FF_HORIZONTALFLIP|1,3,1,2,FF_HORIZONTALFLIP|1}
-local function sign(mo)
-    local board = mo.tracer
-    if board and board.valid then
-        board.flags2 = $|MF2_DONTDRAW
-        if board.tracer and board.tracer.valid then board.tracer.flags2 = $|MF2_DONTDRAW end
+local function signFrame(mo,board)
+    -- A reset with a player still in the exit sector can go straight
+    -- back to S_SIGNSPIN1. SRB2 restores SPR_SIGN on entry to the state.
+    if mo.state == S_SIGN or (mo.state == S_SIGNSPIN1 and mo.sprite == SPR_SIGN) then
+        mo.x32start,mo.x32face = nil,nil
+        if mo.state == S_SIGN then return 0 end
     end
-    mo.sprite = SPR_XIGN
-    if mo.state == S_SIGN or mo.state == S_SIGNSTOP then
-        mo.frame = mo.state == S_SIGNSTOP and (mo.x32face or 3) or 0
-        return
+    -- P_SetupSignExit targets the first finisher. Ask SRB2 just once for
+    -- their portrait and board color (including preferred opposites and
+    -- team colors). Keep both even if the player leaves or respawns.
+    if mo.x32face == nil then
+        local target = mo.target
+        mo.x32face = 3
+        if target and target.skin == "sonic32x" then
+            mo.x32face = 4
+        elseif board and target and target.player
+        and skins[target.player.skin].sprites[SPR2_SIGN].numframes > 0 then
+            A_SignPlayer(mo,-1,0)
+            mo.x32face = 5
+        end
     end
+    if mo.state == S_SIGNSTOP then return mo.x32face end
     -- Exit sectors can fire after the sign's thinker. Start on that very
     -- frame and advance the artwork and launch arc on the same clock.
     if mo.x32start == nil then
-        -- P_SetupSignExit sets the target to the player who crossed first.
-        mo.x32face = mo.target and mo.target.skin == "sonic32x" and 4 or 3
-        mo.x32start,mo.momz,mo.frame = leveltime,12*F,spin[1]
+        mo.x32start,mo.momz = leveltime,12*F
         S_StopSoundByID(mo,mo.info.painsound)
-        return
+        return spin[1]
     end
     local age = leveltime-mo.x32start
     local step = age*30/TICRATE
-    if step == (age-1)*30/TICRATE then return end
+    if step == (age-1)*30/TICRATE then return mo.frame end
     x32step(mo,age)
     mo.z = $+mo.momz
     mo.momz = $-F/2
     if mo.z <= mo.floorz then
         mo.z,mo.momz = mo.floorz,0
         mo.state = S_SIGNSTOP
-        mo.sprite,mo.frame = SPR_XIGN,mo.x32face
         S_StartSound(mo,mo.info.deathsound)
-        return
+        return mo.x32face
     end
-    local frame = spin[step%7+1]
-    mo.frame = frame == 3 and mo.x32face or frame
     if step%7 == 0 then
         mo.angle = $+FixedAngle(5*F)
         for side=-1,1,2 do
@@ -529,6 +535,29 @@ local function sign(mo)
                 side*FixedMul(mo.radius,sin(mo.angle)),mo.height,MT_SPARK)
         end
     end
+    local frame = spin[step%7+1]
+    return frame == 3 and mo.x32face or frame
+end
+local function sign(mo)
+    local board = mo.tracer
+    local frame = signFrame(mo,board)
+    local face = board and board.tracer
+    if board then board.flags2 = $|MF2_DONTDRAW end
+    if frame == 5 and not face then frame = 3 end
+    mo.sprite,mo.frame = SPR_XIGN,frame
+    mo.color = frame == 5 and board.color or SKINCOLOR_NONE
+    if not face then return end
+    if frame != 5 then
+        face.flags2 = $|MF2_DONTDRAW
+        return
+    end
+    -- Both renderers bring MT_OVERLAY forward. Billboard it like the
+    -- post, keeping any frame or state the skin chose for its portrait.
+    face.flags2 = $ & ~MF2_DONTDRAW
+    face.frame = $ & ~FF_PAPERSPRITE
+    -- P_RunOverlays ran before this tic's launch step.
+    face.z = mo.z+29*mo.scale
+    x32follow(face,mo)
 end
 addHook("MobjThinker",function(mo)
     if not campaign() then return end
