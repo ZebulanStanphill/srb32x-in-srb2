@@ -108,9 +108,14 @@ BOW = (4, 6,
 CELESTA = (4, 2,
            op(3, 26, 31, 9, 0, 17, 6, 4), op(1, 11, 31, 6, 0, 11, 3, 4),
            op(7, 29, 31, 9, 2, 18, 6, 6), op(2, 16, 31, 6, 2, 14, 5, 5))
-GLASS = (4, 2,
-         op(2, 30, 27, 7, 5, 13, 4, 2), op(1, 15, 22, 5, 5, 9, 2, 3),
-         op(5, 34, 27, 7, 2, 16, 4, 2), op(3, 24, 25, 6, 2, 12, 4, 4))
+GLASS = (4, 1,
+         op(2, 31, 27, 7, 5, 13, 4, 2), op(1, 18, 22, 5, 5, 10, 3, 3),
+         op(4, 35, 27, 7, 2, 16, 4, 2), op(2, 23, 25, 6, 2, 13, 4, 4))
+# Silky, in-tune harp/concert-piano patch for the rapid Bar 3 & Bar 51 glissandos
+# (pure MUL 1 & 2, low feedback, zero metallic sidebands or pitch scoop).
+HARP = (4, 1,
+        op(2, 31, 31, 9, 0, 16, 5, 4), op(1, 14, 31, 7, 0, 11, 3, 4),
+        op(4, 35, 31, 9, 0, 18, 6, 5), op(2, 19, 30, 7, 0, 13, 4, 5))
 IVORY = (4, 5,
          op(3, 20, 31, 10, 0, 15, 5, 4), op(1, 9, 31, 7, 0, 10, 2, 4),
          op(8, 24, 31, 10, 1, 17, 6, 4), op(2, 12, 30, 7, 1, 12, 4, 4))
@@ -191,22 +196,21 @@ def arrange(parts):
                 add(0, HEART, C, shade + (0 if v == 127 else 3), tail=-3)
             elif track == 4:
                 if b < 20 or 40 <= b < 44:
-                    add(1, REFLECTION, side, 1 + (v < 127) * 3, -5, tail=-6)
+                    add(1, REFLECTION, side, 3 + (v < 127) * 3, -4, tail=-6)
             elif track == 5:
                 add(1, BOW, C, (1, 4, 2, 3)[pos // 240 % 4] - (b >= 28), -3, tail=1)
             elif track == 7:
                 if b < 44:
                     hand = L if b % 2 == 0 else R
-                    add(4, CELESTA, hand, round((94 - v) / 9) - 1, -3, tail=4)
-                    add(5, GLASS, C ^ hand, round((90 - v) / 12) - 4, 6,
-                        lag=8, tail=-6 if b == 3 else 4)
-                    tone(0, k, 24, min(length, 35), 12, .10, -9)
-                    if b < 3 or 36 <= b < 40:
-                        add(1, CELESTA, C, 9, -8, lag=25, tail=-5)
+                    add(4, CELESTA, hand, round((94 - v) / 9) - 1, -2, tail=4)
+                    # Single subtle opposite-ear octave reflection; stop cleanly before Bar 3's chord shift.
+                    g_tail = min(0, (3 * BAR - frame(e) - 7)) if b == 2 else (-6 if b == 3 else 2)
+                    add(5, GLASS, C ^ hand, round((94 - v) / 11) + 2, 4, lag=7, tail=g_tail)
                 elif b < 51:
-                    add(1, CELESTA, C, round((94 - v) / 10) + 2, 6, lag=3, tail=3)
+                    add(1, CELESTA, C, round((94 - v) / 10) + 2, 4, lag=2, tail=3)
                 else:
-                    add(1, GLASS, L, 2, -6, lag=138, tail=-135)
+                    # Short quiet shimmer answering the final bell once the glissando finishes.
+                    add(1, GLASS, L, 6, -4, lag=138, tail=-135)
             elif track == 8:
                 if 32 <= b < 36:
                     tone(0, k, 0, length - 1, 8, .022, -4)
@@ -214,7 +218,7 @@ def arrange(parts):
                     trim = 3 if b < 16 else 1 if b < 20 else -1 if b < 44 else round((85 - v) / 14)
                     add(4, REED if b < 28 else BRASS, R, trim - 1, 2, tail=2)
                     tone(0, k, 1, length - 1, 9 if b < 20 else 8, .037, -6)
-                    tone(1, k, 17, min(length, 41), 12, .085, 8)
+                    tone(1, k, 9, min(length, 16), 13, .12, 6)
             elif track in (9, 10):
                 if b == 4:
                     if k == 49:
@@ -230,9 +234,11 @@ def arrange(parts):
                 if e - t <= 160:
                     if pos == 0:
                         roll = 0
-                    add((3, 1)[roll % 2], IVORY, (L, R, C, C)[roll % 4],
-                        round((104 - v) / 7) + (b == 3) * 2, -3 if roll % 2 else 3,
-                        tail=34 if roll >= 15 else length)
+                    # Pure in-tune HARP cascade with zero detune/scoop so the rapid
+                    # half-step glissando shimmers smoothly into the cymbal swell.
+                    add((3, 1)[roll % 2], HARP, (L, R, C, C)[roll % 4],
+                        round((108 - v) / 8) + (5 if b == 3 else 3), 0,
+                        tail=24 if roll >= 15 else 5)
                     roll += 1
                 elif e - t >= MEASURE:
                     if b < 12 or 36 <= b < 44:
@@ -243,15 +249,15 @@ def arrange(parts):
                     add(3, IVORY, L, round((116 - v) / 9) - 1, -4, tail=3)
                     if 28 <= b < 36:
                         add(4, BRASS, R, -2, 4, lag=2)
-                        tone(1, k + 12, 6, length - 6, 10, .026, 5)
+                        tone(1, k + 12, 4, length - 4, 10, .026, 5)
             elif track in (12, 13, 14):
                 if e - t == 240:
                     if track == 12:
                         add(4 if b < 12 else 5, CELESTA, C, 2, 2, tail=-1)
                     elif track == 13:
-                        add(5 if b < 12 else 4, GLASS, L, 2, -6, tail=-1)
+                        add(5 if b < 12 else 4, GLASS, L, 3, -4, tail=-1)
                     else:
-                        tone(1, k, 0, length, 10, .45, 6)
+                        tone(1, k, 0, length, 11, .50, 4)
                 elif b < 4 or 36 <= b < 44:
                     if k < 50:
                         if b < 40:
