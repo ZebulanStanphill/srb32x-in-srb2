@@ -124,6 +124,7 @@ PicName = X32CHAR
 DisplayName = 32X Sonic
 TagTextColor = SKINCOLOR_RED
 TagOutlineColor = SKINCOLOR_YELLOW
+OppositeColor = SKINCOLOR_YELLOW
 PlayerText = ^532X Sonic^0 is slower, but easier to handle. He jumps higher than most characters and can lock onto targets.
 
 ^5Ability:^0 Homing Attack

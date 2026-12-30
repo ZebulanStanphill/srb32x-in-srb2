@@ -1059,6 +1059,7 @@ map "MAP60" "Special Stage 1"
         soc = character["SOC/32XSONIC.soc"].decode()
         self.assertIn("TagTextColor = SKINCOLOR_RED", soc)
         self.assertIn("TagOutlineColor = SKINCOLOR_YELLOW", soc)
+        self.assertIn("OppositeColor = SKINCOLOR_YELLOW", soc)
         # The layout of SRB2's own descriptions (characters.pk3 SOC/Characters.txt).
         text = soc.split("PlayerText = ")[1].split("\n#\n")[0]
         self.assertEqual(text.split("\n\n")[0], "^532X Sonic^0 is slower, but easier to handle. "
