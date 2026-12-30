@@ -21,7 +21,7 @@ addHook("ThinkFrame",function()
         finish(seconds >= 9 and seconds < 20,"title after "..seconds.." seconds")
     elseif gamestate == GS_LEVEL and G_BuildMapName(gamemap) == "MAPXC" then
         last = leveltime
-        if leveltime == 3412 then
+        if leveltime == 3693 then
             local file = io.openlocal("keys.txt","w")
             file:write("1500 enter end\n")
             file:close()
@@ -31,9 +31,9 @@ end)
 
 addHook("KeyDown",function(key)
     if pressed or key.name != "enter" then return end
-    -- The cards last 5,879 frames at 60 Hz (credits.lua), so the first
-    -- tic at or past them is 3,430.
-    if gamestate != GS_CREDITS or last != 3430 then
+    -- The cards last 6,361 frames at 60 Hz (credits.lua), so the first
+    -- tic at or past them is 3,711.
+    if gamestate != GS_CREDITS or last != 3711 then
         finish(false,"enter in state "..gamestate.." after "..tostring(last).." tics of cards")
         return
     end

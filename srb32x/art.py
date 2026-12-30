@@ -2,6 +2,7 @@
 from functools import lru_cache
 from itertools import groupby
 from math import isqrt
+from pathlib import Path
 from struct import pack, unpack_from, iter_unpack
 import zlib
 
@@ -748,14 +749,6 @@ def sprites(lumps, files, palette, patches):
             rows, origin = patch(*pair)
             key = player_frame(name)
             files[f"Skins/32X/{key}.png"] = png(rows, palette, origin, transparent=True)
-            if key == "RUN_B2D8":
-                # The name is centered on the portrait's width. The menu
-                # allocates 128 units before the description column.
-                portrait = [bytearray(64) for _ in range(64)]
-                for j, row in enumerate(rows, 64-len(rows)):
-                    x = (64-len(row))//2
-                    portrait[j][x:x+len(row)] = row[::-1]
-                files["Graphics/X32CHAR.png"] = png(portrait, palette, transparent=True, zoom=2)
         elif name[:4] not in {"NULL", "EGG1", "EGG2"}:
             # Masked walls are also in the sprite namespace in the cartridge.
             if name in textures:
@@ -781,7 +774,10 @@ def sprites(lumps, files, palette, patches):
     face = next(l.read() for l in lumps if l.name == "STFACE")
     icon = [face[p:p+16] for p in range(16, 272, 16)]
     files["Skins/32X/XTRAA0.png"] = png(icon, palette, (0, 0), True, zoom=2)
-    files["Skins/32X/XTRAB0.png"] = files["Graphics/X32CHAR.png"]
+    # Custom 128x128 SRB2-style Character Select portrait (1024x1024 master in assets/).
+    portrait = Path(__file__).with_name("X32CHAR.png").read_bytes()
+    files["Graphics/X32CHAR.png"] = portrait
+    files["Skins/32X/XTRAB0.png"] = portrait
     # Extract 32X Sonic's transparent 16x16 face from the cartridge's rising
     # 1-up icon (TV1UC0), stripping its alternating scanline background, at
     # SRB2's stock LIFEA0 origin (8, 12) so it fits vanilla 1-up monitors.

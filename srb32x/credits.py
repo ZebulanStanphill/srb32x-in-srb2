@@ -102,7 +102,20 @@ def cards(lookup, files, palette):
     text(160, 174, "Gemini (Gemini-4-Neon)", True, tint=yellow)
     save(9)
 
-    for i, heading in enumerate(("TRY AGAIN", "GOT THEM ALL"), 10):
+    page = blank()
+    text(160, 24, "CHARACTER SELECT", True, True)
+    text(160, 43, "ARTWORK", True, True)
+    text(160, 71, "AI-generated 32X Sonic portrait", True)
+    text(160, 91, "Directed by", True)
+    text(160, 101, "Zebulan Stanphill", True, tint=yellow)
+    text(160, 121, "Generated and reviewed with", True)
+    text(160, 131, "Gemini (Nano Banana, Gemini-4-Neon)", True, tint=yellow)
+    text(160, 141, "Codex (GPT-6.3-Astra)", True, tint=yellow)
+    text(160, 163, "Pose inspired by Mark Hughes", True)
+    text(160, 174, "(Sonic Origins Plus Mega Drive art)", True)
+    save(10)
+
+    for i, heading in enumerate(("TRY AGAIN", "GOT THEM ALL"), 11):
         page = blank()
         text(160, 32, heading, True, True)
         text(160, 124, "THANKS FOR PLAYING!", True, tint=yellow)

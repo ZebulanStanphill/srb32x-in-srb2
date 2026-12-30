@@ -2463,12 +2463,11 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Skins/32X/STNDA1.png", files)
         self.assertEqual(files["Lua/world.lua"].split(b"local wallscrollers", 1)[0].count(b"]={"), 23)
         self.assertEqual(struct.unpack_from(">II", files["Graphics/X32CHAR.png"], 16), (128, 128))
-        portrait = read_png(files["Graphics/X32CHAR.png"])[2]
-        run = read_png(files["Skins/32X/RUN_B2D8.png"])[2]
-        for row, source in zip(portrait[::-2], reversed(run)):
-            mirrored = b"".join(source[i:i+3]*2 for i in range(len(source)-3, -1, -3))
-            margin = (len(row)-len(mirrored))//2
-            self.assertEqual(row[margin:margin+len(mirrored)], mirrored)
+        expected_portrait = (Path(__file__).resolve().parents[1] / "srb32x" / "X32CHAR.png").read_bytes()
+        self.assertEqual(files["Graphics/X32CHAR.png"], expected_portrait)
+        self.assertEqual(files["Skins/32X/XTRAB0.png"], expected_portrait)
+        master_portrait = Path(__file__).resolve().parents[1] / "assets" / "32x-sonic-portrait-master.png"
+        self.assertEqual(struct.unpack_from(">II", master_portrait.read_bytes(), 16), (1024, 1024))
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
         for key, size, grab in (("Skins/32X/LIFEA0.png", (16, 16), (8, 12)),
                                 ("Skins/32X/SIGNA0.png", (70, 53), (35, 49)),
@@ -2729,10 +2728,10 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Music/O_32CRED.ogg", files)
         self.assertNotIn("Music/O__CREDS.ogg", files)
         self.assertIn("Lua/credits.lua", files)
-        for i in range(1, 12):
+        for i in range(1, 13):
             card = files[f"Graphics/X32CR{i}.png"]
             self.assertEqual(struct.unpack_from(">II", card, 16), (320, 200))
-        self.assertEqual(len({files[f"Graphics/X32CR{i}.png"] for i in (8, 9, 10, 11)}), 4)
+        self.assertEqual(len({files[f"Graphics/X32CR{i}.png"] for i in (8, 9, 10, 11, 12)}), 5)
         # The cartridge life face doubles as SRB2's continue icon (XTRA frame C).
         self.assertIn("Skins/32X/XTRAC0.png", files)
         for i in range(1, 7):

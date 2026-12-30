@@ -9,9 +9,9 @@ end
 -- vblanks for each pass, but F_Drawer redraws and decompresses the whole
 -- card every frame, so the busier cards hold each count for longer. These
 -- are the 60 Hz frames each card lasts in PicoDrive: 20 to 30 counts a
--- second. The added port and track-arrangement credits each use the
--- opening card's duration and precede the final emerald card.
-local frames = {482,723,567,723,604,603,731,482,482,482}
+-- second. The added port, track-arrangement, and portrait credits each use
+-- the opening card's duration and precede the final emerald card.
+local frames = {482,723,567,723,604,603,731,482,482,482,482}
 local starts, total = {}, 0
 for page=1,#frames do
     starts[page] = total

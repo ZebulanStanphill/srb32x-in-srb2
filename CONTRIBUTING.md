@@ -54,6 +54,7 @@ The two core packs talk only through two globals, read with `rawget` so either p
 | Feature | Source |
 | --- | --- |
 | Movement and character settings | [player.lua](srb32x/player.lua) and [S_SKIN](srb32x/S_SKIN) |
+| Character Select portrait | [X32CHAR.png](srb32x/X32CHAR.png) (`128×128` in-game) and [32x-sonic-portrait-master.png](assets/32x-sonic-portrait-master.png) (`1024×1024` master) |
 | Automatic camera | [camera.lua](srb32x/camera.lua) |
 | 32X Sonic’s ring scatter, pickup lockout, and bubbles | [sonic.lua](srb32x/sonic.lua) |
 | Steam vents, special-stage timers, and tokens | [campaign.lua](srb32x/campaign.lua) |
@@ -80,7 +81,7 @@ Each `srb32x/routes/MAPxx.csv` row contains the source tic, player x/y/z and yaw
 
 ## Measuring the credit cards
 
-`tools/cardtimes.c` links against the same PicoDrive core and takes the raw ROM path. It enters the title cheat (Up, Down, Down, Down, Up) while the logo fades in, opens **About**, and presses Mode and C, which v0.2a answers with the credits. It reads F_Ticker’s `cardTimer` and `curCard` from SDRAM 0x87e4 and 0x87e6 after every frame and prints the 60 Hz frames each card lasts. The button timing suits this core. `frames` in [credits.lua](srb32x/credits.lua) and `durations` in [the credits test](tests/credits.lua) hold the results. The additional port and track-arrangement credits on pages 8 and 9 each use the opening card’s duration.
+`tools/cardtimes.c` links against the same PicoDrive core and takes the raw ROM path. It enters the title cheat (Up, Down, Down, Down, Up) while the logo fades in, opens **About**, and presses Mode and C, which v0.2a answers with the credits. It reads F_Ticker’s `cardTimer` and `curCard` from SDRAM 0x87e4 and 0x87e6 after every frame and prints the 60 Hz frames each card lasts. The button timing suits this core. `frames` in [credits.lua](srb32x/credits.lua) and `durations` in [the credits test](tests/credits.lua) hold the results. The additional port, track-arrangement, and Character Select artwork credits on pages 8 through 10 each use the opening card’s duration.
 
 ## Conversion details
 
