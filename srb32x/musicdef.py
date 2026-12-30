@@ -24,6 +24,9 @@ PURPOSES = {
 # emerald award (campaign.lua). Their entries stop at the end of the track,
 # like SRB2's own jingles, instead of looping in the Sound Test.
 ONCE = {"xtlifemus", "invincmus", "drowningmus", "gameovermus", "intermissionmus", "emeraldmus", "continuemus"}
+# Tracks whose quarter-note pulse sits below bpm()'s 110-220 BPM octave
+# window: Marathon Run runs at 83.72 BPM, matching SRB2's 84 BPM SPEC8 entry.
+HALF_TIME = {"VGM_SPEC8"}
 # The Sound Test page. The pack's Sound Test unlock has no Var, so it opens
 # page 1 (m_menu.c M_SoundTest), where SRB2's own tracks are listed too.
 PAGE = 1
@@ -204,6 +207,8 @@ def musicdef(lumps, files, course, special, hidden, tracks=None):
         # The Sound Test's radio bounces once a beat from the start of the
         # song, 120 times a minute without a tempo (m_menu.c M_DrawSoundTest).
         tempo = bpm(vgm)
+        if tempo and song in HALF_TIME:
+            tempo /= 2
         if tempo:
             text += f"BPM = {tempo:.2f}\n"
         entries.append(text)
