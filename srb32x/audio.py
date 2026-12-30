@@ -421,7 +421,7 @@ COPIES = {
 }
 
 
-def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None, nitat_midi=None):
+def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None, nitat_midi=None, spec8_midi=None):
     gme = load_gme()
     drums = drum_bank(lumps)
     effects = [l for l in group(lumps, "DS") if not l.name.startswith("DR")]
@@ -477,4 +477,9 @@ def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None, ni
         vgm, song = render_nitat(gme, lumps, drums, nitat_midi, tempo)
         tracks["VGM_NITA"] = vgm
         files["Music/O_32NITA.ogg"] = song
+    if spec8_midi is not None:
+        from .spec8 import render_spec8
+        vgm, song = render_spec8(gme, lumps, drums, spec8_midi, tempo)
+        tracks["VGM_SPEC8"] = vgm
+        files["Music/O_32SPC8.ogg"] = song
     return tracks

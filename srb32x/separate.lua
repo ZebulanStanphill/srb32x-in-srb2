@@ -106,6 +106,12 @@ addHook("MusicChange",function(old,new)
         if titlemap and level.which(titlemap) == "title" then
             return "32NITA"
         end
+    elseif name == "spec8" and spec8 then
+        -- Marathon Run uses the 32X arrangement whenever this pack owns the
+        -- campaign title screen and was built with SRB2's music.pk3.
+        if titlemap and level.which(titlemap) == "title" then
+            return "32SPC8"
+        end
     elseif name == "_conti" and conti and gamestate == GS_CONTINUING and last_converted then
         -- The Continue screen clears level geometry (#lines == 0), so use
         -- the map's verified converted status from MapLoad.
