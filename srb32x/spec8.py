@@ -235,10 +235,11 @@ def arrange(parts):
                     if pos == 0:
                         roll = 0
                     # Pure in-tune HARP cascade with zero detune/scoop so the rapid
-                    # half-step glissando shimmers smoothly into the cymbal swell.
-                    add((3, 1)[roll % 2], HARP, (L, R, C, C)[roll % 4],
-                        round((108 - v) / 8) + (5 if b == 3 else 3), 0,
-                        tail=24 if roll >= 15 else 5)
+                    # ascending glissando sings clearly into the cymbal swell.
+                    pan = L if roll < 6 else C if roll < 12 else R
+                    add((3, 1)[roll % 2], HARP, pan,
+                        round((108 - v) / 8) + (2 if b == 3 else 0), 0,
+                        tail=28 if roll >= 15 else length)
                     roll += 1
                 elif e - t >= MEASURE:
                     if b < 12 or 36 <= b < 44:
@@ -316,11 +317,11 @@ def percussion(parts, ids):
             air((level, level + 2, level + 4), 4 if v == 127 else 6)
     for t, e, key, v in parts[1]:
         f = frame(t)
-        if v in (21, 48, 74, 88, 100):
-            hit("CYMCR1", 4 + 21 * (v / 100) ** 2, 76 if key == 49 else 179)
-        if v in (48, 74, 100):
-            hit("TMPNI1" if v == 48 else "TMPNI2", v * .24)
-        air([round(15 - 8 * (v / 100) ** 1.6)] * (frame(e) - f), 12 - v // 12)
+        if v in (21, 34, 48, 61, 74, 88, 100):
+            hit("CYMCR1", 3 + 21 * (v / 100) ** 2.1, 96 if key == 49 else 160)
+        lvl = round(15 - 8 * (v / 100) ** 1.6)
+        tail = [min(15, lvl + 1 + j // 3) for j in range(21)] if v == 100 else []
+        air([lvl] * (frame(e) - f) + tail, 12 - v // 12)
     for b in (12, 16, 20, 24, 32, 44, 48):
         f = b * BAR
         hit("CYMCR1", 25 if b in (12, 16, 24) else 32, 86 if b % 8 else 169)
