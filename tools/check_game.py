@@ -726,6 +726,7 @@ def run_records(args, log_name, home, env, loaded):
         ("unlock", ["records unlock map MAPX1 ", "records unlock map MAPX3 ",
                     "records unlock map MAPX4 ", "records unlock failures = 0"]),
         ("music", ["records music loop ", "records music failures = 0"]),
+        ("marathon", ["records marathon loop ", "records marathon failures = 0"]),
         ("sonic32x", ["records sonic32x map MAPX1 sonic32x attacking true", "records sonic32x failures = 0"]),
         ("sonic", ["records sonic map MAPX1 sonic attacking true", "records sonic failures = 0"]),
     ):

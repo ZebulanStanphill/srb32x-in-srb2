@@ -10,7 +10,7 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 
 | Pack | What you get |
 | --- | --- |
-| `SL_SRB32X.pk3` | The campaign, enemies, graphics, music, title demos, and credits |
+| `SL_SRB32X.pk3` | The campaign, enemies, graphics, cartridge music, 32X menu and Continue arrangements, title demos, and credits |
 | `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves, and his chase camera on any map |
 | `L_SRB32X-Elemental-Shield.pk3` | Changes the vanilla Elemental Shield’s stomp so you land on floors without a hop and bounce off enemies and monitors |
 

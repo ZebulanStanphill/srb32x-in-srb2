@@ -501,7 +501,7 @@ The [offscreen suite](CONTRIBUTING.md#running-srb2-checks) runs SRB2 in temporar
 #### Presentation
 
 - **Title demos and animation.** The suite follows all three recorded demos tick by tick, checking robot paths, kills, pickups, and the return to the title. Pose and object tests set animation states directly. These checks verify playback and appearance. [Live movement has separate tests](CONTRIBUTING.md#behavior-checks).
-- **Music and credits.** Checks cover title, Character Select, Record Attack, Continue, boss, and post-boss music, power-ups, extra lives, drowning, Game Over, and credits. The suite checks every credits card, fade, and emerald combination. It also verifies that Enter skips SRB2’s credits after the campaign.
+- **Music and credits.** Checks cover title, Character Select, Record Attack, NiGHTS Mode, Marathon Run, Continue, boss, and post-boss music, power-ups, extra lives, drowning, Game Over, and credits. The suite checks every credits card, fade, and emerald combination. It also verifies that Enter skips SRB2’s credits after the campaign.
 - **OpenGL.** On macOS, the [renderer check](tests/opengl.lua) verifies that floor polygons cover every sector of every converted map.
 
 #### Add-on compatibility
