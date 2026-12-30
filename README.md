@@ -10,7 +10,7 @@ Open **Addons** in SRB2 and load the PK3 files you want. If you’re starting wi
 
 | Pack | What you get |
 | --- | --- |
-| `SL_SRB32X.pk3` | The campaign, enemies, graphics, cartridge music, 32X menu and Continue arrangements, title demos, and credits |
+| `SL_SRB32X.pk3` | The campaign, enemies, graphics, cartridge music, exclusive 32X menu and Continue arrangements, title demos, and credits |
 | `CL_SRB32X-Sonic.pk3` | 32X Sonic, his moves, and his chase camera on any map |
 | `L_SRB32X-Elemental-Shield.pk3` | Changes the vanilla Elemental Shield’s stomp so you land on floors without a hop and bounce off enemies and monitors |
 
@@ -19,6 +19,8 @@ Release filenames include a version before `.pk3`, as in `CL_SRB32X-Sonic_v1.0.0
 Load the **campaign and character packs** in either order for the full experience. [Each also works alone](FEATURES.md#the-core-add-ons).
 
 The campaign uses its own save data (`srb32x.dat`) and title screen. Its [Game Over slide](FEATURES.md#shared-resources) also appears outside the campaign. The character pack replaces no shared resources.
+
+When built with SRB2’s `music.pk3` (including official releases), the campaign pack also adds five exclusive, newly created 32X arrangements of SRB2’s Character Select, Record Attack, NiGHTS Mode, Marathon Run, and Continue themes, made specifically for this add-on.
 
 ### Playing as 32X Sonic
 
@@ -89,7 +91,7 @@ To build all three packs, you’ll need a local copy of the **v0.2a demo** (ZIP,
 python3 -m srb32x SRB32X_v0.2a.zip --engine /path/to/srb2
 ```
 
-Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The converter runs SRB2 offscreen with temporary settings to capture the six special-stage thumbnails and reads `music.pk3` to generate the 32X Character Select, Record Attack, NiGHTS Mode, Marathon Run, and Continue tracks. Omit `--engine` to build without those thumbnails and without those five tracks (or pass `--engine-data` on its own to include the five menu and continue tracks without capturing thumbnails).
+Replace `/path/to/srb2` with your SRB2 2.2.15 executable or macOS app. The converter runs SRB2 offscreen with temporary settings to capture the six special-stage thumbnails and reads `music.pk3` to generate this add-on’s five exclusive, newly created 32X arrangements (Character Select, Record Attack, NiGHTS Mode, Marathon Run, and Continue). Omit `--engine` to build without those thumbnails and without those five tracks (or pass `--engine-data` on its own to include the five tracks without capturing thumbnails).
 
 <details>
 <summary>Build options and troubleshooting</summary>
