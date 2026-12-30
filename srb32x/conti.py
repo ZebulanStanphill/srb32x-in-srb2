@@ -26,7 +26,7 @@ import struct
 import zipfile
 
 from . import audio, source
-from .chsel import FM, FRAME, PSG, RATE, C, Chip, L, R, drum_ids, op, pitch
+from .chsel import ARRANGERS, FM, FRAME, PSG, RATE, C, Chip, L, R, drum_ids, op, pitch
 
 PWM = RATE // 2
 END = round(517346 / FRAME) * FRAME  # 704 VBlanks @ 60 Hz = 517,440 samples (11.7333 s)
@@ -390,7 +390,7 @@ class Band:
             "",
             "Sega Mega Drive / 32X",
             "",
-            "clairebun",
+            f"clairebun, {ARRANGERS}",
             "",
             "",
             "",
@@ -654,7 +654,7 @@ def verify(data, bank, end_sample=END):
                 raise ValueError(f"same-frame key-off and key-on on FM{ch + 1} at sample {ticks}")
     gd3 = 20 + struct.unpack_from("<I", data, 20)[0]
     fields = data[gd3 + 12 :].decode("utf-16-le").split("\0")
-    if (fields[0], fields[6]) != ("Continue?", "clairebun"):
+    if (fields[0], fields[6]) != ("Continue?", f"clairebun, {ARRANGERS}"):
         raise ValueError(f"unexpected GD3 tags in VGM_CONT: {fields[0]!r}, {fields[6]!r}")
     edges = []
     for t, slot, _, _ in hits:

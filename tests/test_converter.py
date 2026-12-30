@@ -652,13 +652,14 @@ map "MAP60" "Special Stage 1"
 
         # Optional 32X menu and Continue tracks slot cleanly into MUSICDEF.
         songs["VGM_BOSS"] = tiny_vgm()
+        arr = chsel.ARRANGERS
         tracks_with_extra = {
             **songs,
-            "VGM_CHSEL": tiny_vgm(rows(6, 64), track="Get ready!", author="clairebun"),
-            "VGM_RECAT": tiny_vgm(rows(7.5, 64), track="Record Attack", author="clairebun"),
-            "VGM_NITA": tiny_vgm(rows(20 / 3, 64), track="NiGHTS Mode", author="clairebun, Arrow"),
-            "VGM_SPEC8": tiny_vgm(rows(43 / 8, 64), track="Marathon Run", author="clairebun"),
-            "VGM_CONT": tiny_vgm(rows(7, 32), track="Continue?", author="clairebun"),
+            "VGM_CHSEL": tiny_vgm(rows(6, 64), track="Get ready!", author=f"clairebun, {arr}"),
+            "VGM_RECAT": tiny_vgm(rows(7.5, 64), track="Record Attack", author=f"clairebun, {arr}"),
+            "VGM_NITA": tiny_vgm(rows(20 / 3, 64), track="NiGHTS Mode", author=f"clairebun, Arrow, {arr}"),
+            "VGM_SPEC8": tiny_vgm(rows(43 / 8, 64), track="Marathon Run", author=f"clairebun, {arr}"),
+            "VGM_CONT": tiny_vgm(rows(7, 32), track="Continue?", author=f"clairebun, {arr}"),
         }
         files_with_extra = {
             **files,
@@ -674,35 +675,35 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(list(entries)[-2:], ["32over", "32cont"])
         self.assertEqual(entries["32chsl"]["title"], "32X Character Select")
         self.assertEqual(entries["32chsl"]["alttitle"], "Get ready!")
-        self.assertEqual(entries["32chsl"]["authors"], "clairebun")
+        self.assertEqual(entries["32chsl"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32chsl"]["soundtestpage"], "1")
         self.assertEqual(entries["32chsl"]["soundtestcond"], "0")
         self.assertNotIn("stoppingtime", entries["32chsl"])
         self.assertAlmostEqual(float(entries["32chsl"]["bpm"]), 150.0, delta=0.05)
         self.assertEqual(entries["32reca"]["title"], "32X Record Attack")
         self.assertEqual(entries["32reca"]["alttitle"], "Record Attack")
-        self.assertEqual(entries["32reca"]["authors"], "clairebun")
+        self.assertEqual(entries["32reca"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32reca"]["soundtestpage"], "1")
         self.assertEqual(entries["32reca"]["soundtestcond"], "0")
         self.assertNotIn("stoppingtime", entries["32reca"])
         self.assertAlmostEqual(float(entries["32reca"]["bpm"]), 120.0, delta=0.05)
         self.assertEqual(entries["32nita"]["title"], "32X NiGHTS Mode")
         self.assertEqual(entries["32nita"]["alttitle"], "NiGHTS Mode")
-        self.assertEqual(entries["32nita"]["authors"], "clairebun, Arrow")
+        self.assertEqual(entries["32nita"]["authors"], f"clairebun, Arrow, {arr}")
         self.assertEqual(entries["32nita"]["soundtestpage"], "1")
         self.assertEqual(entries["32nita"]["soundtestcond"], "0")
         self.assertNotIn("stoppingtime", entries["32nita"])
         self.assertAlmostEqual(float(entries["32nita"]["bpm"]), 135.0, delta=0.05)
         self.assertEqual(entries["32spc8"]["title"], "32X Marathon Run")
         self.assertEqual(entries["32spc8"]["alttitle"], "Marathon Run")
-        self.assertEqual(entries["32spc8"]["authors"], "clairebun")
+        self.assertEqual(entries["32spc8"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32spc8"]["soundtestpage"], "1")
         self.assertEqual(entries["32spc8"]["soundtestcond"], "0")
         self.assertNotIn("stoppingtime", entries["32spc8"])
         self.assertAlmostEqual(float(entries["32spc8"]["bpm"]), 83.72, delta=0.05)
         self.assertEqual(entries["32cont"]["title"], "32X Continue")
         self.assertEqual(entries["32cont"]["alttitle"], "Continue?")
-        self.assertEqual(entries["32cont"]["authors"], "clairebun")
+        self.assertEqual(entries["32cont"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32cont"]["soundtestpage"], "1")
         self.assertEqual(entries["32cont"]["soundtestcond"], "0")
         self.assertEqual(entries["32cont"]["stoppingtime"], "11.731")
@@ -1301,7 +1302,7 @@ map "MAP60" "Special Stage 1"
         chsel.verify(vgm, synth_drums)
         self.assertEqual(vgm, chsel.compose(midi, ids))
         self.assertEqual(gd3(vgm)["track"], "Get ready!")
-        self.assertEqual(gd3(vgm)["author"], "clairebun")
+        self.assertEqual(gd3(vgm)["author"], f"clairebun, {chsel.ARRANGERS}")
         self.assertAlmostEqual(bpm(vgm), 150.0, delta=0.05)
 
         # --engine-data without --engine validates music.pk3 up front.
@@ -1370,7 +1371,7 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(base_drums, snapshot)
         self.assertEqual(vgm, conti.build(midi, lumps, base_drums=base_drums)[0])
         self.assertEqual(gd3(vgm)["track"], "Continue?")
-        self.assertEqual(gd3(vgm)["author"], "clairebun")
+        self.assertEqual(gd3(vgm)["author"], f"clairebun, {chsel.ARRANGERS}")
         extra_slots = bank.keys() - base_drums.keys()
         self.assertEqual(len(extra_slots), 7)
         self.assertIn(conti.TREE, extra_slots)
@@ -1446,7 +1447,7 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(base_drums, snapshot)
         self.assertEqual(vgm, recat.build(midi, lumps, base_drums=base_drums))
         self.assertEqual(gd3(vgm)["track"], "Record Attack")
-        self.assertEqual(gd3(vgm)["author"], "clairebun")
+        self.assertEqual(gd3(vgm)["author"], f"clairebun, {chsel.ARRANGERS}")
         with tempfile.TemporaryDirectory() as folder:
             pk3 = Path(folder) / "music.pk3"
             with zipfile.ZipFile(pk3, "w") as archive:
@@ -1534,7 +1535,7 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(base_drums, snapshot)
         self.assertEqual(vgm, nitat.build(midi, lumps, base_drums=base_drums))
         self.assertEqual(gd3(vgm)["track"], "NiGHTS Mode")
-        self.assertEqual(gd3(vgm)["author"], "clairebun, Arrow")
+        self.assertEqual(gd3(vgm)["author"], f"clairebun, Arrow, {chsel.ARRANGERS}")
         with tempfile.TemporaryDirectory() as folder:
             pk3 = Path(folder) / "music.pk3"
             with zipfile.ZipFile(pk3, "w") as archive:
@@ -1619,7 +1620,7 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(base_drums, snapshot)
         self.assertEqual(vgm, spec8.build(midi, lumps, base_drums=base_drums))
         self.assertEqual(gd3(vgm)["track"], "Marathon Run")
-        self.assertEqual(gd3(vgm)["author"], "clairebun")
+        self.assertEqual(gd3(vgm)["author"], f"clairebun, {chsel.ARRANGERS}")
         with tempfile.TemporaryDirectory() as folder:
             pk3 = Path(folder) / "music.pk3"
             with zipfile.ZipFile(pk3, "w") as archive:
@@ -2872,31 +2873,32 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(len(entries), 21)
         self.assertEqual(list(entries)[:6], ["32ntro", "32chsl", "32reca", "32nita", "32spc8", "32gfz1"])
         self.assertEqual(list(entries)[-2:], ["32over", "32cont"])
+        arr = chsel.ARRANGERS
         self.assertEqual(entries["32chsl"]["title"], "32X Character Select")
         self.assertEqual(entries["32chsl"]["alttitle"], "Get ready!")
-        self.assertEqual(entries["32chsl"]["authors"], "clairebun")
+        self.assertEqual(entries["32chsl"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32chsl"]["soundtestcond"], "0")
         self.assertAlmostEqual(float(entries["32chsl"]["bpm"]), 150.0, delta=0.01)
         self.assertEqual(entries["32reca"]["title"], "32X Record Attack")
         self.assertEqual(entries["32reca"]["alttitle"], "Record Attack")
-        self.assertEqual(entries["32reca"]["authors"], "clairebun")
+        self.assertEqual(entries["32reca"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32reca"]["soundtestcond"], "0")
         self.assertNotIn("stoppingtime", entries["32reca"])
         self.assertAlmostEqual(float(entries["32reca"]["bpm"]), 120.0, delta=0.01)
         self.assertEqual(entries["32nita"]["title"], "32X NiGHTS Mode")
         self.assertEqual(entries["32nita"]["alttitle"], "NiGHTS Mode")
-        self.assertEqual(entries["32nita"]["authors"], "clairebun, Arrow")
+        self.assertEqual(entries["32nita"]["authors"], f"clairebun, Arrow, {arr}")
         self.assertEqual(entries["32nita"]["soundtestcond"], "0")
         self.assertNotIn("stoppingtime", entries["32nita"])
         self.assertAlmostEqual(float(entries["32nita"]["bpm"]), 135.0, delta=0.02)
         self.assertEqual(entries["32spc8"]["title"], "32X Marathon Run")
         self.assertEqual(entries["32spc8"]["alttitle"], "Marathon Run")
-        self.assertEqual(entries["32spc8"]["authors"], "clairebun")
+        self.assertEqual(entries["32spc8"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32spc8"]["soundtestcond"], "0")
         self.assertNotIn("stoppingtime", entries["32spc8"])
         self.assertAlmostEqual(float(entries["32spc8"]["bpm"]), 83.72, delta=0.05)
         self.assertEqual(entries["32cont"]["title"], "32X Continue")
         self.assertEqual(entries["32cont"]["alttitle"], "Continue?")
-        self.assertEqual(entries["32cont"]["authors"], "clairebun")
+        self.assertEqual(entries["32cont"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32cont"]["soundtestcond"], "0")
         self.assertAlmostEqual(float(entries["32cont"]["stoppingtime"]), 11.731, delta=0.01)

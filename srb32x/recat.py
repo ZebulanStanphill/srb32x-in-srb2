@@ -27,7 +27,7 @@ import struct
 import zipfile
 
 from . import audio, source
-from .chsel import C, FM, FRAME, L, PSG, R, SLOTS, Chip, clamp, drum_ids, op, pitch
+from .chsel import ARRANGERS, C, FM, FRAME, L, PSG, R, SLOTS, Chip, clamp, drum_ids, op, pitch
 
 # Score times are relative to the first full measure. Rounding absolute times
 # once keeps every 120 BPM beat split cleanly into two 15-frame eighths.
@@ -122,7 +122,7 @@ def frame(t):
 def wrap(commands, split):
     meta = (
         "Record Attack", "", "Sonic Robo Blast 2", "",
-        "Sega Mega Drive / 32X", "", "clairebun", "", "", "", "",
+        "Sega Mega Drive / 32X", "", f"clairebun, {ARRANGERS}", "", "", "", "",
     )
     strings = (chr(0).join(meta) + chr(0)).encode("utf-16le")
     tag = b"Gd3 " + struct.pack("<II", 0x100, len(strings)) + strings
@@ -556,7 +556,7 @@ def verify(data, bank):
     if data[tag : tag + 4] != b"Gd3 ":
         raise ValueError("missing GD3 tag in VGM_RECAT")
     gd3_fields = data[tag + 12 :].decode("utf-16le").split(chr(0))[:8:2]
-    if gd3_fields != ["Record Attack", "Sonic Robo Blast 2", "Sega Mega Drive / 32X", "clairebun"]:
+    if gd3_fields != ["Record Attack", "Sonic Robo Blast 2", "Sega Mega Drive / 32X", f"clairebun, {ARRANGERS}"]:
         raise ValueError(f"unexpected GD3 tags in VGM_RECAT: {gd3_fields!r}")
 
     ops, regs, changes = Counter(), {}, set()

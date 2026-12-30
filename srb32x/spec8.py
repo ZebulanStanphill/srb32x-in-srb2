@@ -28,12 +28,12 @@ import struct
 import zipfile
 
 from . import audio, recat, source
-from .chsel import C, FM, FRAME, L, PSG, R, SLOTS, SPECIAL, Chip, drum_ids, fnum, op, pitch
+from .chsel import ARRANGERS, C, FM, FRAME, L, PSG, R, SLOTS, SPECIAL, Chip, drum_ids, fnum, op, pitch
 
 BEAT, BAR, PPQN = 43, 172, 960
 MEASURE = 4 * PPQN
 LOOP, END = 6 * BAR, 54 * BAR
-CREDITS = ("Marathon Run", "Sonic Robo Blast 2", "Sega Mega Drive / 32X", "clairebun")
+CREDITS = ("Marathon Run", "Sonic Robo Blast 2", "Sega Mega Drive / 32X", f"clairebun, {ARRANGERS}")
 TRACKS = (
     "Transport", "Swell", "Percussion", "Bass", "Bass 2", "Strings 1",
     "Strings 2", "Pulse", "Square", "Sweep", "Sweep 3", "Concert Piano",

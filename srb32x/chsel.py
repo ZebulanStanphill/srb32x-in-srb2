@@ -36,6 +36,9 @@ CHIME_NAME = "DRCHIME1"
 # Dedicated slots for extended orchestra hits so stock ROM slots 1-28 and
 # conti.py's extra slots 29-33 stay untouched.
 HIT1_EXT, HIT2_EXT, HIT4_EXT = 34, 35, 36
+# Shared arrangement credit for the five add-on-exclusive 32X tracks.
+# Kept within SRB2's 4:3 Sound Test thin-font width (M_DrawSoundTest).
+ARRANGERS = "Arr. by Zebulan Stanphill, GPT-6.3-Astra, and Gemini-4-Neon"
 
 
 def clock(step):
@@ -879,7 +882,7 @@ def gd3_block():
     """Standard VGM GD3 tag for Sound Test metadata."""
     fields = (
         "Get ready!", "", "Sonic Robo Blast 2", "",
-        "Sega Mega Drive / 32X", "", "clairebun", "", "", "", "",
+        "Sega Mega Drive / 32X", "", f"clairebun, {ARRANGERS}", "", "", "", "",
     )
     strings = "".join(s + "\0" for s in fields).encode("utf-16-le")
     return b"Gd3 " + struct.pack("<II", 0x100, len(strings)) + strings

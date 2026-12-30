@@ -27,13 +27,13 @@ import struct
 import zipfile
 
 from . import audio, recat, source
-from .chsel import C, FM, FRAME, L, PSG, R, SLOTS, Chip, drum_ids, op
+from .chsel import ARRANGERS, C, FM, FRAME, L, PSG, R, SLOTS, Chip, drum_ids, op
 
 INTRO, BAR = 1920, 3840
 FORM = 24 * BAR
 LOOP = (INTRO + BAR) // 36  # 160 VBlanks: after the two-beat roll and bar 0.
 END = LOOP + 2560           # 2,720 VBlanks: exact 24-bar / 2,560-VBlank loop.
-CREDITS = ("NiGHTS Mode", "Sonic Robo Blast 2", "Sega Mega Drive / 32X", "clairebun, Arrow")
+CREDITS = ("NiGHTS Mode", "Sonic Robo Blast 2", "Sega Mega Drive / 32X", f"clairebun, Arrow, {ARRANGERS}")
 TRACK_NAMES = [
     "Transport", "Drumkit", "Bass", "SpikeyGrand", "Lead", "Lead 2",
     "Synthetic Pluck", "Synthetic Pluck", "Dynamic Synth Bell", "Ageless Exposition",
