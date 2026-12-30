@@ -109,8 +109,8 @@ CELESTA = (4, 2,
            op(3, 26, 31, 9, 0, 17, 6, 4), op(1, 11, 31, 6, 0, 11, 3, 4),
            op(7, 29, 31, 9, 2, 18, 6, 6), op(2, 16, 31, 6, 2, 14, 5, 5))
 GLASS = (4, 1,
-         op(2, 31, 27, 7, 5, 13, 4, 2), op(1, 18, 22, 5, 5, 10, 3, 3),
-         op(4, 35, 27, 7, 2, 16, 4, 2), op(2, 23, 25, 6, 2, 13, 4, 4))
+         op(2, 31, 27, 7, 0, 13, 4, 2), op(1, 18, 22, 5, 0, 10, 3, 3),
+         op(4, 35, 27, 7, 0, 16, 4, 2), op(2, 23, 25, 6, 0, 13, 4, 4))
 # Silky, in-tune harp/concert-piano patch for the rapid Bar 3 & Bar 51 glissandos
 # (pure MUL 1 & 2, low feedback, zero metallic sidebands or pitch scoop).
 HARP = (4, 1,
@@ -124,8 +124,8 @@ TREBLE = (4, 3,
           op(2, 26, 31, 10, 0, 16, 5, 4), op(1, 9, 31, 7, 0, 10, 2, 4),
           op(3, 30, 31, 10, 1, 17, 6, 4), op(2, 14, 30, 7, 1, 12, 4, 4))
 STAR = (4, 1,
-        op(2, 29, 31, 9, 0, 17, 6, 4), op(1, 11, 31, 6, 0, 11, 3, 4),
-        op(3, 32, 31, 9, 2, 18, 6, 6), op(2, 17, 31, 6, 2, 14, 5, 5))
+        op(2, 30, 31, 9, 0, 17, 6, 4), op(1, 13, 31, 6, 0, 11, 3, 4),
+        op(4, 34, 31, 9, 0, 18, 6, 6), op(2, 20, 31, 6, 0, 14, 5, 5))
 FELT = (4, 4,
         op(3, 21, 31, 9, 0, 14, 5, 3), op(1, 10, 30, 6, 0, 9, 3, 3),
         op(5, 23, 31, 8, 1, 15, 4, 4), op(2, 12, 30, 6, 1, 11, 3, 4))
@@ -202,10 +202,17 @@ def arrange(parts):
             elif track == 7:
                 if b < 44:
                     hand = L if b % 2 == 0 else R
-                    add(4, CELESTA, hand, round((94 - v) / 9) - 1, -2, tail=4)
-                    # Single subtle opposite-ear octave reflection; stop cleanly before Bar 3's chord shift.
-                    g_tail = min(0, (3 * BAR - frame(e) - 7)) if b == 2 else (-6 if b == 3 else 2)
-                    add(5, GLASS, C ^ hand, round((94 - v) / 11) + 2, 4, lag=7, tail=g_tail)
+                    trim = round((94 - v) / 9) - 1
+                    if b == 3:
+                        # Hold Bar 3's climax F5 centered and dead-on-pitch so it blends
+                        # smoothly into the pad and glissando without poking out hard-right.
+                        add(4, CELESTA, C, max(0, trim), 0, tail=4)
+                        add(5, GLASS, L, round((94 - v) / 11) + 4, 0, lag=7, tail=-6)
+                    else:
+                        add(4, CELESTA, hand, trim, -2, tail=4)
+                        # Single subtle opposite-ear octave reflection; stop cleanly before Bar 3's chord shift.
+                        g_tail = min(0, (3 * BAR - frame(e) - 7)) if b == 2 else 2
+                        add(5, GLASS, C ^ hand, round((94 - v) / 11) + 2, 2, lag=7, tail=g_tail)
                 elif b < 51:
                     add(1, CELESTA, C, round((94 - v) / 10) + 2, 4, lag=2, tail=3)
                 else:
@@ -234,12 +241,12 @@ def arrange(parts):
                 if e - t <= 160:
                     if pos == 0:
                         roll = 0
-                    # Pure in-tune HARP cascade with zero detune/scoop so the rapid
-                    # ascending glissando sings clearly into the cymbal swell.
-                    pan = L if roll < 6 else C if roll < 12 else R
-                    add((3, 1)[roll % 2], HARP, pan,
-                        round((108 - v) / 8) + (2 if b == 3 else 0), 0,
-                        tail=28 if roll >= 15 else length)
+                    # Pure centered HARP cascade with zero detune/scoop; only the final
+                    # landing note (Eb6) rings out so D6 never clashes a minor second against it.
+                    taper = 2 if roll >= 13 else 0
+                    add((3, 1)[roll % 2], HARP, C,
+                        round((108 - v) / 8) + (2 if b == 3 else 0) + taper, 0,
+                        tail=28 if roll == 16 else 4)
                     roll += 1
                 elif e - t >= MEASURE:
                     if b < 12 or 36 <= b < 44:
@@ -341,7 +348,7 @@ def frequency(n, f, bends):
         cents += -23 * exp(-age / 1.6) + min(1, max(0, age - 6) / 14) * 7 * sin(2 * pi * age * 5.05 / 60)
     elif n.patch in (CHOIR, HAZE, FIFTH):
         cents += 4.5 * sin(2 * pi * age * (.36 + n.key / 240) / 60) + 1.8 * sin(2 * pi * age * 4.3 / 60)
-    elif n.patch in (IVORY, FELT, CELESTA, TREBLE, STAR):
+    elif n.patch in (IVORY, FELT, CELESTA, TREBLE):
         cents += 9 * exp(-age / 1.12)
     return n.key + cents / 100
 
