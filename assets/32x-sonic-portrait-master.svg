@@ -1,0 +1,579 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" xmlns:xlink="http://www.w3.org/1999/xlink" stroke-linejoin="round" stroke-linecap="round">
+  <title>Sonic • Genesis and 32X</title>
+  <defs>
+    <path id="tail-shape" d="M490.5 597.3 C522.4 623.2 541.5 653.6 585.6 656.1 C564 669.2 514.9 666 491 639.9 Z" />
+    <clipPath id="tail-clip">
+      <use xlink:href="#tail-shape" />
+    </clipPath>
+    <path id="rear-arm-shape" d="M248.2 519.2 C299.7 547.7 330.5 559.6 382.9 500.7 L397.4 524.8 C360.5 563.8 326.8 598.3 253.1 564.7 Z" />
+    <clipPath id="rear-arm-clip">
+      <use xlink:href="#rear-arm-shape" />
+    </clipPath>
+    <path id="far-leg-shape" d="M386 602 C404.7 663 422.2 725 424.4 780 L459 778 C448.6 719 435.3 676 431.3 615 Z" />
+    <clipPath id="far-leg-clip">
+      <use xlink:href="#far-leg-shape" />
+    </clipPath>
+    <path id="near-leg-shape" d="M457.5 632.4 C481.9 669.8 506.7 738.7 519.5 792 L561.3 788.6 C539.9 736.8 516.4 681 501.8 616 Z" />
+    <clipPath id="near-leg-clip">
+      <use xlink:href="#near-leg-shape" />
+    </clipPath>
+    <path id="far-shoe-shape" d="M224.0 914.6 C265.8 860.3 358.0 826.5 434.3 816.1 L508.2 796.6 L507.5 909.6 C489.8 925.4 435.6 935.6 377.3 940.6 C323.7 945.2 266.5 945.4 230.8 939.8 C207.6 936.2 210.6 932.0 224.0 914.6 Z" />
+    <clipPath id="far-shoe-clip">
+      <use xlink:href="#far-shoe-shape" />
+    </clipPath>
+    <path id="far-strap-shape" d="M312.2 839.7 C364.1 854.3 378.5 893.1 377.7 950.8 L434.1 945.4 C438.3 873 413.7 839.1 368.8 820.2 Z" />
+    <clipPath id="far-strap-clip">
+      <use xlink:href="#far-strap-shape" />
+    </clipPath>
+    <path id="near-shoe-shape" d="M499 838.4 C499 862.2 484.5 882 491.2 922.6 C494 941 555.8 973 599.8 984.7 C643.3 997.3 720 1001.1 721.7 975 C724.8 935.4 643 848 588.8 822.9 Z" />
+    <clipPath id="near-shoe-clip">
+      <use xlink:href="#near-shoe-shape" />
+    </clipPath>
+    <path id="near-strap-shape" d="M523.5 958.3 C515.8 873.7 569.9 837.8 625 846 L671.6 882.7 C623.4 862.4 553.5 893.4 565.6 981.5 Z" />
+    <clipPath id="near-strap-clip">
+      <use xlink:href="#near-strap-shape" />
+    </clipPath>
+    <path id="far-sock-shape" d="M420 745.6 C392.6 752.5 357.1 771.8 387.2 795.5 C369.5 817.8 375.7 825.7 411.8 835.9 C457.7 844.6 486.3 836.2 496.2 819.8 L494.3 764.7 Q491.4 742.6 454 742.6 L457 764.8 Q440.2 771.2 424.3 770.9 Z" />
+    <clipPath id="far-sock-clip">
+      <use xlink:href="#far-sock-shape" />
+    </clipPath>
+    <path id="near-sock-shape" d="M508.57 755.48 C479.3 762.4 464.5 793 492.7 808.6 C473 843.6 510.8 854 544.8 851.6 C583.4 849.6 635.5 822.4 597.6 793.3 C609.6 760 586 748 546.5 747.3 L557.2 780.1 Q538.3 786.6 519.8 784.5 L513.82 768.03 C512.15 763.43 510.25 760.91 508.57 755.48 Z" />
+    <clipPath id="near-sock-clip">
+      <use xlink:href="#near-sock-shape" />
+    </clipPath>
+    <path id="body-shape" d="M372 516 C398 458 470 432 534 475 C565 496 566 573 531 617 Q512 633 505 642 Q485 639 479 652 C453 653 422 650 399 631 C365 605 355 563 372 516 Z" />
+    <clipPath id="body-clip">
+      <use xlink:href="#body-shape" />
+    </clipPath>
+    <path id="belly-shape" d="M432.5 471.5 C470.8 471.5 492 506 492.2 541 C492 583 459 622.5 423 622.5 C386.3 622.5 365.5 594.6 365.5 557 C365.5 515.7 393.6 471.5 432.5 471.5 Z" />
+    <clipPath id="belly-clip">
+      <use xlink:href="#belly-shape" />
+    </clipPath>
+    <path id="supporting-arm-shape" d="M510.1 506 C498.5 481.5 521 470 534.2 491.4 L575.6 552 L551.9 569.3 Q524.2 535.7 510.1 506 Z" />
+    <clipPath id="supporting-arm-clip">
+      <use xlink:href="#supporting-arm-shape" />
+    </clipPath>
+    <path id="palm-under-console-shape" d="M581.1 646.8 Q581 701.4 618.3 702.7 Q633.1 730.4 666 717.8 C694.4 740.4 704 749.8 723.1 747.5 L814.8 713.5 L906.8 695.3 Q932.8 689.5 914.6 662.3 L767 638.9 Z" />
+    <clipPath id="palm-under-console-clip">
+      <use xlink:href="#palm-under-console-shape" />
+    </clipPath>
+    <path id="third-finger-shape" d="M790.8 707.7 C818.9 678.7 832.6 659.5 854.2 660.1 C871.5 661 880.1 678 869.5 688.4 L836.2 725.4 Q827 733.6 803 728.4 Z" />
+    <clipPath id="third-finger-clip">
+      <use xlink:href="#third-finger-shape" />
+    </clipPath>
+    <path id="second-finger-shape" d="M743.4 728 C764 702 779.5 666.8 807 667 C823 667 834.8 682.5 825 693.6 C793.3 731.6 801.2 751.5 743.8 736.7 Z" />
+    <clipPath id="second-finger-clip">
+      <use xlink:href="#second-finger-shape" />
+    </clipPath>
+    <path id="first-finger-shape" d="M675 720 L713 712 C730 674 776 679 768.5 706 Q767 712 748 738 Q739 750 717 744.5 C703 744 690 732 675 720 Z" />
+    <clipPath id="first-finger-clip">
+      <use xlink:href="#first-finger-shape" />
+    </clipPath>
+    <path id="lower-quill-shape" d="M473.6 443 Q550.5 457.8 607.6 535 L565 554 L510 492 Z" />
+    <clipPath id="lower-quill-clip">
+      <use xlink:href="#lower-quill-shape" />
+    </clipPath>
+    <path id="middle-quill-shape" d="M553 173.7 C630.2 177 707.2 206.7 768 246.1 C814 276.4 850 318 871.5 362.5 Q880 381 881.55 399.2 C837 393.3 734.2 391.2 682.1 404.1 Q708.2 448.2 723.4 537 L641.2 536.8 Q565.7 471.8 486 456 L447.6 315.6 Z" />
+    <clipPath id="middle-quill-clip">
+      <use xlink:href="#middle-quill-shape" />
+    </clipPath>
+    <path id="rear-ear-shape" d="M333 183 C329.3 135 347.7 66 366.2 61 C380.7 56.1 392.3 84 416.9 116.5 L366.2 190.7 Z" />
+    <clipPath id="rear-ear-clip">
+      <use xlink:href="#rear-ear-shape" />
+    </clipPath>
+    <path id="head-shape" d="M323.5 332 C318.3 304 317 270.8 315.9 241.4 C314.8 212 319.6 186.5 333.5 174 Q340.7 165.3 351.3 168 C376.6 131.1 417.5 101.1 464.1 81 C510.7 63.2 563 51.4 611.4 51.7 C657.7 51.5 706.8 62.1 749.5 77.1 C792.2 92.1 828.6 113.3 849.9 136.7 C805.5 150.5 754.7 177.4 703.8 208.7 L680 206 L638 296 L590 375 L492 403 L351 363 Z" />
+    <clipPath id="head-clip">
+      <use xlink:href="#head-shape" />
+    </clipPath>
+    <linearGradient id="brow-light" gradientUnits="userSpaceOnUse" x1="353" y1="0" x2="366" y2="0">
+      <stop offset="0%" stop-color="#8C8AFC" />
+      <stop offset="100%" stop-color="#716FFE" />
+    </linearGradient>
+    <path id="pinna-shape" d="M554 161 C591 141 647 119 674 119 C706 119 670 225 651 270 L569 177 Z" />
+    <clipPath id="pinna-clip">
+      <use xlink:href="#pinna-shape" />
+    </clipPath>
+    <path id="ear-concha-shape" d="M581.2 172.2 C607 158 646 141.8 654.4 141.5 Q659.2 140.8 657 151 C650.6 184 637.3 224 630 235.4 Q624 244.5 617.1 235.7 Q599.8 202 580 184 Q574.2 177.4 581.2 172.2 Z" />
+    <clipPath id="ear-concha-clip">
+      <use xlink:href="#ear-concha-shape" />
+    </clipPath>
+    <path id="sclera-shape" d="M327.2 339 C315 304.2 315 247.5 333.2 210.8 C339.7 192.8 346.5 211 348.3 237 C349.8 290.8 353.2 323.3 378.5 324.6 C405.5 323.8 440.2 230.8 505.2 231 C541 231.4 559.5 258.4 559 296.2 C559.3 335.7 523.4 376.4 499.4 390 C474 402.2 422 407.8 400 383 Q364.2 345.1 327.2 339 Z" />
+    <clipPath id="sclera-clip">
+      <use xlink:href="#sclera-shape" />
+    </clipPath>
+    <path id="muzzle-shape" d="M317.4 356 C337.5 332.7 379.5 350 400.3 375.8 C419.3 399.6 448.2 402.5 492 392.7 C530.3 383.7 545.6 393 548.3 413.7 C549.6 441 513.1 468 462.2 466.2 C391.6 465.7 325.1 411.5 317.4 356 Z" />
+    <clipPath id="muzzle-clip">
+      <use xlink:href="#muzzle-shape" />
+    </clipPath>
+    <path id="open-mouth-shape" d="M450.2 427.406 Q483.15 423.5 511.6 407 C511.2 425.4 501 447.5 484.7 447.5 Q466.3 447.5 448.56 426.47 Z" />
+    <clipPath id="open-mouth-clip">
+      <use xlink:href="#open-mouth-shape" />
+    </clipPath>
+    <path id="wrist-roll-shape" d="M177 570.8 C188.4 556 225 486.8 249 486.1 Q267.2 484.9 271 500.4 C318.2 511 280.2 601.9 235.6 600.8 Q218.5 601.1 213.5 590.8 Q189.3 591.3 177 570.8 Z" />
+    <clipPath id="wrist-roll-clip">
+      <use xlink:href="#wrist-roll-shape" />
+    </clipPath>
+    <path id="hand-shape" d="M206 434.16 L204.6 434.4 C180 438.6 147.7 401.6 105 379.8 C75 365.4 45.2 369.2 39.8 385.5 C34.7 407 58.2 412 84 422.6 Q110 433.2 126 448 C123 471 108 512 112 547 C114 558 108 565 113 567 C168 589 219 591 229 537 L236 524 C253 508 263 489 252 458 C244 435 256 416 270 399 C282 384.43 276 364.5 257 364.5 C237 364.5 209.5 385 209.5 412 Q209.5 426.5 206 434.16 Z" />
+    <clipPath id="hand-clip">
+      <use xlink:href="#hand-shape" />
+    </clipPath>
+    <path id="middle-finger-shape" d="M103.2 487.8 C93.3 461.4 101.2 436 149.8 443.7 C165.6 447 177.1 459.6 185.8 474 C193.8 490 185 504.2 172 505.3 Z" />
+    <clipPath id="middle-finger-clip">
+      <use xlink:href="#middle-finger-shape" />
+    </clipPath>
+    <path id="ring-finger-shape" d="M102.7 533 C84.6 510.6 82.3 484.6 111.5 480 C134.2 477 158.7 484.4 173 504 C182.6 518.1 173.8 535 158 534.4 Z" />
+    <clipPath id="ring-finger-clip">
+      <use xlink:href="#ring-finger-shape" />
+    </clipPath>
+    <path id="little-finger-shape" d="M112 567 C93 559 87 541 95 527 C103 513 144 517 162 534 C174 545.3 163 565 140 560 L140 567 Z" />
+    <clipPath id="little-finger-clip">
+      <use xlink:href="#little-finger-shape" />
+    </clipPath>
+    <path id="lower-housing-shape" d="M527.2 578.8 Q526.4 559.3 543 541.2 L550.6 537.6 L644 521.4 L849 498 L932.3 553.25 L939 562.7 L978.8 597.2 Q984.9 604.3 985.6 615.2 L985.5 631 Q984 647.8 969.2 653.4 L679.2 717.5 Q660.5 720.5 644.7 709.5 L534.6 617.8 Q528.5 613.4 528.5 603.6 Z" />
+    <clipPath id="lower-housing-clip">
+      <use xlink:href="#lower-housing-shape" />
+    </clipPath>
+    <linearGradient id="deck-glint" gradientUnits="userSpaceOnUse" x1="727" y1="0" x2="890" y2="0">
+      <stop offset="0%" stop-color="#393845" />
+      <stop offset="35%" stop-color="#302F39" />
+      <stop offset="54%" stop-color="#30303A" />
+      <stop offset="69%" stop-color="#33323D" />
+      <stop offset="78%" stop-color="#373744" />
+      <stop offset="100%" stop-color="#54576A" />
+    </linearGradient>
+    <path id="deck-wall-shape" d="M717 593 L889.4 545 L899.4 559.9 C896.5 617 815.3 624 759.5 614.8 Q730 611.2 720.3 599.8 Z" />
+    <clipPath id="deck-wall-clip">
+      <use xlink:href="#deck-wall-shape" />
+    </clipPath>
+    <ellipse id="deck-ring-shape" cx="775" cy="550" rx="117.5" ry="49.2" transform="rotate(2 775 550)" />
+    <clipPath id="deck-ring-clip">
+      <use xlink:href="#deck-ring-shape" />
+    </clipPath>
+    <ellipse id="deck-hub-shape" cx="776" cy="547" rx="98.5" ry="36.5" transform="rotate(2 776 547)" />
+    <clipPath id="deck-hub-clip">
+      <use xlink:href="#deck-hub-shape" />
+    </clipPath>
+    <path id="connector-shape" d="M692 520.5 L853.5 491.4 L853.2 539 Q786 545.7 719.2 563.5 Q702.2 556.7 692 545.8 Z" />
+    <clipPath id="connector-clip">
+      <use xlink:href="#connector-shape" />
+    </clipPath>
+    <path id="mushroom-shell-shape" d="M608.7 481.8 C610.7 455.2 636.3 430.6 666.4 422.2 C704.8 411.4 773 402.5 810.7 401.5 C845.7 401 865 412.1 882.1 428.5 L902 450.4 Q916.6 467.2 913.8 486.1 C911.8 496 907 498 887 505.4 C845 520.9 730 537.3 686 537.4 C658 538 641 522 617.4 500.2 Q608.3 492.7 608.7 481.8 Z" />
+    <clipPath id="mushroom-shell-clip">
+      <use xlink:href="#mushroom-shell-shape" />
+    </clipPath>
+    <path id="raised-bezel-shape" d="M4.5 7 C7 -2 18 -5.5 36 -5.5 Q98 -7.4 145 -4.5 C167 -3.2 187 6 188 19 Q189 28 182 28 L40 29 C16 29 1 20 4.5 7 Z" />
+    <clipPath id="raised-bezel-clip">
+      <use xlink:href="#raised-bezel-shape" />
+    </clipPath>
+  </defs>
+  <g id="tail">
+    <use xlink:href="#tail-shape" fill="#010097" />
+    <g clip-path="url(#tail-clip)">
+      <path d="M511.8 605.3 C524.9 648.7 547.5 668.2 590.8 657.8 L562 631 Z" fill="#1819FE" />
+    </g>
+    <use xlink:href="#tail-shape" fill="none" stroke="#000000" stroke-width="6.5" />
+  </g>
+  <g id="rear-arm">
+    <use xlink:href="#rear-arm-shape" fill="#E58E5D" />
+    <g clip-path="url(#rear-arm-clip)">
+      <path d="M302.4 533 Q304.1 552.8 303 561.3 C303.5 569 333.2 564.2 348.4 552.8 Q352.4 550 355.8 521 Z" fill="#FEC891" />
+    </g>
+    <use xlink:href="#rear-arm-shape" fill="none" stroke="#000000" stroke-width="7.2" />
+  </g>
+  <g id="legs">
+    <g id="far-leg">
+      <use xlink:href="#far-leg-shape" fill="#010097" />
+      <g clip-path="url(#far-leg-clip)">
+        <path d="M399.8 642.3 C423.2 666.4 416.3 657.8 441 750.1 Q443.8 765.7 422.2 760.8 L401.9 721 Z" fill="#1819FE" />
+      </g>
+    </g>
+    <path d="M459 778 C448.6 719 435.3 676 431.3 615" fill="none" stroke="#000000" stroke-width="6.9" />
+    <g id="near-leg">
+      <use xlink:href="#near-leg-shape" fill="#010097" />
+      <g clip-path="url(#near-leg-clip)">
+        <path d="M483 659.7 C479.4 646 494 643 508 653.6 L549.1 755.7 C552.1 779.2 518.4 774 514.6 762.2 Z" fill="#1819FE" />
+      </g>
+    </g>
+  </g>
+  <g id="torso">
+    <g id="lower-quill">
+      <use xlink:href="#lower-quill-shape" fill="#010097" />
+      <g clip-path="url(#lower-quill-clip)">
+        <path d="M548.4 479.2 Q580.8 505.1 592.5 536 L619.4 542.2 L600 494.5 Z" fill="#1819FE" />
+      </g>
+      <use xlink:href="#lower-quill-shape" fill="none" stroke="#000000" stroke-width="7" />
+    </g>
+    <g id="body">
+      <use xlink:href="#body-shape" fill="#010097" />
+      <g clip-path="url(#body-clip)">
+        <path d="M375.7 522.5 Q432.5 494.6 507.5 485.7 L506.52 505.06 C511.98 525.36 523.025 549.1 524 568 C525.3 593.2 519.4 612 482.9 631.2 C455.8 643.4 399.3 632 368 597.7 Z" fill="#1819FE" />
+      </g>
+    </g>
+    <path d="M424.4 780 C422.8 740 411.4 688.6 396.5 636 C396 633.9 395.8 631.2 394.5 629.5 C384.7 617 370.9 606 366.9 581 Q360 549 372 516 C390 476 429 451 464 450 M546 566 Q539 605 531.3 617.5 Q519 628 508.4 635 Q506.1 636.5 506.8 639 C520.7 688 540.7 740 561.3 788.6" fill="none" stroke="#000000" stroke-width="7" />
+    <path d="M408 636.2 C427.8 647.6 449.7 650.3 467.5 650.4 Q474 650.5 478 661 C499 713 514 759 523 791 L516 793 C507.2 758 490.1 704 470.6 662.7 Q468.8 657 465.7 656.8 C447.8 656.6 429 653.3 408 636.2 Z" fill="#000000" />
+    <g id="belly">
+      <use xlink:href="#belly-shape" fill="#FEC891" />
+      <g clip-path="url(#belly-clip)">
+        <path d="M370.6 473.3 C390.4 516.4 472.6 502.2 497 478.6 L462 446.3 Z M354.7 530 C366.3 604.8 410.3 622 449.3 621.1 L404 656.8 L341.2 598.5 Z" fill="#E58E5D" />
+      </g>
+      <use xlink:href="#belly-shape" fill="none" stroke="#000000" stroke-width="5.65" />
+    </g>
+  </g>
+  <g id="shoes-and-socks">
+    <g id="far-shoe">
+      <use xlink:href="#far-shoe-shape" fill="#880003" />
+      <g clip-path="url(#far-shoe-clip)">
+        <path d="M219.3 903.9 C234.5 939.6 427 921.8 451.5 882.5 C460.5 865.6 449.4 857.3 443 856.4 Q403.1 851 371.5 815.9 L238.2 841.6 Z" fill="#E50003" />
+        <path d="M226.9 916.8 C216.0 930.9 216.7 933.8 231.4 936.1 L205 948 L205 905 Z" fill="#000000" />
+        <path d="M272.8 889 C269.4 882 307 859.6 320 859.2 C330 859.3 323.5 870.9 311.7 878.2 C296.3 886.8 275 895.7 272.8 889 Z" fill="#FE754D" />
+        <g id="far-strap">
+          <use xlink:href="#far-strap-shape" fill="#FFFFFF" />
+          <g clip-path="url(#far-strap-clip)">
+            <path d="M366 916.2 Q412.8 911.5 438.8 896.3 L450 956.8 L363 957 Z" fill="#C5C5C5" />
+          </g>
+          <use xlink:href="#far-strap-shape" fill="none" stroke="#000000" stroke-width="6.4" />
+        </g>
+      </g>
+      <use xlink:href="#far-shoe-shape" fill="none" stroke="#000000" stroke-width="7.4" />
+    </g>
+    <g id="near-shoe">
+      <use xlink:href="#near-shoe-shape" fill="#880003" />
+      <g clip-path="url(#near-shoe-clip)">
+        <path d="M523.7 869.4 C542 863.6 552 867.9 576 863.8 L644 854.5 L718.9 945.3 C725 1015.5 539 961 518.8 905.8 C513.4 890.4 519 871.4 523.7 869.4 Z" fill="#E50003" />
+        <path d="M648.2 900 C657.5 891.5 690.1 923.5 681.8 935 C675.5 944 641 906.6 648.2 900 Z" fill="#FE7B4F" />
+        <g id="near-strap">
+          <use xlink:href="#near-strap-shape" fill="#FFFFFF" />
+          <g clip-path="url(#near-strap-clip)">
+            <path d="M515.2 895.6 Q525.2 928.9 576.2 950.2 L580.8 988.5 L502.8 965 Z M554 857 Q582 862 607 843 L590 838 Z" fill="#C5C5C5" />
+          </g>
+          <use xlink:href="#near-strap-shape" fill="none" stroke="#000000" stroke-width="5.7" />
+        </g>
+      </g>
+      <use xlink:href="#near-shoe-shape" fill="none" stroke="#000000" stroke-width="7.4" />
+    </g>
+    <g id="far-sock">
+      <use xlink:href="#far-sock-shape" fill="#FFFFFF" />
+      <g clip-path="url(#far-sock-clip)">
+        <path d="M444.2 770.4 C469.6 773.1 464 795.3 442.6 803 Q435 808.2 448.2 809.2 C474.2 809.1 467.4 844 378.3 821.5 L376 859.8 L516.5 855.2 L509.2 744.7 L449 739 L454 763 L475.3 758.5 Z" fill="#C5C5C5" />
+        <path d="M368.4 776.2 C387 795.4 449.2 812 408.3 809.6 L379.6 804.7 Z M398.6 767.2 Q406 756.2 420.9 755 L420.5 766.4 Z" fill="#C5C5C5" />
+      </g>
+      <use xlink:href="#far-sock-shape" fill="none" stroke="#000000" stroke-width="7" />
+    </g>
+    <path d="M381.3 772 Q384.97 757.71 417.1 749.43 L417.7 753.07 Q393 759 381.3 772 Z" fill="#FFFFFF" />
+    <path d="M411 756.9 Q403.5 760.7 400.6 767 Q411.8 761.7 423 760.7 L424 770 Q440 770 457 764 L455 754.5 Q469 755.9 472.3 759.4 L468.8 752.6 C501.7 765.7 399 788.9 396.3 766.8 Q396.5 762.6 411 756.9 Z" fill="#000000" />
+    <path d="M381.6 786.7 Q402.4 801.7 405.6 806.9 Q389.6 802.2 383.9 796.6 Z" fill="#000000" />
+    <g id="near-sock">
+      <use xlink:href="#near-sock-shape" fill="#C5C5C5" />
+      <g clip-path="url(#near-sock-clip)">
+        <path d="M488.2 782.2 C489 771.8 496 770.7 502 769 L500 779 L515.5 771 L576.8 760.2 L576.4 752.2 C608 760 595.2 792.6 573.2 805.8 Q561 815.6 581.2 815.2 C625.3 813.9 550.8 858 514.4 836.4 C505.3 832.8 511.2 825.8 527.8 825.5 C541 825 535.2 814.9 523.3 812.7 C501.5 807.7 487.2 799 488.2 782.2 Z M534.5 739 L572.9 744.3 L586.1 762.9 L549.2 768.8 Z" fill="#FFFFFF" />
+      </g>
+      <use xlink:href="#near-sock-shape" fill="none" stroke="#000000" stroke-width="7" />
+    </g>
+    <path d="M488 802.2 Q490 802.8 492 804.07 C494 805.34 495.5 805.9 498 807.35 C502 809.67 514 816.13 524.2 822.7 Q504.5 817.6 489.5 810.2 Z M596.8 786 Q595.67 788 595.02 790 C593.4 795 588.4 800.1 580.8 809.7 Q590.4 806.7 599.8 794.3 Z" fill="#000000" />
+    <path d="M503.6 767.8 Q501.4 770.4 501.5 774 L513 768.3 L519 781.6 Q534 783.5 554 779 L548 761 Q563 761.1 574.4 765.6 L568.9 758.3 C600 774.5 554.1 788.6 527.8 788.6 C506 788.6 486.4 779.4 503.6 767.8 Z" fill="#000000" />
+  </g>
+  <g id="supporting-arm-and-glove">
+    <g id="supporting-arm">
+      <use xlink:href="#supporting-arm-shape" fill="#FEC891" />
+      <g clip-path="url(#supporting-arm-clip)">
+        <path d="M519.8 478.2 C506.9 488 528 523.6 555.1 557.9 L537 568.4 L491 487.5 Z" fill="#E58E5D" />
+      </g>
+      <use xlink:href="#supporting-arm-shape" fill="none" stroke="#000000" stroke-width="6.3" />
+    </g>
+    <g id="palm-under-console">
+      <use xlink:href="#palm-under-console-shape" fill="#C5C5C5" />
+      <g clip-path="url(#palm-under-console-clip)">
+        <path d="M582.2 657 L602.7 675.8 Q603.8 697.8 617.3 701 L617 706 L588 690 Z M613.6 677.8 L628.6 699 Q632 708 632 712.2 Q620 703.9 613.6 677.8 Z M890.3 697.8 L890 685.5 Q890 680 917.8 672 L928.7 691.2 Z" fill="#FFFFFF" />
+        <path d="M611.8 681.7 Q618.2 703.4 624.1 710.3 M647.5 686.8 Q655.2 709 671.2 722" fill="none" stroke="#000000" stroke-width="6.6" />
+      </g>
+      <use xlink:href="#palm-under-console-shape" fill="none" stroke="#000000" stroke-width="8.5" />
+    </g>
+  </g>
+  <g id="rear-quills">
+    <g id="middle-quill">
+      <use xlink:href="#middle-quill-shape" fill="#1819FE" />
+      <g clip-path="url(#middle-quill-clip)">
+        <path d="M644.5 360.7 C702 346.2 822 365.4 887.6 395.2 L896.7 412 L694 414 L656.1 375 Z" fill="#010097" />
+        <path d="M663 380 C687 417 690.8 450 699.8 485.8 L662.7 468.4 L605.7 429.5 Q614.6 410.3 613.4 396.2 C577.5 427.9 533.4 438.6 488.2 436 L478 469 L685 580 L727 545 L693 407 Z" fill="#010097" />
+        <path d="M691.6 204 C691.5 219.1 691.9 221 694.3 222.2 C795.46 267.89 848.54 333.11 870.8 375.5 L877 356 L804 237 L710 201 Z M657.9 378.5 Q674.8 405.4 685.9 440.6 L687 411 Q678 394 657.9 378.5 Z" fill="#716FFE" />
+        <path d="M716 220 C765 245.6 804 275.1 830.4 310 C856.8 344.9 870 370 877.2 394 L890 391 L873 302 L743 217 Z" fill="#000000" />
+        <path d="M655.9 375 Q678.6 390.1 688.4 410.6 L683.5 413.3 Q674.5 398.7 655.9 375 Z" fill="#000000" />
+      </g>
+      <use xlink:href="#middle-quill-shape" fill="none" stroke="#000000" stroke-width="7.5" />
+    </g>
+    <path d="M492.4 451 C533.7 455.4 558.3 443.5 587 429.3 Q550.3 462.5 501.4 460.2 Z" fill="#000000" />
+  </g>
+  <g id="rear-ear">
+    <use xlink:href="#rear-ear-shape" fill="#1819FE" />
+    <g clip-path="url(#rear-ear-clip)">
+      <path d="M379.4 55.7 C361.5 94 362 129 366 166.4 L317.3 198.7 L332.2 65.2 Z" fill="#010097" />
+      <path d="M372 58 Q388.7 108 403.1 115.3 L419.2 113.7 Z" fill="#716FFE" />
+    </g>
+    <use xlink:href="#rear-ear-shape" fill="none" stroke="#000000" stroke-width="8" />
+  </g>
+  <g id="head">
+    <use xlink:href="#head-shape" fill="#1819FE" />
+    <g clip-path="url(#head-clip)">
+      <path d="M302 182.5 C342 162.5 358.3 174.6 367.1 209.2 C376 237.6 395.3 242.9 449 211.7 C493.5 189 522 173.4 554 161 C618 158 755.5 148.3 856.4 142.4 L808.9 60 L617.2 8 L401 41.2 Z" fill="#716FFE" />
+      <path d="M317.7 221.7 C329.2 176.5 354.7 174 366.4 197.3 Q364.5 174 348 167 Q324.2 171 314.4 204.8 Z" fill="url(#brow-light)" />
+      <path d="M358 176 C467.8 55.4 656.3 33.2 819.5 117 L804.8 77 L603.2 20 L382 93 L348 164 Z" fill="#ADABFD" />
+      <path d="M677 149.2 Q752 122.4 856 132.6 L855 187 L706 215 Q687 213 668 196 Z M315 263 C317 212 325 188 342 202 L346 283 L365 312 C378 320 402 302 456 254 L462 274 L378 353 L313 335 Z" fill="#010097" />
+      <path d="M704 67.5 C742.5 78 784.6 94 811 111.8 Q829.5 124.3 841.3 135.8 L847 141 L852 139 L850 103 L731 58 Z" fill="#000000" />
+      <ellipse cx="434.5" cy="195.5" rx="25.2" ry="16.8" transform="rotate(-34 434.5 195.5)" fill="#B1B0FD" id="forehead-reflection" />
+    </g>
+    <path d="M323.5 332 C318.3 304 317 270.8 315.9 241.4 C314.8 212 319.6 186.5 333.5 174 Q340.7 165.3 351.3 168 C376.6 131.1 417.5 101.1 464.1 81 C510.7 63.2 563 51.4 611.4 51.7 C657.7 51.5 706.8 62.1 749.5 77.1 C792.2 92.1 828.6 113.3 849.9 136.7 C805.5 150.5 754.7 177.4 703.8 208.7" fill="none" stroke="#000000" stroke-width="7.9" />
+    <path d="M331 176.7 C346 158 367.9 165 370 196.5 C357.6 173 347.3 163.5 332.6 179.1 Z M683.2 206.4 Q693 207.4 704 204.4 L711 208.2 L705 213.5 Q691.7 213.8 683.2 206.4 Z" fill="#000000" />
+  </g>
+  <g id="front-ear">
+    <g id="pinna">
+      <use xlink:href="#pinna-shape" fill="#1819FE" />
+      <g clip-path="url(#pinna-clip)">
+        <path d="M554 161.2 C618.3 138.5 675.4 122 677.2 131.7 C679.4 147.5 674.8 174.6 671 196.2 L695.4 146.3 L689 103.8 L520 126 Z" fill="#716FFE" />
+      </g>
+    </g>
+    <path d="M552.6 161.6 C583.3 140.7 646.6 116.3 673.7 115.7 C699 115.4 694.8 146.6 676.7 211 C670.7 238.2 665.7 262.2 650 270.8 C658.9 255.5 662.7 229.5 669 208.8 C679.7 165.6 692.9 121.2 673.3 123.2 C646.7 123.6 592.5 147.2 552.7 161.6 Z" fill="#000000" />
+    <g id="ear-concha">
+      <use xlink:href="#ear-concha-shape" fill="#FEC891" />
+      <g clip-path="url(#ear-concha-clip)">
+        <path d="M600.8 210.2 Q595.5 182.6 615.2 173.2 C641 158.4 641 159.4 656.5 172.3 L670 126.7 L562.4 169.9 L581 203.6 Z" fill="#E58E5D" />
+      </g>
+      <use xlink:href="#ear-concha-shape" fill="none" stroke="#000000" stroke-width="6.1" />
+    </g>
+  </g>
+  <g id="eyes">
+    <g id="sclera">
+      <use xlink:href="#sclera-shape" fill="#FFFFFF" />
+      <g clip-path="url(#sclera-clip)">
+        <path d="M318.8 256.4 Q333.8 214.7 337.3 238.2 C345.6 316.3 367.5 358.2 404.4 318.6 C433.3 284.1 468 240.4 510.3 245.3 C542.7 249.2 552.6 270 556.4 311 L582 260 L532 202.4 L447.2 202.1 L370.2 280.4 L354.4 186.2 L303.6 199.1 Z" fill="#C5C5C5" />
+        <path d="M498.8 264.2 C513 263 516 285 512 312 C508.3 339.2 499.5 366.8 489.2 366.5 C472.2 368 469 338 473.7 308 C479.3 278 486 264.6 498.8 264.2 Z" fill="#000000" id="near-pupil" />
+        <path d="M498.9 275.5 C504 273 506.3 309 494.8 311 C490.6 312.2 491.3 278.3 498.9 275.5 Z" fill="#FFFFFF" id="near-catchlight" />
+      </g>
+      <use xlink:href="#sclera-shape" fill="none" stroke="#000000" stroke-width="6.2" />
+    </g>
+    <path d="M348 264.6 C356.16 264.44 365.088 312.856 358.963 331.154 C357.432 335.728 355.5 338 351.3 338 C347.1 338 345.272 336.328 343.296 332.248 C335.392 315.928 338.24 270.68 348 264.6 Z" fill="#000000" id="far-pupil" />
+    <path d="M348 276.6 Q350.5 287.8 351.3 301 Q343.5 299.6 348 276.6 Z" fill="#FFFFFF" id="far-catchlight" />
+    <path d="M368.6 273.2 Q361.684 307.248 371.172 318.77 C372.45 320.32 373.5 320.72 375 321.037 Q377 321.46 378.8 323.8 Q368 325.9 360 316.4 Q357 290.4 368.6 273.2 Z" fill="#000000" />
+  </g>
+  <g id="muzzle-and-smile">
+    <g id="muzzle">
+      <use xlink:href="#muzzle-shape" fill="#FEC891" />
+      <g clip-path="url(#muzzle-clip)">
+        <path d="M346.8 343.3 C343 383.2 360 415.2 384 434.7 C450.2 485.2 557.2 450.7 541.3 397.5 L572.1 412.5 L532.9 482.3 L383 480.2 L312 382.8 L309 331 Z" fill="#E58E5D" />
+      </g>
+    </g>
+    <path d="M317.4 356 C337.5 332.7 379.5 350 400.3 375.8 C419.3 399.6 448.2 402.5 492 392.7 C530.3 383.7 545.6 393 548.3 413.7 C549.6 441 513.1 468 462.2 466.2 C391.6 465.7 325.1 411.5 317.4 356" fill="none" stroke="#000000" stroke-width="5.6" />
+    <path d="M538 394 C570 416 541 473 461.5 470.5 C421 472 379.2 453.2 352 425.8 C330.2 403.8 316 378 313.1 355.4 L317.4 356 C325.1 411.5 391.6 465.7 462.2 466.2 C513.1 468 549.6 441 548.3 413.7 Q547 401 538 394 Z" fill="#000000" />
+    <g id="open-mouth">
+      <use xlink:href="#open-mouth-shape" fill="#900419" />
+      <g clip-path="url(#open-mouth-clip)">
+        <path d="M439.3 425.3 L483.3 421.9 Q471 432 468.9 444.7 Z" fill="#5B0001" />
+        <path d="M467.5 445.8 Q474.9 422.9 510 426 L497 459 Z" fill="#FE7976" />
+        <path d="M468.3 445.8 Q472.75 427.3 485.2 419.15" fill="none" stroke="#000000" stroke-width="4" />
+      </g>
+    </g>
+    <path d="M450.2 427.406 Q483.15 423.5 511.6 407 C511.2 425.4 501 447.5 484.7 447.5 Q466.3 447.5 448.56 426.47" fill="none" stroke="#000000" stroke-width="4.15" stroke-linecap="butt" />
+    <path d="M438.5 425 C460.2 426.2 483.4 421.3 503.6 406 Q498.4 405.9 493.2 408.4 C497.8 399.4 517.3 400.4 519.2 414.3 Q512.2 407.4 510.2 409.4 C486.3 422.3 461 431.2 438.5 427 Q437.5 426 438.5 425 Z" fill="#000000" />
+  </g>
+  <g id="nose">
+    <path d="M279 331 C275.9 316.8 284.7 308 298.6 310 C313.8 314.6 326.2 329 344.3 343.4 C359 353.5 359.2 369.7 338 365.8 C312.7 360.8 284.1 352.2 279 331 Z" fill="#000000" />
+    <path d="M288.8 318 C294 310.7 312.8 326 319.6 334 C323.7 339.6 312.7 339.8 304.5 335.4 C296.6 330.4 285.7 323.2 288.8 318 Z" fill="#FFFFFF" />
+  </g>
+  <g id="pointing-glove">
+    <g id="wrist-roll">
+      <use xlink:href="#wrist-roll-shape" fill="#FFFFFF" />
+      <g clip-path="url(#wrist-roll-clip)">
+        <path d="M170 565 L233 519.7 Q248 511.4 258.6 501 C251.7 523 228.2 543 230.5 564 C232 574.3 245 560 253 560 Q248 588.2 280 566 L281 604 L191 611 Z M267 538.6 Q278.6 524.7 276.5 505 L272.4 503.2 Z" fill="#C5C5C5" />
+      </g>
+      <use xlink:href="#wrist-roll-shape" fill="none" stroke="#000000" stroke-width="7.5" />
+    </g>
+    <path d="M256 492 L261 492.5 Q270.5 495 270 509 L261 509 Z" fill="#FFFFFF" />
+    <path d="M266.2 536.3 C269.4 519.3 274 496.4 259 491.8 L260.1 489.3 Q288.2 499.6 266.2 536.3 Z M196 588 Q206 586.94 211 587.03 C219.5 587.18 232.3 582.8 242 571 Q236.8 588.8 211 593.2 Z" fill="#000000" />
+    <g id="hand">
+      <use xlink:href="#hand-shape" fill="#C5C5C5" />
+      <g clip-path="url(#hand-clip)">
+        <path d="M35.7 383 C50 405.2 55.5 400.3 83.2 412.3 Q133.4 432.7 158.8 446.7 Q184.7 462 198.2 448.5 C191.6 479.6 198.9 506.8 207.3 520.7 C186.4 515.1 180.8 530.5 179 542.6 C174 564.3 226.7 557 223 529.7 Q252.9 507.7 245 467.5 C232.3 426.5 247.7 409.2 261.1 399.4 Q276.3 391.2 271.2 366.2 L258 336 L19 329 Z" fill="#FFFFFF" />
+      </g>
+    </g>
+    <path d="M206 434.16 L204.6 434.4 C180 438.6 147.7 401.6 105 379.8 C75 365.4 45.2 369.2 39.8 385.5 C34.7 407 58.2 412 84 422.6 Q110 433.2 126 448" fill="none" stroke="#000000" stroke-width="7.3" stroke-linecap="butt" />
+    <path d="M232.6 531.4 C252.6 505.6 259.6 491.3 248.1 460 C241.4 434.8 253.3 414.3 267.2 397 C278.3 383.4 272.6 367.7 257 367.8 C239.2 367.6 213.7 386 213.4 412.5 C213.4 427.7 210.5 441.3 196.8 445.7 C202.8 437.8 207.8 428 207.2 411.7 C206.4 382.8 233.8 360.7 256.8 361.2 C280.9 361.6 287.1 384.6 273.3 400.8 C260.7 417.7 248.8 435.3 256 457.5 C267.5 489.7 257.4 518.9 232.6 531.4 Z" fill="#000000" />
+    <path d="M198 448 Q183.5 493.4 208.6 521 Q192 512.2 188.2 493.5 L182.9 478.2 L198 448 Z" fill="#000000" />
+    <g id="middle-finger">
+      <use xlink:href="#middle-finger-shape" fill="#FFFFFF" />
+      <g clip-path="url(#middle-finger-clip)">
+        <path d="M100.6 472.4 C138.5 470.9 156.4 486.6 162.4 447.3 L201.4 467.7 L188.7 522 L96 504.8 Z" fill="#C5C5C5" />
+      </g>
+      <use xlink:href="#middle-finger-shape" fill="none" stroke="#000000" stroke-width="6.6" />
+    </g>
+    <g id="ring-finger">
+      <use xlink:href="#ring-finger-shape" fill="#FFFFFF" />
+      <g clip-path="url(#ring-finger-clip)">
+        <path d="M90.3 508 C135.7 513.2 147.7 514.8 149 482.5 L184.6 496 L183 552 L100 548 Z" fill="#C5C5C5" />
+      </g>
+      <use xlink:href="#ring-finger-shape" fill="none" stroke="#000000" stroke-width="6.4" />
+    </g>
+    <g id="little-finger">
+      <use xlink:href="#little-finger-shape" fill="#C5C5C5" />
+      <g clip-path="url(#little-finger-clip)">
+        <path d="M88.8 540.7 C133.2 550.3 137.7 550 139.5 517.7 L87.7 501 Z" fill="#FFFFFF" />
+      </g>
+    </g>
+    <path d="M229 535.5 C227.8 586 170.9 596.4 111.9 571.4 C91.5 561.1 82.4 541.2 91.8 525.6 C101.4 510.9 145.9 512.5 164.6 530.8 C179 544.6 164.1 569.1 137.2 562.5 C128.8 559.2 125 562.4 120 563 Q123.8 560.7 125.8 558.7 Q116.8 558 114 553.6 C123.7 555.5 127.2 551.5 138.6 556.8 C158 562.3 169.4 544.9 159.8 535.7 C145.2 521.3 105.3 516 98 528.8 C92.5 541.7 97.3 556 114 564.9 C165.8 585.9 212.8 584.8 229 535.5 Z" fill="#000000" />
+  </g>
+  <g id="genesis-and-32x">
+    <g id="genesis-model-1">
+      <g id="lower-housing">
+        <use xlink:href="#lower-housing-shape" fill="#1C1B21" />
+        <g clip-path="url(#lower-housing-clip)">
+          <path d="M539 540 L643 521 L850 494 L933 554 L938 564 L976 597 Q982 603 983 608 L674 670.5 Q664 672 663 680 L625 630 L625 616 Z" fill="#676B80" />
+          <path d="M548.6 545.7 L644 529 L844.2 507.4 L869 520.7 L917 550 L898.6 555.4 L896 566.6 L933.7 566.5 L966 596.5 Q974.2 604.7 965.4 605.9 L674.2 666.2 Q665 667.2 660.8 663.2 L629.4 629.3 L628 616 L728 598 L718 595 L633 610.5 Q629.8 609.8 627 606.2 Z" fill="#302E38" />
+          <path d="M626 532 Q603 553 667.7 580.5 Q695 592.5 734 582.6 L879.8 540.2 L848.8 502 L646 528 Z" fill="#1C1B21" />
+          <path d="M525.2 577 L542 541 L626.8 615.2 L626.3 630.7 L658 669 Q662 674 662 681 L660.8 702 L520.4 595.8 Z" fill="#1C1B21" />
+          <path d="M527.3 591.3 L647.2 688 Q656.2 695.3 670.5 693.9 L985 629.5" fill="none" stroke="#000000" stroke-width="3.2" />
+          <path d="M542.6 541.3 L627.2 614.5 L626.53 629.9 Q626.47 631.55 627.52 632.83 L656.6 667.8 Q662.5 674.2 662.4 681 L660.9 705.5" fill="none" stroke="#000000" stroke-width="3.3" />
+          <path d="M627 630.5 L646 627.5 L645.7 613" fill="none" stroke="#000000" stroke-width="3.2" />
+          <path d="M627 614.36 L722.85 597.71 L752.2 632.05 Q759.3 640.4 763.41 647.72 Q756.7 642.45 749.7 634.2 L721.55 601.29 L627.4 617.64 Z" fill="#000000" />
+          <path d="M899.2 561 L932.2 555.4 L939.2 567 L898.3 574 Z" fill="#1C1B21" stroke="#000000" stroke-width="3.7" />
+        </g>
+        <use xlink:href="#lower-housing-shape" fill="none" stroke="#000000" stroke-width="8" />
+      </g>
+      <g id="expansion-bay">
+        <path d="M539.8 578 L555 552.4 L595 545 L654.5 592 L612.8 600 L597 624.4 Z" fill="#1C1B21" stroke="#000000" stroke-width="5" />
+        <path d="M555.8 552.3 L595 545 L654.5 592 L613 599.8 Z" fill="#302E38" stroke="#000000" stroke-width="4.5" />
+        <path d="M559.4 553.7 L563.3 553.3 L615.7 597 L611.9 597.72 Z" fill="#676B80" />
+        <path d="M597 624 L613 600" fill="none" stroke="#000000" stroke-width="4.5" stroke-linecap="butt" />
+      </g>
+      <g id="power">
+        <path d="M627 615.7 L646 613 L646 627 L627 630.5 Z" fill="#1C1B21" stroke="#000000" stroke-width="3.3" />
+        <path d="M647 617.2 L678 657.5 L646.8 628.8 Z" fill="#1C1B21" />
+        <path d="M646 615.2 L666 640 Q676.3 652 677.7 659.4 L644.6 619.4 Z" fill="#000000" />
+        <path d="M662.3 620.8 L677.7 618 L702 645 L704.5 651 L686.7 654.3 Z" fill="#000000" stroke="#000000" stroke-width="1.5" />
+        <path d="M669.3 625 L677.4 623 L684.3 630 L674.2 632 Z" fill="#1C1B21" />
+        <path d="M675 630.2 L694 627.5 L698 632 L700 648.5 L686 651 L683.3 638.2 Z" fill="#1C1B21" stroke="#000000" stroke-width="3.3" />
+        <path d="M676 630 L694 627 L698 631.5 L683.2 634.6 Z" fill="#676B80" stroke="#000000" stroke-width="2.4" />
+        <path d="M683 635 L685 650" fill="none" stroke="#000000" stroke-width="2.6" />
+        <ellipse cx="711.6" cy="616" rx="6.6" ry="5.4" transform="rotate(12 711.6 616)" fill="#93000A" stroke="#000000" stroke-width="2.7" />
+        <ellipse cx="711.6" cy="616" rx="4.1" ry="3.6" transform="rotate(12 711.6 616)" fill="#FE0009" />
+        <ellipse cx="710.6" cy="614.7" rx="2.5" ry="1.65" transform="rotate(6 710.6 614.7)" fill="#FF3748" />
+      </g>
+      <g id="controller-ports" transform="matrix(1 -.205 -.105 1 877 639)">
+        <path d="M0 6 Q0 0 6 0 L74 0 Q80 0 80 6 L80 23 Q80 27 76 27 L4 27 Q0 27 0 23 Z" fill="#1D1B22" stroke="#000000" stroke-width="3.7" />
+        <g id="port-1" transform="translate(6 5)">
+          <path d="M0 3 Q0 0 3 0 L25 0 Q28 0 28 3 L26 14 Q25.6 16 23 16 L5 16 Q2.5 16 2 14 Z" fill="#000000" />
+          <path d="M3 4 Q3 2 5 2 L23 2 Q25 2 25 4 L23 12 Q22.8 13 21 13 L7 13 Q5.2 13 5 12 Z" fill="#0E0D15" />
+          <ellipse cx="5.699999999999999" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="9.85" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="14.0" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="18.15" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="22.3" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="7.7749999999999995" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+          <ellipse cx="11.925" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+          <ellipse cx="16.075" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+          <ellipse cx="20.225" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+        </g>
+        <g id="port-2" transform="translate(46 5)">
+          <path d="M0 3 Q0 0 3 0 L25 0 Q28 0 28 3 L26 14 Q25.6 16 23 16 L5 16 Q2.5 16 2 14 Z" fill="#000000" />
+          <path d="M3 4 Q3 2 5 2 L23 2 Q25 2 25 4 L23 12 Q22.8 13 21 13 L7 13 Q5.2 13 5 12 Z" fill="#0E0D15" />
+          <ellipse cx="5.699999999999999" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="9.85" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="14.0" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="18.15" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="22.3" cy="5.8" rx="1.14" ry="1.02" fill="#818598" />
+          <ellipse cx="7.7749999999999995" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+          <ellipse cx="11.925" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+          <ellipse cx="16.075" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+          <ellipse cx="20.225" cy="9.899999999999999" rx="1.14" ry="1.02" fill="#676B80" />
+        </g>
+      </g>
+      <g id="cartridge-deck">
+        <g id="deck-wall">
+          <use xlink:href="#deck-wall-shape" fill="#1C1B21" />
+          <g clip-path="url(#deck-wall-clip)">
+            <path d="M697 580.7 L899.5 549 C898.6 594 821.8 612 756 603.6 Q719 600 697 590 Z" fill="url(#deck-glint)" />
+            <path d="M717.56 596.48 C771.46 614.22 889.79 609.05 900.4 555.6" fill="none" stroke="#000000" stroke-width="3.5" />
+          </g>
+          <use xlink:href="#deck-wall-shape" fill="none" stroke="#000000" stroke-width="3.7" />
+        </g>
+        <g id="deck-ring">
+          <use xlink:href="#deck-ring-shape" fill="#302E38" />
+          <g clip-path="url(#deck-ring-clip)">
+            <path d="M651 524.8 L896.8 501.7 L891.6 556.6 Q828 541 697 583.6 L654 564.3 Z" fill="#1C1B21" />
+            <path d="M779.8 574 L840.5 555 L876.8 591.7 L805 606 Z" fill="#A6A9B8" stroke="#000000" stroke-width="3.2" />
+            <path d="M824 569 L851.3 561.8 L872 588 L840 601 Z" fill="#B8BCCB" />
+            <path d="M824 571 L838 565.8 L850 595.6 L837 598.2 Z" fill="#D8D8E2" />
+            <path d="M849 563 L868 583" fill="none" stroke="#000000" stroke-width="4" />
+          </g>
+          <use xlink:href="#deck-ring-shape" fill="none" stroke="#000000" stroke-width="4.5" />
+        </g>
+        <g id="deck-hub">
+          <use xlink:href="#deck-hub-shape" fill="#1C1B21" />
+          <g clip-path="url(#deck-hub-clip)">
+            <path d="M690.4 587.5 Q819.3 550 879 551.5 L882.2 598.7 Z" fill="#302E38" />
+          </g>
+          <use xlink:href="#deck-hub-shape" fill="none" stroke="#000000" stroke-width="4.5" />
+        </g>
+        <g id="connector">
+          <use xlink:href="#connector-shape" fill="#1C1B21" />
+          <g clip-path="url(#connector-clip)">
+            <path d="M719.2 550.1 Q778.2 538.3 852 526.6 L852 547.2 L719 565 Z" fill="#302E38" />
+            <path d="M719 526 L719 564" fill="none" stroke="#000000" stroke-width="4" />
+          </g>
+          <use xlink:href="#connector-shape" fill="none" stroke="#000000" stroke-width="6.2" />
+        </g>
+      </g>
+    </g>
+    <g id="sega-32x">
+      <g id="mushroom-shell">
+        <use xlink:href="#mushroom-shell-shape" fill="#1C1B21" />
+        <g clip-path="url(#mushroom-shell-clip)">
+          <path d="M616 456 Q642 482 657 487 Q670 500 670.5 512.8 C709 527 877 499 914 470 L914 440 L876 403 L765 386 L623 414 Z" fill="#302E38" />
+          <path d="M615.8 466.8 Q619.6 459.3 621.3 461 C637.2 476.4 646 485 657.4 486.1 L711 484.2 Q690 487 675.1 491.5 C671 492.9 678.4 511.7 705.5 513.7 L769.1 512.7 Q695.4 524.2 671.6 513.4 Q668.7 498.6 656.6 488.3 C644.1 487 635.1 477.3 621.1 463.4 Q620.1 462.3 615.8 466.8 Z" fill="#676B80" />
+          <path d="M861 495 Q909.6 476.9 898.1 462.4 C890.9 452.7 890.8 448.2 871 457.5 Q882.3 451.5 893.5 447.3 Q905.5 456.8 910.6 473.5 Q894 486.5 861 495 Z" fill="#676B80" />
+          <path d="M667 483.5 C713 465.2 779 506.2 819.2 479.8 C848.2 460.7 865 444.4 893 444.4 Q862.4 454.5 834 478.2 C792.7 513.4 743.8 478.6 667 483.5 Z" fill="#1C1B21" />
+          <path d="M623.5 461.5 Q645.8 432.5 688.6 424 L666.2 411 Q628.4 427 620 448.5 Z M835.7 407.6 Q865.6 417.3 887.1 447.5 L899 448 L861 406.1 Z" fill="#676B80" />
+          <path d="M673.1 447 Q671 452.1 662.4 457.1 Q661 470.2 657.6 485 L671 484.3 Q681.1 474.2 684.5 462.5 L692.5 451.8 Z" fill="#676B80" />
+          <path d="M617.5 455 C641.8 479.5 645.8 488.9 681.4 484.1 C729 479.5 758.6 499 796.7 495 C836.2 491 847.5 456.6 893.9 445.3" fill="none" stroke="#000000" stroke-width="4.4" />
+          <path d="M650.7 423.9 C644.2 449.5 667.9 459.8 705.2 467.7 L753.2 477.2 C813.7 485.7 819.5 474 855.8 444.9 Q877.8 425 858 407" fill="none" stroke="#000000" stroke-width="4.15" />
+          <path d="M656 488 Q673 499.3 672.3 524.2 Q669.6 503.2 656 488 Z" fill="#000000" />
+          <path d="M750 458.2 Q752 452.6 760 450.6 L798.5 444.2 Q819 442 830.1 454.3 Q831.7 456.5 826.7 458.7 C806 476.3 778 475.3 750.2 469.3 Q746 468.8 748 463.8 Z" fill="#1C1B21" stroke="#000000" stroke-width="3.7" />
+        </g>
+        <use xlink:href="#mushroom-shell-shape" fill="none" stroke="#000000" stroke-width="7.8" />
+      </g>
+      <g id="cartridge-slot" transform="matrix(1 -.131 0 1 664 427)">
+        <g id="raised-bezel">
+          <use xlink:href="#raised-bezel-shape" fill="#302E38" />
+          <g clip-path="url(#raised-bezel-clip)">
+            <path d="M5 14 Q7 0 37 0 Q91 -2.5 143 0 Q169 1 188 16 L190 -13 L0 -13 Z" fill="#676B80" />
+          </g>
+          <use xlink:href="#raised-bezel-shape" fill="none" stroke="#000000" stroke-width="3.6" />
+        </g>
+        <path d="M23 10 Q19 3 31 3 Q90 1.5 150 3.5 C165 4 173 11 174 16 Q175 20 169 20 L44 21 Q35 21 30 15 Z" fill="#1C1B21" stroke="#000000" stroke-width="3.3" />
+        <path d="M27 14 Q28 9 40 9 Q94 7.8 149 9 Q156 9 161 15 L165 20 L42 21 Q37 21 34 18 Z" fill="#000000" />
+        <path d="M33 15 Q36 13 44 13 Q94 11.8 149 13 Q154 13 158 18.5 L43 19.5 Q37 19.5 33 15 Z" fill="#1C1B21" />
+      </g>
+    </g>
+  </g>
+  <g id="gripping-fingers">
+    <g id="third-finger">
+      <use xlink:href="#third-finger-shape" fill="#C5C5C5" />
+      <g clip-path="url(#third-finger-clip)">
+        <path d="M813 664 L837 652 L875 661 L875.5 687.8 C862.4 678.2 852.2 684.3 845 687.2 Q830 692 817 685 Z" fill="#FFFFFF" />
+      </g>
+      <use xlink:href="#third-finger-shape" fill="none" stroke="#000000" stroke-width="8.5" />
+    </g>
+    <g id="second-finger">
+      <use xlink:href="#second-finger-shape" fill="#C5C5C5" />
+      <g clip-path="url(#second-finger-clip)">
+        <path d="M765.2 679 L774.3 687 C778.9 685 776 713.8 784.2 706.2 C806.9 685 815.3 690.6 831 690.7 L826 659 L773 660 Z" fill="#FFFFFF" />
+      </g>
+      <use xlink:href="#second-finger-shape" fill="none" stroke="#000000" stroke-width="8.5" />
+    </g>
+    <g id="first-finger">
+      <use xlink:href="#first-finger-shape" fill="#C5C5C5" />
+      <g clip-path="url(#first-finger-clip)">
+        <path d="M718 701.7 C723.3 735.7 736.6 697.2 769.5 708.7 L779.6 671 L728 670 Z" fill="#FFFFFF" />
+      </g>
+    </g>
+    <path d="M698.8 718.17 Q697.1 719.1 698 717.4 L702 710.5 L711.2 704.9 C731.2 667.4 780.6 678.3 772.8 705.2 Q770.4 714 750.6 739.2 C742.2 750.3 729.8 752.8 717 752.3 Q701.2 752.6 678.3 733.5 Q672.4 728.7 666 723.05 L671 717 C691 734 703 744.2 718 744.3 Q736.2 744.8 744.5 735.3 C756.5 718.4 763.4 708.5 764.8 703.6 C767.1 684 734.9 680.2 718.1 709 Q713.7 717.6 712.4 725.6 Q710 728.7 708.5 712.6 Z" fill="#000000" />
+  </g>
+</svg>

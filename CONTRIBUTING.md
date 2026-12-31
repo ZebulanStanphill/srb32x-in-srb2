@@ -54,7 +54,7 @@ The two core packs talk only through two globals, read with `rawget` so either p
 | Feature | Source |
 | --- | --- |
 | Movement and character settings | [player.lua](srb32x/player.lua) and [S_SKIN](srb32x/S_SKIN) |
-| Character Select portrait | [X32CHAR.png](srb32x/X32CHAR.png) (`128×128` in-game) and [32x-sonic-portrait-master.png](assets/32x-sonic-portrait-master.png) (`1024×1024` master) |
+| Character Select portrait | [X32CHAR.png](srb32x/X32CHAR.png) (`128×128` in-game) and [32x-sonic-portrait-master.svg](assets/32x-sonic-portrait-master.svg) (vector master) |
 | Automatic camera | [camera.lua](srb32x/camera.lua) |
 | 32X Sonic’s ring scatter, pickup lockout, and bubbles | [sonic.lua](srb32x/sonic.lua) |
 | Steam vents, special-stage timers, and tokens | [campaign.lua](srb32x/campaign.lua) |

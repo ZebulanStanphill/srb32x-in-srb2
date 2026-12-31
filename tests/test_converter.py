@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
@@ -1655,6 +1656,24 @@ map "MAP60" "Special Stage 1"
                      "intermissionemeralds"):
             self.assertIn(f"disabled.{item}", script, item)
 
+    def test_portrait_vector_master(self):
+        svg_text = (ROOT / "assets" / "32x-sonic-portrait-master.svg").read_text(encoding="utf-8")
+        root = ET.fromstring(svg_text)
+        self.assertEqual(root.attrib.get("viewBox"), "0 0 1024 1024")
+        self.assertNotIn("data:image", svg_text)
+        self.assertFalse(root.findall(".//{http://www.w3.org/2000/svg}image"))
+        ids = [el.attrib["id"] for el in root.iter() if "id" in el.attrib]
+        self.assertEqual(len(ids), len(set(ids)))
+        id_set = set(ids)
+        for ref in re.findall(r"url\(#([^)]+)\)", svg_text):
+            self.assertIn(ref, id_set)
+        for el in root.iter():
+            href = el.attrib.get("{http://www.w3.org/1999/xlink}href") or el.attrib.get("href")
+            if href and href.startswith("#"):
+                self.assertIn(href[1:], id_set)
+        sprite = (ROOT / "srb32x" / "X32CHAR.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">II", sprite, 16), (128, 128))
+
 
 # P_LoadSidedefs reads text, not textures, from the sidedefs of these
 # specials, and the last linedef that uses a sidedef sets its special.
@@ -2479,8 +2498,11 @@ class DemoTests(unittest.TestCase):
         expected_portrait = (Path(__file__).resolve().parents[1] / "srb32x" / "X32CHAR.png").read_bytes()
         self.assertEqual(files["Graphics/X32CHAR.png"], expected_portrait)
         self.assertEqual(files["Skins/32X/XTRAB0.png"], expected_portrait)
-        master_portrait = Path(__file__).resolve().parents[1] / "assets" / "32x-sonic-portrait-master.png"
-        self.assertEqual(struct.unpack_from(">II", master_portrait.read_bytes(), 16), (1024, 1024))
+        master_portrait = Path(__file__).resolve().parents[1] / "assets" / "32x-sonic-portrait-master.svg"
+        master_root = ET.fromstring(master_portrait.read_text(encoding="utf-8"))
+        self.assertEqual(master_root.attrib.get("viewBox"), "0 0 1024 1024")
+        self.assertNotIn("data:image", master_portrait.read_text(encoding="utf-8"))
+        self.assertFalse(master_root.findall(".//{http://www.w3.org/2000/svg}image"))
         self.assertEqual(struct.unpack_from(">II", files["Skins/32X/XTRAA0.png"], 16), (32, 32))
         for key, size, grab in (("Skins/32X/LIFEA0.png", (16, 16), (8, 12)),
                                 ("Skins/32X/SIGNA0.png", (70, 53), (35, 49)),
