@@ -121,6 +121,8 @@ addHook("MusicChange",function(old,new)
         -- The Continue screen clears level geometry (#lines == 0), so use
         -- the map's verified converted status from MapLoad.
         return "32CONT"
+    elseif name == "_inter" and inter and gamestate == GS_INTERMISSION and converted() then
+        return "32INTR"
     elseif jingles[name] and (gamestate == GS_LEVEL or gamestate == GS_INTERMISSION)
     and converted() then
         return jingles[name]

@@ -21,7 +21,7 @@ from srb32x.art import (STAGGERED, _sky_levels, SHADOW_STEPS, TITLE_SHADOW, _wid
 from srb32x.art import chunk as png_chunk
 from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
                           music_id, percussion, playable, song_layout, split_music, wav_format)
-from srb32x import chsel, conti, nitat, recat, spec8
+from srb32x import chsel, conti, inter, nitat, recat, spec8
 from srb32x.demo import inputs, poses, robots
 from srb32x.musicdef import bpm, gd3, musicdef, ogg_seconds, onsets
 from srb32x.geometry import FOF_LINES, LIGHT_LEVELS, chain_paths, convert_map, expand_reject, light_level, records, signed12
@@ -651,7 +651,7 @@ map "MAP60" "Special Stage 1"
             with self.assertRaises(ValueError):
                 musicdef(lumps(), files, course, special, hidden)
 
-        # Optional 32X menu and Continue tracks slot cleanly into MUSICDEF.
+        # Optional 32X menu, Continue, and Intermission tracks slot cleanly into MUSICDEF.
         songs["VGM_BOSS"] = tiny_vgm()
         arr = chsel.ARRANGERS
         tracks_with_extra = {
@@ -661,6 +661,7 @@ map "MAP60" "Special Stage 1"
             "VGM_NITA": tiny_vgm(rows(20 / 3, 64), track="NiGHTS Mode", author=f"clairebun, Arrow, {arr}"),
             "VGM_SPEC8": tiny_vgm(rows(43 / 8, 64), track="Marathon Run", author=f"clairebun, {arr}"),
             "VGM_CONT": tiny_vgm(rows(7, 32), track="Continue?", author=f"clairebun, {arr}"),
+            "VGM_INTER": tiny_vgm(rows(7.5, 64), track="Intermission", author=f"clairebun, Masato Nakamura, {arr}"),
         }
         files_with_extra = {
             **files,
@@ -669,11 +670,12 @@ map "MAP60" "Special Stage 1"
             "Music/O_32NITA.ogg": tiny_ogg(45.333),
             "Music/O_32SPC8.ogg": tiny_ogg(154.800),
             "Music/O_32CONT.ogg": tiny_ogg(11.731),
+            "Music/O_32INTR.ogg": tiny_ogg(94.000),
         }
         rendered = musicdef(lumps(), files_with_extra, course, special, hidden, tracks_with_extra)
         entries = read_musicdef(rendered)
         self.assertEqual(list(entries)[:6], ["32ntro", "32chsl", "32reca", "32nita", "32spc8", "32gfz1"])
-        self.assertEqual(list(entries)[-2:], ["32over", "32cont"])
+        self.assertEqual(list(entries)[-3:], ["32over", "32cont", "32intr"])
         self.assertEqual(entries["32chsl"]["title"], "32X Character Select")
         self.assertEqual(entries["32chsl"]["alttitle"], "Get ready!")
         self.assertEqual(entries["32chsl"]["authors"], f"clairebun, {arr}")
@@ -708,6 +710,13 @@ map "MAP60" "Special Stage 1"
         self.assertEqual(entries["32cont"]["soundtestpage"], "1")
         self.assertEqual(entries["32cont"]["soundtestcond"], "0")
         self.assertEqual(entries["32cont"]["stoppingtime"], "11.731")
+        self.assertEqual(entries["32intr"]["title"], "32X Intermission")
+        self.assertEqual(entries["32intr"]["alttitle"], "Intermission")
+        self.assertEqual(entries["32intr"]["authors"], f"clairebun, Masato Nakamura, {arr}")
+        self.assertEqual(entries["32intr"]["soundtestpage"], "1")
+        self.assertEqual(entries["32intr"]["soundtestcond"], "0")
+        self.assertNotIn("stoppingtime", entries["32intr"])
+        self.assertAlmostEqual(float(entries["32intr"]["bpm"]), 120.0, delta=0.05)
 
     def test_separate_menu_music_guards_gameplay(self):
         script = (Path(__file__).resolve().parents[1] / "srb32x" / "separate.lua").read_text(encoding="utf-8")
@@ -721,6 +730,10 @@ map "MAP60" "Special Stage 1"
                 script,
                 re.compile(rf'name == "{src}".*?if owns_title\(\) then\s+return "{dst}"', re.S),
             )
+        self.assertRegex(
+            script,
+            re.compile(r'name == "_inter" and inter and gamestate == GS_INTERMISSION and converted\(\) then\s+return "32INTR"', re.S),
+        )
 
     def test_looping_stereo_percussion(self):
         events = [(4, 1, 64, 0), (2, 1, 64, 255)]
@@ -1642,6 +1655,39 @@ map "MAP60" "Special Stage 1"
                 archive.writestr("Music/D__CHSEL", b"MThd")
             with self.assertRaisesRegex(ValueError, "no Music/D_SPEC8"):
                 spec8.load_midi(pk3)
+
+    def test_inter_generator_synthetic(self):
+        """Synthetic unit tests for srb32x/inter.py without a ROM or SRB2."""
+        drum_names = [
+            "DRCYMCR1", "DRKICK1", "DRSNARE1", "DRTOM1", "DRTOM2", "DRTOM3", "DRTOM4",
+            "DRTOM5", "DRTOM6", "DRTIMB1", "DRCONGA1", "DRCONGA2", "DRBONGO1", "DRBONGO2",
+            "DRKICK2", "DRSNARE2", "DROHAT1", "DRHIT1", "DRHIT2", "DRCLAP1", "DRHIT3",
+            "DRTMBRN1", "DRCHIME1", "DRTMPNI1", "DRTMPNI2", "DRHIT4", "DRHIT5", "DRSNARE3",
+        ]
+        base_drums = {i: array("h", [12000 if k < 200 else 0 for k in range(2000)])
+                      for i, name in enumerate(drum_names, 1) if name not in ("DRHIT3", "DRCHIME1")}
+        band = inter.Band()
+        # Drive all FM lanes, FM3's four operators, PSG channels, and PWM through
+        # a clean loop-aligned synthetic stream so all 215 tracked registers match.
+        for lane in (0, 1, 3, 4, 5):
+            band.add(lane, inter.frame(inter.PICKUP), 12, 50 + lane, inter.THUMB)
+        for lane in (6, 7, 8, 9):
+            band.add(lane, inter.LOOP - 30, 60, 56 + lane, inter.KEY)
+            band.add(lane, inter.END - 30, 60, 56 + lane, inter.KEY)
+        for ch in (0, 1):
+            band.tone(ch, inter.LOOP - 20, 8, 74 + ch, 8, 0.5)
+            band.tone(ch, inter.END - 20, 8, 74 + ch, 8, 0.5)
+        band.hits[inter.LOOP + 15].append((15, 36, 128))
+        vgm = inter.compile_vgm(band)
+        self.assertEqual(inter.verify(vgm, base_drums, full=False), 1)
+        self.assertEqual(gd3(vgm)["track"], "Intermission")
+        self.assertEqual(gd3(vgm)["author"], f"clairebun, Masato Nakamura, {chsel.ARRANGERS}")
+        with tempfile.TemporaryDirectory() as folder:
+            pk3 = Path(folder) / "music.pk3"
+            with zipfile.ZipFile(pk3, "w") as archive:
+                archive.writestr("Music/D__CHSEL", b"MThd")
+            with self.assertRaisesRegex(ValueError, "no Music/D__INTER"):
+                inter.load_midi(pk3)
 
     def test_hud_compatibility(self):
         script = (ROOT / "srb32x" / "hud.lua").read_text()
@@ -2897,11 +2943,12 @@ class DemoTests(unittest.TestCase):
             recat_midi=recat.load_midi(music_dir),
             nitat_midi=nitat.load_midi(music_dir),
             spec8_midi=spec8.load_midi(music_dir),
+            inter_midi=inter.load_midi(music_dir),
         )
-        for key in ("O_32CHSL", "O_32CONT", "O_32RECA", "O_32NITA", "O_32SPC8"):
+        for key in ("O_32CHSL", "O_32CONT", "O_32RECA", "O_32NITA", "O_32SPC8", "O_32INTR"):
             self.assertNotIn(f"Music/{key}.ogg", plain_levels)
             self.assertIn(f"Music/{key}.ogg", extra_levels)
-        for flag in ("chsel", "conti", "recat", "nitat", "spec8"):
+        for flag in ("chsel", "conti", "recat", "nitat", "spec8", "inter"):
             self.assertIn(f"local {flag} = false\n".encode(), plain_levels["Lua/separate.lua"])
             self.assertIn(f"local {flag} = true\n".encode(), extra_levels["Lua/separate.lua"])
         # All 16 cartridge tracks remain byte-identical.
@@ -2910,7 +2957,7 @@ class DemoTests(unittest.TestCase):
                 self.assertEqual(extra_levels[key], data, key)
         extra_keys = (
             "Music/O_32CHSL.ogg", "Music/O_32RECA.ogg", "Music/O_32NITA.ogg",
-            "Music/O_32SPC8.ogg", "Music/O_32CONT.ogg",
+            "Music/O_32SPC8.ogg", "Music/O_32CONT.ogg", "Music/O_32INTR.ogg",
         )
         for key in extra_keys:
             track = extra_levels[key]
@@ -2930,11 +2977,14 @@ class DemoTests(unittest.TestCase):
         self.assertAlmostEqual(ogg_seconds(extra_levels["Music/O_32SPC8.ogg"]), 154.800, delta=0.01)
         self.assertNotIn(b"LOOPPOINT=", extra_levels["Music/O_32CONT.ogg"])
         self.assertAlmostEqual(ogg_seconds(extra_levels["Music/O_32CONT.ogg"]), 11.731, delta=0.01)
+        self.assertIn(b"LOOPPOINT=617400", extra_levels["Music/O_32INTR.ogg"])
+        self.assertIn(b"LOOPSTART=617400", extra_levels["Music/O_32INTR.ogg"])
+        self.assertAlmostEqual(ogg_seconds(extra_levels["Music/O_32INTR.ogg"]), 94.000, delta=0.01)
         self.check_headroom({k: extra_levels[k] for k in extra_keys})
         entries = read_musicdef(extra_levels["MUSICDEF"])
-        self.assertEqual(len(entries), 21)
+        self.assertEqual(len(entries), 22)
         self.assertEqual(list(entries)[:6], ["32ntro", "32chsl", "32reca", "32nita", "32spc8", "32gfz1"])
-        self.assertEqual(list(entries)[-2:], ["32over", "32cont"])
+        self.assertEqual(list(entries)[-3:], ["32over", "32cont", "32intr"])
         arr = chsel.ARRANGERS
         self.assertEqual(entries["32chsl"]["title"], "32X Character Select")
         self.assertEqual(entries["32chsl"]["alttitle"], "Get ready!")
@@ -2964,3 +3014,9 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(entries["32cont"]["authors"], f"clairebun, {arr}")
         self.assertEqual(entries["32cont"]["soundtestcond"], "0")
         self.assertAlmostEqual(float(entries["32cont"]["stoppingtime"]), 11.731, delta=0.01)
+        self.assertEqual(entries["32intr"]["title"], "32X Intermission")
+        self.assertEqual(entries["32intr"]["alttitle"], "Intermission")
+        self.assertEqual(entries["32intr"]["authors"], f"clairebun, Masato Nakamura, {arr}")
+        self.assertEqual(entries["32intr"]["soundtestcond"], "0")
+        self.assertNotIn("stoppingtime", entries["32intr"])
+        self.assertAlmostEqual(float(entries["32intr"]["bpm"]), 120.0, delta=0.05)

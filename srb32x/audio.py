@@ -421,7 +421,7 @@ COPIES = {
 }
 
 
-def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None, nitat_midi=None, spec8_midi=None):
+def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None, nitat_midi=None, spec8_midi=None, inter_midi=None):
     gme = load_gme()
     drums = drum_bank(lumps)
     effects = [l for l in group(lumps, "DS") if not l.name.startswith("DR")]
@@ -482,4 +482,9 @@ def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None, ni
         vgm, song = render_spec8(gme, lumps, drums, spec8_midi, tempo)
         tracks["VGM_SPEC8"] = vgm
         files["Music/O_32SPC8.ogg"] = song
+    if inter_midi is not None:
+        from .inter import render_inter
+        vgm, song = render_inter(gme, lumps, drums, inter_midi, tempo)
+        tracks["VGM_INTER"] = vgm
+        files["Music/O_32INTR.ogg"] = song
     return tracks

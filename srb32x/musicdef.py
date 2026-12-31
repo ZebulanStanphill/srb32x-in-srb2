@@ -114,12 +114,12 @@ def bpm(vgm):
 
 
 def titles(info, game, course, special, *, include_chsel=False, include_recat=False,
-           include_nitat=False, include_spec8=False, include_conti=False):
+           include_nitat=False, include_spec8=False, include_conti=False, include_inter=False):
     """Each track's Sound Test name and the gameinfo key that plays it, if
     any, from DMAPINFO, in Sound Test order: the title song, the optional 32X
     Character Select, Record Attack, NiGHTS Mode, and Marathon Run tracks, the
     level songs in campaign order, the special stages', the gameinfo songs,
-    and the optional 32X Continue track."""
+    and the optional 32X Continue and Intermission tracks."""
     named = {}
 
     def name(song, title, key=None):
@@ -146,6 +146,8 @@ def titles(info, game, course, special, *, include_chsel=False, include_recat=Fa
         name(game[key], title, key)
     if include_conti:
         name("VGM_CONT", "Continue", "continuemus")
+    if include_inter:
+        name("VGM_INTER", "Intermission")
     return named
 
 
@@ -172,22 +174,25 @@ def musicdef(lumps, files, course, special, hidden, tracks=None):
     has_nitat = tracks is not None and "VGM_NITA" in tracks
     has_spec8 = tracks is not None and "VGM_SPEC8" in tracks
     has_conti = tracks is not None and "VGM_CONT" in tracks
+    has_inter = tracks is not None and "VGM_INTER" in tracks
     named = titles(info, game, course, special, include_chsel=has_chsel,
                    include_recat=has_recat, include_nitat=has_nitat,
-                   include_spec8=has_spec8, include_conti=has_conti)
+                   include_spec8=has_spec8, include_conti=has_conti,
+                   include_inter=has_inter)
     extra = (
         ({"VGM_CHSEL"} if has_chsel else set())
         | ({"VGM_RECAT"} if has_recat else set())
         | ({"VGM_NITA"} if has_nitat else set())
         | ({"VGM_SPEC8"} if has_spec8 else set())
         | ({"VGM_CONT"} if has_conti else set())
+        | ({"VGM_INTER"} if has_inter else set())
     )
     expected_songs = set(songs) | extra
     if set(named) != expected_songs:
         raise ValueError(f"tracks without a Sound Test name: {sorted(expected_songs ^ set(named))}")
     locked = {info[source]["music"]: slot for source, slot in hidden.items()}
     entries = []
-    lump_ids = {"VGM_CHSEL": "32CHSL", "VGM_RECAT": "32RECA", "VGM_SPEC8": "32SPC8"}
+    lump_ids = {"VGM_CHSEL": "32CHSL", "VGM_RECAT": "32RECA", "VGM_SPEC8": "32SPC8", "VGM_INTER": "32INTR"}
     for song, (title, key) in named.items():
         vgm = tracks[song] if tracks is not None else decompress(songs[song].read())
         tags = gd3(vgm)

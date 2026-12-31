@@ -36,7 +36,7 @@ CHIME_NAME = "DRCHIME1"
 # Dedicated slots for extended orchestra hits so stock ROM slots 1-28 and
 # conti.py's extra slots 29-33 stay untouched.
 HIT1_EXT, HIT2_EXT, HIT4_EXT = 34, 35, 36
-# Shared arrangement credit for the five add-on-exclusive 32X tracks.
+# Shared arrangement credit for the six add-on-exclusive 32X tracks.
 # Kept within SRB2's 4:3 Sound Test thin-font width (M_DrawSoundTest).
 ARRANGERS = "Arr. by Zebulan Stanphill, GPT-6.3-Astra, and Gemini-4-Neon"
 
