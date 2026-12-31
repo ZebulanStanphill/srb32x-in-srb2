@@ -101,21 +101,21 @@ def score(data):
 # Algorithm 4. Each pair has its own attack transient and carrier decay.
 # The lower string fundamental and its octave share one gate. The sustained
 # open fifth uses the ratio 2:3 with its base frequency one octave down.
-HEART = (4, 5,
-         op(3, 21, 31, 11, 0, 17, 5, 3), op(2, 12, 31, 10, 0, 14, 3, 3),
-         op(1, 26, 31, 10, 0, 12, 4, 2), op(1, 4, 31, 10, 0, 9, 1, 2))
-REFLECTION = (4, 3,
-              op(3, 26, 31, 9, 1, 15, 5, 3), op(2, 15, 28, 9, 1, 11, 3, 4),
-              op(4, 29, 30, 9, 5, 15, 4, 3), op(4, 19, 30, 9, 5, 11, 4, 4))
-BOW = (4, 6,
-       op(1, 19, 31, 10, 0, 15, 3, 3), op(1, 13, 25, 9, 0, 12, 1, 3),
-       op(2, 20, 30, 10, 1, 14, 3, 2), op(2, 8, 24, 9, 1, 10, 1, 3))
+HEART = (4, 6,
+         op(1, 19, 31, 11, 1, 15, 5, 3), op(1, 10, 31, 10, 1, 12, 3, 2),
+         op(2, 25, 31, 10, 0, 14, 4, 2), op(1, 3, 31, 10, 0, 9, 1, 2))
+REFLECTION = (4, 5,
+              op(1, 22, 31, 9, 1, 14, 5, 3), op(1, 12, 29, 9, 1, 11, 3, 4),
+              op(3, 27, 30, 9, 5, 15, 4, 3), op(2, 19, 30, 9, 5, 12, 4, 4))
+BOW = (4, 7,
+       op(1, 15, 31, 10, 0, 13, 3, 2), op(1, 11, 29, 9, 0, 11, 1, 2),
+       op(2, 17, 31, 10, 1, 13, 3, 2), op(2, 7, 28, 9, 1, 9, 1, 2))
 CELESTA = (4, 2,
-           op(3, 26, 31, 9, 0, 17, 6, 4), op(1, 11, 31, 6, 0, 11, 3, 4),
-           op(7, 29, 31, 9, 2, 18, 6, 6), op(2, 16, 31, 6, 2, 14, 5, 5))
+           op(3, 22, 31, 9, 0, 16, 6, 4), op(1, 10, 31, 6, 0, 11, 3, 4),
+           op(7, 24, 31, 9, 2, 17, 6, 6), op(2, 13, 31, 6, 2, 14, 5, 5))
 GLASS = (4, 1,
-         op(2, 31, 27, 7, 0, 13, 4, 2), op(1, 18, 22, 5, 0, 10, 3, 3),
-         op(4, 35, 27, 7, 0, 16, 4, 2), op(2, 23, 25, 6, 0, 13, 4, 4))
+         op(3, 26, 28, 7, 0, 13, 4, 2), op(1, 15, 24, 5, 0, 10, 3, 3),
+         op(6, 29, 28, 7, 2, 16, 4, 2), op(2, 19, 26, 6, 2, 13, 4, 4))
 # The bass recedes as the pedal fills. A brighter left bell balances
 # the four independent right-hand pad operators on channel 3.
 VELVET = (4, 3,
@@ -166,24 +166,24 @@ STAR = (4, 1,
 FELT = (4, 4,
         op(3, 21, 31, 9, 0, 14, 5, 3), op(1, 10, 30, 6, 0, 9, 3, 3),
         op(5, 23, 31, 8, 1, 15, 4, 4), op(2, 12, 30, 6, 1, 11, 3, 4))
-REED = (4, 4,
-        op(2, 24, 27, 8, 0, 10, 2, 1), op(1, 10, 24, 7, 0, 7, 1, 1),
-        op(2, 28, 24, 8, 1, 10, 2, 2), op(2, 16, 22, 7, 1, 8, 2, 1))
-BRASS = (4, 5,
-         op(1, 22, 23, 8, 0, 9, 2, 1), op(1, 10, 21, 7, 0, 7, 1, 1),
-         op(2, 24, 23, 8, 1, 10, 2, 1), op(2, 13, 21, 7, 1, 7, 1, 1))
-# Same brass lead attack as Bar 50, tapering naturally before Beat 3 so lane 4 hands off smoothly.
-BRASS_FADE = (4, 5,
-              op(1, 22, 23, 8, 0, 10, 4, 4), op(1, 10, 21, 7, 0, 9, 5, 5),
-              op(2, 24, 23, 8, 1, 11, 4, 4), op(2, 13, 21, 7, 1, 9, 5, 5))
+REED = (4, 6,
+        op(3, 20, 30, 8, 0, 11, 2, 1), op(1, 9, 29, 7, 0, 7, 1, 1),
+        op(2, 23, 29, 8, 1, 11, 2, 2), op(2, 14, 27, 7, 1, 8, 2, 1))
+BRASS = (4, 6,
+         op(3, 18, 30, 8, 0, 10, 2, 1), op(1, 9, 28, 7, 0, 7, 1, 1),
+         op(2, 20, 29, 8, 1, 10, 2, 1), op(2, 12, 28, 7, 1, 7, 1, 1))
+# Same dark synth-brass lead attack as Bar 50, tapering naturally before Beat 3 so lane 4 hands off smoothly.
+BRASS_FADE = (4, 6,
+              op(3, 20, 30, 8, 0, 11, 4, 4), op(1, 10, 28, 7, 0, 9, 5, 5),
+              op(2, 22, 29, 8, 1, 11, 4, 4), op(2, 13, 28, 7, 1, 9, 5, 5))
 # Dual-voice Algorithm 4 patch for Bar 51 Beat 1 (keyed at G4):
 # Pair 1 plays Bar 50's IVORY concert piano (G4, mult 3->1) while Pair 2 plays CELESTA (G5, mult 6->2).
 IVORY_BELL = (4, 5,
               op(3, 21, 31, 10, 0, 15, 5, 4), op(1, 11, 31, 7, 0, 10, 3, 4),
               op(6, 23, 31, 9, 2, 16, 6, 4), op(2, 9, 31, 6, 2, 11, 3, 4))
-HAZE = (4, 3,
-        op(2, 28, 14, 6, 0, 7, 2, 1), op(1, 15, 13, 5, 0, 6, 1, 1),
-        op(3, 31, 15, 6, 5, 8, 2, 1), op(2, 19, 12, 5, 5, 6, 2, 1))
+HAZE = (4, 4,
+        op(2, 25, 12, 6, 0, 7, 2, 1), op(1, 19, 11, 5, 0, 6, 1, 1),
+        op(3, 27, 13, 6, 5, 8, 2, 1), op(2, 21, 10, 5, 5, 6, 2, 1))
 GLIDE = (4, 4,
          op(1, 22, 4, 7, 0, 6, 2, 0), op(1, 16, 4, 6, 0, 6, 1, 0),
          op(3, 30, 4, 7, 1, 6, 2, 0), op(2, 22, 4, 6, 1, 6, 1, 0))
@@ -192,7 +192,7 @@ FIFTH = (4, 3,
          op(3, 27, 16, 7, 1, 9, 3, 1), op(3, 17, 14, 6, 1, 7, 1, 1))
 # FM3 always stays in algorithm 7; each slot updates only while off.
 CHOIR = (7, 0, *(op(1, tl, ar, 5, 0, 5, 1, 0)
-                 for tl, ar in ((13, 13), (14, 12), (14, 13), (13, 12))))
+                 for tl, ar in ((13, 11), (14, 10), (14, 11), (13, 10))))
 VEIL = (7, 0, *(op(1, tl, ar, 9, 0, 4, 1, 1)
                 for tl, ar in ((16, 7), (17, 7), (17, 7), (20, 7))))
 SWELL_PAD = (7, 0, *(op(1, tl, 6, 6, 0, 4, 1, 2) for tl in (19, 19, 20, 21)))
@@ -244,7 +244,7 @@ def arrange(parts):
             length = frame(e) - frame(t)
             side = L if (b + pos // 1920) % 2 else R
             if track == 3:
-                shade = 4 if b < 8 else 3 if b < 12 else 1 if b < 20 else 5 if 40 <= b < 44 else 0
+                shade = 3 if b < 8 else 2 if b < 12 else 1 if b < 20 else 4 if 40 <= b < 44 else 1
                 if b == 51:
                     shade = 2
                 add(0, HEART, C, shade + (0 if v == 127 else 3), tail=-3)
@@ -346,18 +346,21 @@ def arrange(parts):
                     elif b != 51:
                         add(5, FELT, C, 1 if b < 20 else 0, -2, tail=-4)
                 else:
-                    add(3, IVORY, L, round((116 - v) / 9) - 1, -4, tail=3)
+                    add(3, IVORY, L, round((116 - v) / 9) + (1 if 28 <= b < 36 else -1), -4, tail=3)
                     if 28 <= b < 36:
-                        add(4, BRASS, R, -2, 4, lag=2)
-                        tone(1, k + 12, 4, length - 4, 10, .026, 5)
+                        add(4, BRASS, R, -1, 4, lag=2)
+                        tone(1, k + 12, 4, length - 4, 11, .028, 5)
             elif track in (12, 13, 14):
                 if e - t == 240:
                     if track == 12:
                         add(4 if b < 12 else 5, CELESTA, C, 2, 2, tail=-1)
                     elif track == 13:
-                        add(5 if b < 12 else 4, GLASS, L, 3, -4, tail=-1)
+                        add(5 if b < 12 else 4, GLASS, L, 1 if b < 12 else -1, -4, tail=-1)
                     else:
-                        tone(1, k, 0, length, 11, .50, 4)
+                        # Reuse Track 12's FM lane (free from rel 86 onward) panned Right for stock's
+                        # true Center -> Left -> Right stereo echo response without touching Track 12.
+                        add(4 if b < 12 else 5, GLASS, R, 2 if b < 12 else 0, 4, tail=-1)
+                        tone(1, k, 0, length, 11 if b < 12 else 10, .40, 4)
                 elif b == 3:
                     if k < 50:
                         add(0, VELVET, C, -1, tail=-32)
@@ -409,24 +412,24 @@ def percussion(parts, ids):
         soft = b < 4 or 36 <= b < 40
         accent = pos % 1920 == 0
         if key == 21:
-            hit("TMBRN1", 8 if soft else 12, 76 if pos else 180)
-            for j, att in enumerate((10, 12, 13, 14)):
+            hit("TMBRN1", 6 if soft else 9, 76 if pos else 180)
+            for j, att in enumerate((11, 13, 14, 15)):
                 ticks[f + j] = (37 if pos else 31, att + quiet + soft)
         elif key == 27:
-            hit("BONGO1", 11 if quiet else 16, 67 if pos < 1920 else 188)
-            for j, att in enumerate((9, 12, 14)):
+            hit("BONGO1", 8 if quiet else 11, 67 if pos < 1920 else 188)
+            for j, att in enumerate((10, 13, 14)):
                 ticks[f + j] = (49, att + 2 * quiet)
         elif key == 28:
-            hit("TMBRN1", 12 if quiet else 17, 182 if pos < 1920 else 73)
+            hit("TMBRN1", 8 if quiet else 12, 182 if pos < 1920 else 73)
         elif key == 35:
-            hit("KICK1", 22 if accent else 28 if pos % 480 == 0 else 18)
+            hit("KICK1", 26 if accent else 32 if pos % 480 == 0 else 21)
         elif key == 36:
-            hit("KICK2", 24 if soft else 33 if quiet else 39)
+            hit("KICK2", 27 if soft else 37 if quiet else 44)
         elif key == 38:
-            hit("SNARE2", 39, 118 if pos < 1920 else 137)
-            hit("CLAP1", 19, 176 if pos < 1920 else 79, 1)
+            hit("SNARE2", 45, 118 if pos < 1920 else 137)
+            hit("CLAP1", 14, 176 if pos < 1920 else 79, 1)
         elif key == 40:
-            hit("SNARE1", 36 * (v / 100) ** 1.45, 110 + pos // 48)
+            hit("SNARE1", 40 * (v / 100) ** 1.45, 110 + pos // 48)
         elif key == 42:
             level = (9 if v == 127 else 11) + 2 * quiet + soft
             air((level, level + 2, level + 4), 4 if v == 127 else 6)
@@ -470,11 +473,11 @@ def frequency(n, f, bends):
         return n.key + bends[n.wheel][f] + n.cents / 100
     cents = n.cents
     if n.patch is HEART:
-        cents += 42 * exp(-age / 1.25)
+        cents += 10 * exp(-age / 0.9)
     elif n.patch is BOW:
-        cents -= 17 * exp(-age / 1.35)
+        cents -= 5 * exp(-age / 1.1)
     elif n.patch in (BRASS, BRASS_FADE, REED):
-        cents += -23 * exp(-age / 1.6) + min(1, max(0, age - 6) / 14) * 7 * sin(2 * pi * age * 5.05 / 60)
+        cents += -4 * exp(-age / 1.1) + min(1, max(0, age - 10) / 18) * 3.0 * sin(2 * pi * age * 4.6 / 60)
     elif n.patch in (CHOIR, HAZE, FIFTH, B3_PAD, B3_SWELL):
         cents += 4.5 * sin(2 * pi * age * (.36 + n.key / 240) / 60) + 1.8 * sin(2 * pi * age * 4.3 / 60)
     elif n.patch in (IVORY, IVORY_BELL, FELT, CELESTA, TREBLE):
