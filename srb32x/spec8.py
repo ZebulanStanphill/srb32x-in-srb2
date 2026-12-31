@@ -33,6 +33,11 @@ from .chsel import ARRANGERS, C, FM, FRAME, L, PSG, R, SLOTS, SPECIAL, Chip, dru
 BEAT, BAR, PPQN = 43, 172, 960
 MEASURE = 4 * PPQN
 LOOP, END = 6 * BAR, 54 * BAR
+# Monotonic accelerando offsets (in 60 Hz VBlanks relative to nearest-frame MIDI)
+# keeping roll 12 locked to Beat 3 (frame 86): 8->7->6 into 4,4,3,3 (Bar 3) and
+# 3,3,3,3 (Bar 51).
+BAR3_NUDGE = (0, 1, 2, 2, 3, 3, 3, 3, 3, 2, 2, 1, 0, 0, 1, 0, 0)
+BAR51_NUDGE = (0, 1, 2, 2, 3, 3, 3, 3, 3, 2, 2, 1, 0, -1, -1, -2, -2)
 CREDITS = ("Marathon Run", "Sonic Robo Blast 2", "Sega Mega Drive / 32X", f"clairebun, {ARRANGERS}")
 TRACKS = (
     "Transport", "Swell", "Percussion", "Bass", "Bass 2", "Strings 1",
@@ -111,33 +116,33 @@ CELESTA = (4, 2,
 GLASS = (4, 1,
          op(2, 31, 27, 7, 0, 13, 4, 2), op(1, 18, 22, 5, 0, 10, 3, 3),
          op(4, 35, 27, 7, 0, 16, 4, 2), op(2, 23, 25, 6, 0, 13, 4, 4))
-# Bar 3 warm bass root (keeps fifth harmonic clear of the piano's major third).
+# The bass recedes as the pedal fills. A brighter left bell balances
+# the four independent right-hand pad operators on channel 3.
 VELVET = (4, 3,
-          op(1, 37, 8, 8, 0, 5, 1, 0), op(1, 16, 8, 8, 0, 2, 1, 0),
-          op(2, 37, 6, 8, 0, 5, 1, 0), op(2, 22, 7, 8, 0, 2, 1, 0))
-# Balanced stereo bell for Bar 3 (F5) and Bar 51 (G5).
+          op(1, 35, 8, 8, 0, 5, 1, 0), op(1, 15, 8, 8, 0, 8, 4, 3),
+          op(2, 38, 6, 8, 0, 5, 1, 0), op(2, 24, 7, 8, 0, 7, 4, 3))
+# The FX root swells back into the sweep after the piano decays.
+RETURN = (4, 1,
+          op(2, 41, 9, 8, 0, 6, 1, 0), op(1, 5, 6, 7),
+          op(4, 45, 8, 8, 0, 6, 1, 0), op(2, 27, 6, 7))
 CHIME = (4, 2,
-         op(2, 32, 31, 8, 0, 11, 3, 2), op(1, 15, 28, 7, 0, 10, 2, 3),
-         op(5, 37, 31, 8, 0, 13, 4, 4), op(2, 11, 27, 7, 0, 10, 3, 4))
-ECHO = (4, 2,
-        op(1, 38, 16, 8, 0, 8, 2, 1), op(1, 14, 14, 7, 0, 8, 2, 3),
-        op(8, 30, 24, 8, 0, 11, 3, 3), op(2, 12, 22, 7, 0, 10, 3, 3))
-# Dual-voice FM grand piano for the Bar 3 and Bar 51 ascending cascades.
-HARP = (4, 4,
-        op(3, 24, 31, 9, 0, 15, 5, 3), op(1, 7, 31, 8, 0, 10, 2, 3),
-        op(8, 27, 31, 9, 1, 16, 6, 4), op(2, 11, 31, 8, 1, 13, 3, 4))
-PIANO_STRING = (4, 3,
-                op(1, 29, 29, 8, 0, 13, 3, 3), op(1, 12, 28, 7, 0, 8, 2, 3),
-                op(3, 28, 29, 8, 1, 15, 4, 4), op(2, 11, 28, 7, 1, 10, 3, 4))
-# Silky top-octave grand piano for the fast double-time finish (roll 12-16):
-# crisp acoustic treble decay (~140 ms) matching O_SPEC8 with zero whistle.
+         op(2, 34, 31, 8, 0, 12, 3, 3), op(1, 13, 30, 7, 0, 10, 2, 3),
+         op(4, 42, 31, 8, 0, 14, 4, 4), op(2, 22, 28, 7, 0, 12, 3, 4))
+# Soft piano-pedal resonance for the major third (G4 / A4) and top-octave tail.
+RESONANCE = (4, 1,
+             op(2, 36, 18, 8, 0, 10, 2, 3), op(1, 12, 12, 8, 0, 8, 3, 6),
+             op(4, 40, 20, 8, 0, 12, 3, 4), op(2, 24, 12, 8, 0, 11, 4, 5))
+# The hammer's upper partials settle before the body. Keep the first
+# carrier at the fundamental, without pitch sweeps or detuned unisons.
+HARP = (4, 2,
+        op(2, 27, 31, 9, 0, 15, 4, 5), op(1, 7, 31, 9, 0, 13, 3, 4),
+        op(4, 32, 31, 9, 0, 16, 4, 6), op(2, 17, 31, 9, 0, 15, 4, 5))
+PIANO_STRING = (4, 2,
+                op(2, 28, 31, 9, 0, 16, 5, 6), op(1, 7, 31, 9, 0, 13, 3, 4),
+                op(4, 33, 31, 9, 0, 17, 5, 6), op(2, 16, 31, 9, 0, 15, 4, 5))
 TOP_RUN = (4, 2,
-           op(2, 30, 31, 10, 0, 17, 5, 5), op(1, 12, 31, 13, 0, 12, 6, 6),
-           op(4, 35, 31, 10, 0, 19, 6, 5), op(2, 18, 31, 14, 0, 14, 7, 6))
-# Warm sustain-pedal octave (Eb5/F5) ringing underneath the top landing note.
-PIANO_TAIL = (4, 1,
-              op(2, 36, 26, 8, 0, 14, 4, 4), op(1, 15, 25, 6, 0, 8, 2, 4),
-              op(4, 40, 26, 8, 0, 16, 4, 4), op(2, 23, 25, 7, 0, 11, 3, 4))
+           op(2, 26, 31, 10, 0, 18, 5, 6), op(1, 6, 31, 9, 0, 14, 4, 5),
+           op(4, 31, 31, 10, 0, 19, 6, 6), op(2, 16, 31, 9, 0, 17, 5, 5))
 IVORY = (4, 5,
          op(3, 20, 31, 10, 0, 15, 5, 4), op(1, 9, 31, 7, 0, 10, 2, 4),
          op(8, 24, 31, 10, 1, 17, 6, 4), op(2, 12, 30, 7, 1, 12, 4, 4))
@@ -169,8 +174,9 @@ FIFTH = (4, 3,
 # FM3 always stays in algorithm 7; each slot updates only while off.
 CHOIR = (7, 0, *(op(1, tl, ar, 5, 0, 5, 1, 0)
                  for tl, ar in ((13, 13), (14, 12), (14, 13), (13, 12))))
-VEIL = (7, 0, *(op(1, 18, ar, 8, 0, 2, 1, 0) for ar in (9, 8, 9, 8)))
-PEDAL = (7, 0, *(op(1, 13, 14, 7, 0, 6, 2, 3) for _ in range(4)))
+VEIL = (7, 0, *(op(1, tl, ar, 9, 0, 4, 1, 1)
+                for tl, ar in ((16, 7), (17, 7), (17, 7), (20, 7))))
+PEDAL = (7, 0, *(op(1, 13, 10, 8, 0, 8, 4, 7) for _ in range(4)))
 FOG = (7, 0, *(op(1, tl, ar, 6) for tl, ar in ((18, 10), (25, 9), (21, 10), (28, 9))))
 
 
@@ -227,10 +233,7 @@ def arrange(parts):
                 add(1, BOW, C, (1, 4, 2, 3)[pos // 240 % 4] - (b >= 28), -3, tail=1)
             elif track == 7:
                 if b in (3, 51):
-                    trim = round((92 - v) / 8)
-                    t0 = max(0, trim - 1) if b == 3 else max(0, trim)
-                    add(4, CHIME, L, t0, tail=1)
-                    add(5, ECHO, R, t0 + 3, -3, lag=2, shift=-12, tail=-1)
+                    add(4, CHIME, L, 0 if b == 3 else -2, tail=1 if b == 3 else 10)
                 elif b < 44:
                     hand = L if b % 2 == 0 else R
                     trim = round((94 - v) / 9) - 1
@@ -247,8 +250,8 @@ def arrange(parts):
                     if b != 51:
                         trim = 3 if b < 16 else 1 if b < 20 else -1 if b < 44 else round((85 - v) / 14)
                         add(4, REED if b < 28 else BRASS, R, trim - 1, 2, tail=2)
-                    tone(0, k, 1, length - 1, 9 if b < 20 else 8, .037, -6)
-                    tone(1, k, 9, min(length, 16), 13, .12, 6)
+                        tone(0, k, 1, length - 1, 9 if b < 20 else 8, .037, -6)
+                        tone(1, k, 9, min(length, 16), 13, .12, 6)
             elif track in (9, 10):
                 if b == 4:
                     if k == 49:
@@ -264,33 +267,31 @@ def arrange(parts):
                 if e - t <= 160:
                     if pos == 0:
                         roll = 0
-                    trim = round((108 - v) / 7) + (1 if roll < 4 else 0) - (1 if b == 51 else 0)
-                    hammer, string = (3, 1) if roll % 2 == 0 else (1, 3)
-                    # Tighten half-frame up-rounding on roll 9, 13, 15 so the climb
-                    # and double-time burst sit right on the groove (never dragging late).
-                    nudge = -2 if roll in (15, 16) else (-1 if roll in (9, 13, 14) else 0)
-                    if roll < 12:
-                        # Steady stereo image matching O_SPEC8 (CC10=48, gently left
-                        # of center): centered hammer anchor + softer left string body.
-                        add(hammer, HARP if roll < 9 else TREBLE, C, trim, -2, lag=nudge)
-                        add(string, PIANO_STRING, L, trim + 3, 2,
-                            lag=1 if roll == 0 else nudge)
-                    elif roll < 16:
-                        # Double-time 32nd-triplet burst: bring roll 12 (Eb5/F5) clearly
-                        # forward on beat 3 and place roll 12..16 at 86, 89, 93, 96, 100.
-                        t_run = trim + (0 if roll == 12 else 1)
-                        add(hammer, TOP_RUN, C, t_run, 0, lag=nudge, tail=length + 2)
-                    else:
-                        # Top landing (Eb6 / F6): natural-decay top key centered,
-                        # matching the same C + soft-L piano placement on the tail.
-                        add(hammer, TOP_RUN, C, trim + 3, 0, lag=nudge, tail=42)
-                        add(string, PIANO_TAIL, L, trim + 4, 0, lag=nudge, shift=-12, tail=62)
-                    if roll in (4, 9):
-                        # Sustain the major third (G3->G4 in Bar 3, A3->A4 in Bar 51)
-                        # on FM3 slot 2 (trading the doubled 9th, keeping Eb4/F4 & A4/B4 intact).
-                        lift = (bar + 1) * BAR - 6
-                        add(8, PEDAL, C, 9 if roll == 4 else 1, lag=nudge,
-                            tail=lift - frame(e) - nudge)
+                    # Keep a single centered hammer per attack. Two lanes overlap
+                    # until the next key on that lane. Sustain the third and the
+                    # upper pad note independently through the fast finish.
+                    trim = (9, 8, 7, 7, 6, 5, 4, 2, 1, 1, 0, 0, 0, 0, 0, 0, -1)[roll]
+                    lane, other = (3, 1) if roll % 2 == 0 else (1, 3)
+                    patch = HARP if roll < 9 else PIANO_STRING if roll < 12 else TOP_RUN
+                    if b == 51:
+                        # Present, smooth monotonic climb cutting cleanly over the Bar 51 groove.
+                        trim = (7, 6, 5, 4, 4, 3, 2, 1, 1, 0, 0, -1, -1, -1, -1, -1, -2)[roll]
+                    nudge = (BAR51_NUDGE if b == 51 else BAR3_NUDGE)[roll]
+                    add(lane, patch, C, trim, lag=nudge, tail=10 if roll < 16 else 34)
+                    if roll == 9:
+                        # Let the slow carrier rise underneath the original key.
+                        lag = (4 if b == 3 else 6) + nudge
+                        add(5, RESONANCE, L, -3, lag=lag, tail=bar * BAR + 154 - frame(e) - lag)
+                    if roll == 10:
+                        # Transfer the upper pad voice to the piano pedal.
+                        lag = (3 if b == 3 else 4) + nudge
+                        add(9, PEDAL, R, -5 if b == 3 else -1, lag=lag,
+                            tail=bar * BAR + 156 - frame(e) - lag)
+                    if roll in (14, 15, 16):
+                        tone(1, k, nudge, 4 if roll < 16 else 18, 12 if roll < 16 else 11, 0.28 if roll < 16 else 0.14, 0)
+                    if roll == 16:
+                        add(other, RESONANCE, C if b == 3 else R, 2 if b == 3 else 1,
+                            lag=nudge + 1, shift=-12, tail=42)
                     roll += 1
                 elif e - t >= MEASURE:
                     if b < 12 or 36 <= b < 44:
@@ -312,10 +313,11 @@ def arrange(parts):
                         tone(1, k, 0, length, 11, .50, 4)
                 elif b == 3:
                     if k < 50:
-                        add(0, VELVET, C, 3, tail=-6)
+                        add(0, VELVET, C, 1, tail=-36)
+                        add(0, RETURN, C, lag=144, tail=-145)
                     else:
-                        add(6 + slot, VEIL, C, 4 + (4 if slot == 3 else 0),
-                            (-1, 1, 0, -1)[slot], lag=slot, tail=-slot - 7)
+                        lag = (2, 2, 4, 3)[slot]
+                        add(6 + slot, VEIL, R, 0, lag=lag, tail=-lag - (107 if slot == 3 else 1))
                         slot = (slot + 1) % 4
                 elif b < 4 or 36 <= b < 44:
                     if k < 50:
@@ -329,9 +331,19 @@ def arrange(parts):
             elif track == 15:
                 shade = 3 if v == 68 else 1 if v == 91 else -1
                 if b == 51:
-                    shade = 2
-                add(6 + slot, CHOIR, C, shade, (-5, 3, -3, 6)[slot], lag=slot, tail=-6)
+                    lag = (1, 1, 2, 3)[slot]
+                    add(6 + slot, VEIL, R, -4, lag=lag, tail=-lag - (107 if slot == 3 else 1))
+                else:
+                    add(6 + slot, CHOIR, C, shade, (-5, 3, -3, 6)[slot], lag=slot, tail=-6)
                 slot = (slot + 1) % 4
+    # The square started in bar 50. Release it from the bar line onward,
+    # without moving a single key-off in the preceding command stream.
+    for age in range(110):
+        at = 51 * BAR + age
+        if at in tones[0]:
+            div, att = tones[0].pop(at)
+            if age < 11:
+                tones[0][at] = div, min(14, att + age // 2)
     return lines, tones
 
 
@@ -378,14 +390,14 @@ def percussion(parts, ids):
     for t, e, key, v in parts[1]:
         f = frame(t)
         if t // MEASURE in (3, 51):
-            # Continuous airy PSG swell builds cleanly without off-grid triplet
-            # crash flams against Bar 51's straight-16th drums, then crests squarely
-            # on beat 3 (v==100) with a balanced stereo crash bloom.
+            # Smooth airy PSG swell rising quietly from silence into a natural
+            # stereo ROM crash crest on beat 3 (no choppy 16th-triplet cymbal
+            # ping-ponging and no harsh loud PSG white-noise static).
             if v == 100:
-                hit("CYMCR1", 17, 86)
-                hit("CYMCR1", 15, 170, lag=1)
-            lvl = round(15 - 7.0 * (v / 100) ** 1.8)
-            tail = [min(15, lvl + 1 + j * j // 460) for j in range(64)] if v == 100 else []
+                hit("CYMCR1", 25, 86)
+                hit("CYMCR1", 22, 170, lag=1)
+            lvl = round(15 - 8.0 * (v / 100) ** 2.1)
+            tail = [min(15, lvl + 1 + j * j // 450) for j in range(64)] if v == 100 else []
             air([lvl] * (frame(e) - f) + tail, 3 if v >= 74 else 4, 28)
         else:
             if v in (21, 34, 48, 61, 74, 88, 100):
@@ -450,6 +462,13 @@ def compile_vgm(parts, bends, ids):
             chip.frequency(3, 33)
             for ch, div in enumerate((31, 43, 5)):
                 chip.divider(ch, div)
+        # FM3 extended mode shares one stereo mask for all four operators.
+        # Restore it before the transition resets the cached registers.
+        if f // BAR in (3, 51):
+            if f % BAR == 0:
+                chip.ym(0, 0xb6, R)
+            if f % BAR == BAR - 1:
+                chip.ym(0, 0xb6, C)
         for on, lane, n in sorted(events[f]):
             if not on:
                 chip.gate(lane, False)
@@ -577,7 +596,7 @@ def verify(data, bank, parts, bends, *, full=True):
         _require(len(runs) == 34, "piano runs")
         for index, (f, key) in enumerate(runs):
             step = index % 17
-            nudge = -2 if step in (15, 16) else (-1 if step in (9, 13, 14) else 0)
+            nudge = (BAR51_NUDGE if index >= 17 else BAR3_NUDGE)[step]
             _require((f + nudge, (4, 1)[step % 2]) in attacks, f"missing piano attack {key} at {f}")
         for b in (*range(12, 20), 20, 24, *range(28, 36), *range(44, 52)):
             _require(b * BAR + 3 in choir, f"missing four-part choir at bar {b}")
