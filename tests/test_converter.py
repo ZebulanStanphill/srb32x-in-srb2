@@ -19,8 +19,9 @@ from srb32x.__main__ import CHARACTER_LUA, CHARACTER_PACK, ELEMENTAL_PACK, LEVEL
 from srb32x.art import (STAGGERED, _sky_levels, SHADOW_STEPS, TITLE_SHADOW, _wide_sky_rows, castle_tiles, flat_rows, gradient, overlay, patch,
                         player_frame, sign_badge, png, png_size, sky_layers, sky_mix, sky_rows, sky_tiles, title_glyph)
 from srb32x.art import chunk as png_chunk
-from srb32x.audio import (COPIES, PLAYABLE, RESTORED, audio, cartridge_plays, clock_ratio, decode_adpcm, drum_bank, extend, load_gme,
-                          music_id, percussion, playable, song_layout, split_music, wav_format)
+from srb32x.audio import (COPIES, PLAYABLE, PWM_CENTER, PWM_CHANNELS, PWM_MAX, PWM_MIN, RESTORED, audio, cartridge_plays, clock_ratio,
+                          decode_adpcm, drum_bank, extend, join_loop, load_gme, music_id, percussion, playable, song_layout, split_music,
+                          supports_ssg_eg, synth, wav_format)
 from srb32x import chsel, conti, inter, nitat, recat, spec8
 from srb32x.demo import inputs, poses, robots
 from srb32x.musicdef import bpm, gd3, musicdef, ogg_seconds, onsets
@@ -542,8 +543,18 @@ for i in range(int(os.environ.get("SHOTS", script.count("MAPY")))):
         self.assertEqual(music[128:], bytes([0x52, 0x2b, 0, 0x77, 0x66]))
         self.assertEqual(struct.unpack_from("<I", music, 28)[0]+28, 128)
         pcm = percussion(events, {1: [256, -256]}, ticks)
-        # Centered, the left side takes 127/255 and the right 128/255.
-        self.assertEqual(struct.unpack("<8f", pcm), (127/32768, 1/256, -127/32768, -1/256, 0, 0, 0, 0))
+        # sh2_mixer.s scales left by ((255-pan)*vol*64)>>10 and right by
+        # (pan*vol*64)>>10, shifts the 16-bit product >> 16 into 10-bit PWM
+        # units, and normalizes by PWM_CENTER (515).
+        lv = ((255 - 128) * 64 * 64) >> 10
+        rv = (128 * 64 * 64) >> 10
+        expected = tuple(v / PWM_CENTER for v in (
+            (256 * lv) >> 16, (256 * rv) >> 16,
+            (-256 * lv) >> 16, (-256 * rv) >> 16,
+            0, 0, 0, 0,
+        ))
+        for got, want in zip(struct.unpack("<8f", pcm), expected):
+            self.assertAlmostEqual(got, want, places=6)
 
     def test_tempo(self):
         """A track's tempo comes from its note grid, four rows a beat, also
@@ -744,10 +755,12 @@ map "MAP60" "Special Stage 1"
         ticks, loop, events = extend(events, drums, 6, 2)
         self.assertEqual((ticks, loop, events[2:]), (8, 4, [(6, 1, 64, 255)]))
         pcm = percussion(events, drums, ticks)
-        # sh2_mixer.s crossfades linearly: a hard-panned hit plays at
-        # 255/128 of a centered one on its side and not at all on the other.
-        self.assertEqual(tuple(v*32768 for v in struct.unpack("<8f", pcm)),
-                         (0, 0, 0, 255, 255, 510, 510, 255))
+        # sh2_mixer.s crossfades linearly in 10-bit PWM units: a hard-panned
+        # hit plays at ((255*64*64)>>10) on its side and 0 on the other.
+        hard = (255 * 64 * 64) >> 10
+        s1, s2 = (256 * hard) >> 16, (512 * hard) >> 16
+        expected = (0, 0, 0, s1, s1, s2, s2, s1)
+        self.assertEqual(tuple(round(v * PWM_CENTER) for v in struct.unpack("<8f", pcm)), expected)
         # A jingle played once simply ends after the tail.
         self.assertEqual(extend([(4, 1, 64, 0)], drums, 6, None)[:2], (8, None))
 
@@ -756,21 +769,64 @@ map "MAP60" "Special Stage 1"
         # 3 samples into the loop, past the 1-sample tail at the end. Only
         # the first pass has it, so the loop must start after it ends:
         # 6 ticks later, not the 2 the end tail alone would need.
-        drums = {1: [100]*4, 2: [7]*2}
+        drums = {1: [16384]*4, 2: [4096]*2}
         events = [(2, 1, 64, 128), (11, 2, 64, 128)]
         ticks, loop, events = extend(events, drums, 12, 4)
         self.assertEqual((ticks, loop, events[2:]), (18, 10, []))
         pcm = struct.unpack("<18f", percussion(events, drums, ticks))
-        hit, tail = (100*64*127) >> 14, (7*64*127) >> 14
+        lv = ((255 - 128) * 64 * 64) >> 10
+        hit, tail = (16384 * lv) >> 16, (4096 * lv) >> 16
         # The jump from the end back to sample 5 lands after the intro hit,
         # on the loop's own last hit.
-        self.assertEqual([round(v*32768) for v in pcm[::2]], [0, hit, hit, hit, hit, tail, tail, 0, 0])
+        self.assertEqual([round(v * PWM_CENTER) for v in pcm[::2]], [0, hit, hit, hit, hit, tail, tail, 0, 0])
 
-    def test_percussion_sums_past_full_scale(self):
-        # Three centered hits add past 16-bit full scale. The float stream
-        # keeps them for the mix, which applies the headroom.
-        pcm = percussion([(0, 1, 64, 128)]*3, {1: [30000]}, 2)
-        self.assertEqual(struct.unpack("<2f", pcm), (3*((30000*64*127) >> 14)/32768, 45000/32768))
+    def test_percussion_pwm_rail_and_voice_limit(self):
+        # S_Update clamps the 10-bit PWM sum to [PWM_MIN, PWM_MAX] centered
+        # at PWM_CENTER (515), matching [-513, +517] around center. Use
+        # distinct drum IDs so S_AllocateChannel does not deduplicate them.
+        drums = {1: [30000], 2: [30000], 3: [30000], 4: [-30000], 5: [-30000], 6: [-30000],
+                 7: [4096] * 4, 8: [8192] * 4}
+        hi_pcm = struct.unpack("<2f", percussion([(0, i, 64, 128) for i in (1, 2, 3)], drums, 2))
+        lo_pcm = struct.unpack("<2f", percussion([(0, i, 64, 128) for i in (4, 5, 6)], drums, 2))
+        self.assertEqual([round(v * PWM_CENTER) for v in hi_pcm], [PWM_MAX - PWM_CENTER] * 2)
+        self.assertEqual([round(v * PWM_CENTER) for v in lo_pcm], [PWM_MIN - PWM_CENTER] * 2)
+
+        # S_AllocateChannel rejects duplicate identical drums at the same
+        # instant unless the new hit is louder, in which case it overlays.
+        rv = (128 * 64 * 64) >> 10
+        one = (4096 * rv) >> 16
+        dup_quiet = struct.unpack("<8f", percussion([(0, 7, 64, 128), (0, 7, 32, 128)], drums, 8))
+        self.assertEqual(round(dup_quiet[1] * PWM_CENTER), one)
+        dup_loud = struct.unpack("<8f", percussion([(0, 7, 32, 128), (0, 7, 64, 128)], drums, 8))
+        self.assertEqual(round(dup_loud[1] * PWM_CENTER), one)
+
+        # All 8 equal-priority drum slots busy: a 9th hit at sample 1 steals
+        # slot 0 (truncating the earliest voice at sample 1).
+        eight = [(0, 7, 32, 128)] + [(0, 10 + i, 32, 128) for i in range(PWM_CHANNELS - 1)]
+        bank = {7: [4096] * 4, 8: [8192] * 4, **{10 + i: [4096] * 4 for i in range(PWM_CHANNELS - 1)}}
+        ninth = eight + [(2, 8, 32, 128)]
+        rv32 = (128 * 32 * 64) >> 10
+        s3, s4 = (4096 * rv32) >> 16, (8192 * rv32) >> 16
+        mixed = struct.unpack("<8f", percussion(ninth, bank, 8))
+        self.assertEqual([round(v * PWM_CENTER) for v in mixed[1::2]],
+                         [PWM_CHANNELS * s3, (PWM_CHANNELS - 1) * s3 + s4,
+                          (PWM_CHANNELS - 1) * s3 + s4, (PWM_CHANNELS - 1) * s3 + s4])
+
+    def test_join_loop_declicks_only_end(self):
+        # Continuous VGM rendering already contains pass 2 across [ticks..total];
+        # join_loop must preserve everything except the final 128-sample wrap.
+        total, loop = 400, 200
+        samples = [i for i in range(total) for _ in (0, 1)]
+        raw = array("h", samples)
+        if sys.byteorder == "big":
+            raw.byteswap()
+        out = array("h", join_loop(raw.tobytes(), loop, total))
+        if sys.byteorder == "big":
+            out.byteswap()
+        self.assertEqual(len(out), 2 * total)
+        self.assertEqual(list(out[:2 * (total - 128)]), samples[:2 * (total - 128)])
+        # Final sample blends 128/129 toward sample loop-1 (199).
+        self.assertEqual(out[-1], round(399 + (199 - 399) * 128 / 129))
 
     def test_cartridge_drum_formats(self):
         # S_SetChannelData plays PCM and IMA ADPCM and silences the rest,
@@ -1876,8 +1932,15 @@ class DemoTests(unittest.TestCase):
         lumps = load(Path(os.environ["SRB32X_INPUT"]))
         data = decompress(next(lump.read() for lump in lumps if lump.name == "VGM_GFZ1"))
         gme = load_gme()
+        self.assertTrue(supports_ssg_eg(gme))
         tempo = clock_ratio(gme, data)
         self.assertAlmostEqual(clock_ratio(gme, data, tempo), 1, delta=2/441000)
+        # Flat PSG equalization lifts high-frequency PSG energy above libgme's
+        # default -14 dB / 80 Hz PSG treble cut.
+        music, _, _, _ = split_music(data)
+        flat = array("h", synth(gme, music, 44100, tempo))
+        damped = array("h", synth(gme, music, 44100, tempo, equalizer=(-14.0, 80.0)))
+        self.assertNotEqual(flat, damped)
 
     def check_packs(self, levels, character):
         """Each pack holds its own half, and only the zoom sound, which the

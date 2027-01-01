@@ -195,30 +195,101 @@ def check_tools():
     load_gme()
 
 
-def load_gme():
-    """Use an installed Game Music Emu or a local build of its VGM module."""
-    name = os.getenv("SRB32X_GME") or ctypes.util.find_library("gme")
-    if not name:
-        local = Path(__file__).resolve().parents[1]/"build"
-        name = next((str(local/f) for f in ("libgme.dylib", "libgme.so", "gme.dll")
-                     if (local/f).is_file()), None)
-    if not name:
-        raise ValueError("install libgme or set SRB32X_GME to its shared library")
-    gme = ctypes.CDLL(name)
+def _configure_gme(gme):
     for fn in (gme.gme_open_data, gme.gme_start_track, gme.gme_play):
         fn.restype = ctypes.c_char_p
-    for fn in (gme.gme_set_tempo, gme.gme_ignore_silence, gme.gme_delete):
+    for fn in (gme.gme_set_tempo, gme.gme_ignore_silence, gme.gme_set_equalizer, gme.gme_delete):
         fn.restype = None
     gme.gme_delete.argtypes = (ctypes.c_void_p,)
     gme.gme_set_tempo.argtypes = (ctypes.c_void_p, ctypes.c_double)
     gme.gme_ignore_silence.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    gme.gme_set_equalizer.argtypes = (ctypes.c_void_p, ctypes.POINTER(_Equalizer))
     gme.gme_start_track.argtypes = (ctypes.c_void_p, ctypes.c_int)
     gme.gme_play.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_short))
     gme.gme_open_data.argtypes = (ctypes.c_char_p, ctypes.c_long, ctypes.POINTER(ctypes.c_void_p), ctypes.c_int)
     return gme
 
 
-def synth(gme, music, ticks, tempo=1.0):
+class _Equalizer(ctypes.Structure):
+    _fields_ = [("treble", ctypes.c_double), ("bass", ctypes.c_double), ("reserved", ctypes.c_double * 8)]
+
+
+# Flat SN76489 PSG frequency response with Blip_Buffer's minimal 16 Hz DC
+# high-pass. libgme's Vgm_Emu otherwise applies a -14 dB / 80 Hz treble cut
+# to the PSG alone while leaving YM2612 FM unfiltered.
+PSG_EQUALIZER = (0.0, 16.0)
+
+
+def _ssg_eg_probe(ssg_eg):
+    """A 2048-sample single-channel YM2612 VGM that decays immediately unless
+    SSG-EG repeats the envelope."""
+    header = bytearray(0x40)
+    header[:4] = b"Vgm "
+    pack_into("<I", header, 0x08, 0x160)
+    pack_into("<I", header, 0x0c, 3579545)
+    pack_into("<I", header, 0x2c, 7670453)
+    pack_into("<I", header, 0x34, 0x40 - 0x34)
+    # Channel 1, Algorithm 7 (all carriers), operator 1 full level with max
+    # attack/decay/sustain rates so it reaches silence within ~2 ms unless
+    # SSG-EG (0x08) retriggers the cycle.
+    writes = [
+        (0x28, 0x00), (0xb0, 0x07), (0xb4, 0xc0),
+        (0x30, 0x01), (0x40, 0x00), (0x50, 0x1f), (0x60, 0x1f),
+        (0x70, 0x1f), (0x80, 0xff), (0x90, ssg_eg),
+        (0x44, 0x7f), (0x48, 0x7f), (0x4c, 0x7f),
+        (0xa4, 0x22), (0xa0, 0x69), (0x28, 0x10),
+    ]
+    body = bytearray()
+    for reg, val in writes:
+        body += bytes((0x52, reg, val))
+    body += pack("<BH", 0x61, 2048) + b"\x66"
+    pack_into("<I", header, 4, len(header) + len(body) - 4)
+    pack_into("<I", header, 0x18, 2048)
+    return bytes(header + body)
+
+
+def supports_ssg_eg(gme):
+    """Whether the loaded libgme YM2612 core emulates SSG-EG (Nuked OPN2 or
+    MAME, not GENS). Techno Hill 2 and Castle Eggman 1 rely on SSG-EG."""
+    off = array("h", synth(gme, _ssg_eg_probe(0x00), 2048))
+    on = array("h", synth(gme, _ssg_eg_probe(0x08), 2048))
+    if sys.byteorder == "big":
+        off.byteswap()
+        on.byteswap()
+    # After the first 1024 samples (~23 ms), the non-SSG note is silent while
+    # SSG-EG=0x08 keeps cycling strongly.
+    return max((abs(a - b) for a, b in zip(on[2048:], off[2048:])), default=0) > 500
+
+
+def load_gme():
+    """Use an installed Game Music Emu or a local build of its VGM module
+    compiled with a hardware-accurate YM2612 core (GME_YM2612_EMU=Nuked)."""
+    explicit = os.getenv("SRB32X_GME")
+    if explicit:
+        candidates = [explicit]
+    else:
+        candidates = []
+        system = ctypes.util.find_library("gme")
+        if system:
+            candidates.append(system)
+        local = Path(__file__).resolve().parents[1]/"build"
+        candidates.extend(str(local/f) for f in ("libgme.dylib", "libgme.so", "gme.dll")
+                          if (local/f).is_file())
+    if not candidates:
+        raise ValueError("install libgme (built with GME_YM2612_EMU=Nuked) or set SRB32X_GME to its shared library")
+    lacks_ssg = None
+    for name in candidates:
+        gme = _configure_gme(ctypes.CDLL(name))
+        if supports_ssg_eg(gme):
+            return gme
+        lacks_ssg = name
+    raise ValueError(
+        f"libgme at {lacks_ssg} lacks YM2612 SSG-EG support (GENS core); "
+        "build game-music-emu with -DGME_YM2612_EMU=Nuked and place it in build/ or set SRB32X_GME"
+    )
+
+
+def synth(gme, music, ticks, tempo=1.0, equalizer=PSG_EQUALIZER):
     emu = ctypes.c_void_p()
 
     def check(err):
@@ -227,6 +298,9 @@ def synth(gme, music, ticks, tempo=1.0):
 
     check(gme.gme_open_data(music, len(music), ctypes.byref(emu), 44100))
     try:
+        if equalizer is not None:
+            eq = _Equalizer(equalizer[0], equalizer[1])
+            gme.gme_set_equalizer(emu, ctypes.byref(eq))
         gme.gme_ignore_silence(emu, 1)
         gme.gme_set_tempo(emu, ctypes.c_double(tempo))
         check(gme.gme_start_track(emu, 0))
@@ -293,43 +367,103 @@ def extend(events, drums, ticks, loop):
     return ticks+extra, loop+extra, events+again
 
 
+# Hardware 32X SH-2 PWM mixer limits (marssound.c): 8 concurrent voices and
+# a 10-bit PWM duty cycle clamped to [SAMPLE_MIN, SAMPLE_MAX] around center.
+PWM_CHANNELS = 8
+PWM_MIN = 2
+PWM_MAX = 1032
+PWM_CENTER = (PWM_MAX - PWM_MIN) // 2  # 515
+
+
 def percussion(events, drums, ticks):
-    # Accumulate at the native PWM sample rate. The mixer crossfades
-    # linearly, (255-pan)*volume on the left and pan*volume on the right:
-    # https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/sh2_mixer.s#L174-L192
-    # A centered hit (pan 128) keeps the scale of earlier versions.
+    """Mix 32X PWM percussion using the cartridge's exact SH-2 mixer rules.
+
+    Emulates S_AllocateChannel (8 voices, rejecting same-instant duplicates
+    unless louder, and stealing slot 0 when all 8 equal-priority drum voices
+    are busy), S_PaintChannel4IMA's linear stereo crossfade and fixed-point
+    shifts (>> 10 volume, >> 16 product), and S_Update's 10-bit PWM clamp
+    [2..1032] centered at 515:
+    https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/sh2_mixer.s#L174-L245
+    https://github.com/SSNTails/d32xr/blob/d9e76715af394740827d8874be7715b72caad4a5/marssound.c#L950-L1085
+    """
     count = (ticks+1)//2
     out = array("i", [0]) * (2*count)
-    for tick, index, volume, pan in events:
-        left, right = volume*(255-pan), volume*pan
-        for j, sample in enumerate(drums[index], tick//2):
-            if j >= count:
+    slots = [None] * PWM_CHANNELS
+    spans = []
+
+    def finish(slot, stop_at):
+        s0, s1, idx, vol, pan = slot
+        end = min(s1, stop_at, count)
+        if end > s0:
+            spans.append((s0, end, idx, vol, pan))
+
+    for tick, index, volume, pan in sorted(events, key=lambda e: e[0]):
+        start = tick // 2
+        if start >= count:
+            continue
+        for i in range(PWM_CHANNELS):
+            slot = slots[i]
+            if slot is not None and slot[1] <= start:
+                finish(slot, slot[1])
+                slots[i] = None
+        target = None
+        skip = False
+        for i in range(PWM_CHANNELS):
+            slot = slots[i]
+            if slot is not None and slot[2] == index and slot[0] == start:
+                if slot[3] < volume:
+                    target = i
+                else:
+                    skip = True
                 break
-            out[2*j] += (sample*left) >> 14
-            out[2*j+1] += (sample*right) >> 14
-    pcm = array("f", (v/32768 for v in out))
+            if slot is None:
+                target = i
+        if skip:
+            continue
+        if target is None:
+            target = 0
+            finish(slots[0], start)
+        elif slots[target] is not None:
+            finish(slots[target], start)
+        slots[target] = (start, start + len(drums[index]), index, volume, pan)
+
+    for slot in slots:
+        if slot is not None:
+            finish(slot, slot[1])
+
+    for start, end, index, volume, pan in spans:
+        left = ((255 - pan) * volume * 64) >> 10
+        right = (pan * volume * 64) >> 10
+        for j, sample in enumerate(drums[index][:end - start], start):
+            out[2*j] += (sample * left) >> 16
+            out[2*j+1] += (sample * right) >> 16
+
+    inv = 1.0 / PWM_CENTER
+    lo, hi = PWM_MIN - PWM_CENTER, PWM_MAX - PWM_CENTER
+    pcm = array("f", ((lo if v < lo else hi if v > hi else v) * inv for v in out))
     if sys.byteorder == "big":
         pcm.byteswap()
     return pcm.tobytes()
 
 
-def join_loop(chip, ticks, loop, total):
-    """Blend the chip render into its loop and append the second pass.
+def join_loop(chip, loop, total):
+    """Smooth the Ogg loop wrap on a continuously rendered looping chip stream.
 
-    The last ~3 ms fade toward the samples just before the loop point, so
-    the jump back is continuous. The beat and the song length are unchanged.
-    Any extension repeats the loop's opening, where the drum tails land.
+    The VGM renderer runs continuously through the loop boundary so YM2612
+    envelopes, LFO, SSG-EG, and PSG state carry naturally into the drum-tail
+    extension. This blends only the last ~2.9 ms of the file toward the
+    samples immediately preceding the final Ogg loop point so the wrap back
+    is clickless without changing the beat or length.
     """
     pcm = array("h", chip)
     if sys.byteorder == "big":
         pcm.byteswap()
-    n = min(128, loop, ticks-loop)
+    n = min(128, loop, total-loop)
     for i in range(n):
         weight = (i+1)/(n+1)
         for c in (0, 1):
-            a, b = pcm[2*(ticks-n+i)+c], pcm[2*(loop-n+i)+c]
-            pcm[2*(ticks-n+i)+c] = round(a + (b-a)*weight)
-    pcm.extend(pcm[2*loop:2*(loop+total-ticks)])
+            a, b = pcm[2*(total-n+i)+c], pcm[2*(loop-n+i)+c]
+            pcm[2*(total-n+i)+c] = round(a + (b-a)*weight)
     if sys.byteorder == "big":
         pcm.byteswap()
     return pcm.tobytes()
@@ -346,11 +480,10 @@ def render(gme, data, drums, tempo, name=None):
     if name in ONCE:
         loop = None
     total, extended, events = extend(events, drums, ticks, loop)
-    chip = synth(gme, music, ticks, tempo)
     if loop is None:
-        chip += bytes(4*(total-ticks))
+        chip = synth(gme, music, ticks, tempo) + bytes(4*(total-ticks))
     else:
-        chip = join_loop(chip, ticks, loop, total)
+        chip = join_loop(synth(gme, music, total, tempo), extended, total)
     ticks, loop = total, extended
     with tempfile.TemporaryDirectory() as directory:
         pwm = Path(directory)/"pwm.pcm"
@@ -446,45 +579,46 @@ def audio(lumps, files, *, chsel_midi=None, conti_midi=None, recat_midi=None, ni
         files[f"Sounds/DSX32{source}.wav"] = files.pop(key)
     tempo = None
     tracks = {}
+    vgm_lumps = []
     for lump in group(lumps, "68"):
         if lump.name.startswith("VGM_"):
             data = tracks[lump.name] = decompress(lump.read())
             if tempo is None:
                 tempo = clock_ratio(gme, data)
-            song = render(gme, data, drums, tempo, music_id(lump.name))
-            files[f"Music/O_{music_id(lump.name)}.ogg"] = song
-            if lump.name == "VGM_1UP":
+            vgm_lumps.append((lump.name, data))
+
+    # Render FM/PSG/PWM tracks in parallel (libgme VGM instances are
+    # independent and release the GIL), then insert in archive order.
+    jobs = [(lambda n=name, d=data: (n, d, render(gme, d, drums, tempo, music_id(n))))
+            for name, data in vgm_lumps]
+    custom_specs = [
+        ("VGM_CHSEL", "32CHSL", chsel_midi, ".chsel", "render_chsel"),
+        ("VGM_CONT", "32CONT", conti_midi, ".conti", "render_conti"),
+        ("VGM_RECAT", "32RECA", recat_midi, ".recat", "render_recat"),
+        ("VGM_NITA", "32NITA", nitat_midi, ".nitat", "render_nitat"),
+        ("VGM_SPEC8", "32SPC8", spec8_midi, ".spec8", "render_spec8"),
+        ("VGM_INTER", "32INTR", inter_midi, ".inter", "render_inter"),
+    ]
+    from importlib import import_module
+    for vgm_name, mid, midi_bytes, mod_name, fn_name in custom_specs:
+        if midi_bytes is not None:
+            fn = getattr(import_module(mod_name, __package__), fn_name)
+            jobs.append((lambda vn=vgm_name, m=mid, mb=midi_bytes, f=fn: (vn, *f(gme, lumps, drums, mb, tempo), m)))
+
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        futures = [pool.submit(job) for job in jobs]
+        results = [fut.result() for fut in futures]
+
+    for res in results:
+        if len(res) == 3:
+            name, _, song = res
+            files[f"Music/O_{music_id(name)}.ogg"] = song
+            if name == "VGM_1UP":
                 # Give the character pack its own private 1-up copy. Neither
                 # pack replaces SRB2's DSONEUP.
                 files["Music/O_32LIFE.ogg"] = song
-    if chsel_midi is not None:
-        from .chsel import render_chsel
-        vgm, song = render_chsel(gme, lumps, drums, chsel_midi, tempo)
-        tracks["VGM_CHSEL"] = vgm
-        files["Music/O_32CHSL.ogg"] = song
-    if conti_midi is not None:
-        from .conti import render_conti
-        vgm, song = render_conti(gme, lumps, drums, conti_midi, tempo)
-        tracks["VGM_CONT"] = vgm
-        files["Music/O_32CONT.ogg"] = song
-    if recat_midi is not None:
-        from .recat import render_recat
-        vgm, song = render_recat(gme, lumps, drums, recat_midi, tempo)
-        tracks["VGM_RECAT"] = vgm
-        files["Music/O_32RECA.ogg"] = song
-    if nitat_midi is not None:
-        from .nitat import render_nitat
-        vgm, song = render_nitat(gme, lumps, drums, nitat_midi, tempo)
-        tracks["VGM_NITA"] = vgm
-        files["Music/O_32NITA.ogg"] = song
-    if spec8_midi is not None:
-        from .spec8 import render_spec8
-        vgm, song = render_spec8(gme, lumps, drums, spec8_midi, tempo)
-        tracks["VGM_SPEC8"] = vgm
-        files["Music/O_32SPC8.ogg"] = song
-    if inter_midi is not None:
-        from .inter import render_inter
-        vgm, song = render_inter(gme, lumps, drums, inter_midi, tempo)
-        tracks["VGM_INTER"] = vgm
-        files["Music/O_32INTR.ogg"] = song
+        else:
+            vgm_name, vgm, song, mid = res
+            tracks[vgm_name] = vgm
+            files[f"Music/O_{mid}.ogg"] = song
     return tracks
